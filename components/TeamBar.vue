@@ -26,7 +26,9 @@
 import { announceAuthChange } from '~/composables/useAuth'
 import { roleOf } from '~/utils/roles'
 
-const HIDDEN_ON = ['/', '/login', '/display', '/reset-password']
+// Site Metrics has its own Site menu, and the team you work in doesn't change what it can
+// show — the bar there read as a list of sites and teams mixed (Michael, Oct 25 2026).
+const HIDDEN_ON = ['/', '/login', '/display', '/reset-password', '/site-metrics']
 
 const { user, myTeams } = useAuth()
 const route = useRoute()

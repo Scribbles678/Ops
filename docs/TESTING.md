@@ -290,7 +290,11 @@ team ("Site B")** and non-super-admin logins as fixtures:
 | `siteb.admin@example.com` / `testpass123` | Supervisor | Site B |
 | `lead@example.com` / `testpass123` | Team Lead / Coordinator | Default Team |
 | `kiosk@example.com` / `testpass123` | Kiosk | Default Team |
+| `supplies@example.com` / `testpass123` | Supplies Coordinator | Default Team |
 | `tenant.test@example.com` / `testpass123` | **no role** (tests the lock-out) | Default Team |
+
+Sites (Oct 2026): on the dev database Default Team is in site **Main DC** and Site B in
+**Site B DC**, so a Supplies check can confirm one site never sees the other's.
 
 The kiosk account lands on `/display` and is locked there; use it to test the
 request modal as staff see it, including the "Check my requests" UPI lookup.
@@ -343,6 +347,87 @@ Any change to a **write** endpoint, the roles, or account management should also
    saves only that team; a switch (home page or the bar) moves this browser only — a
    second session stays put; Site B's supervisor sees them but can't edit them;
    taking Site B away signs out a session working in Site B.
+9. **Sites and Supplies** (migrations 029–030, [SUPPLIES.md](./SUPPLIES.md)). Any change
+   to a Supplies route, `getSiteFilter` or the Supplies Coordinator role: `siteb.admin`
+   sees only Site B DC's supplies, and a team with no site gets the "isn't part of a
+   site yet" 403; `supplies@example.com` lands on `/supplies`, is sent back there from
+   every other page (`/display` too), and gets 403 from every team read (employees,
+   schedule, time off, requests, settings); the team lead and kiosk get 403 from
+   `/api/supplies/*`; changing the coordinator's role applies on their next click.
+   For vendors and supplies (migration 031): `siteb.admin` gets an empty list of Main
+   DC's vendors and supplies, 404 changing or deleting one by id, and 400 adding a supply
+   under a Main DC vendor; every change to a supply's min, max, daily usage or active
+   appears in `GET /api/supplies/:id/changes` once, with the actor's name.
+   For counts and orders (migration 032): Site B gets 404 opening, receiving or closing a
+   Main DC count or order; a count refuses changes once a newer one has started, and a
+   closed order refuses them (409); a
+   counted or ordered supply can't be deleted. The expected amounts are worth checking
+   against a hand-worked number (last count + deliveries − usage × working days): on a
+   copy of dev, move a finished count back two weeks (`due_date`, `count_date`,
+   `finished_on`), date a delivery in between (`supply_receipts.received_on`), start a
+   new count and compare its `expected_qty`.
+   For the dropdown lists (migration 033): on a copy of dev with `supply_options` dropped,
+   the first `GET /api/supply-options` returns the defaults plus values already in use
+   (case-variants folded), and a second boot changes nothing; a rename moves every supply
+   using it and reports the count; removing an option in use is a 409; a supply with a
+   UofM or category not on the list is a 400; Site B gets 404 renaming or removing a Main
+   DC option and its own untouched defaults.
+   For How to order (migration 041): on a copy of dev, a site whose lists were already
+   filled gets only the new list (Ariba, Email, Website) on the next read, and a UofM
+   removed before 041 doesn't come back; a re-boot leaves the marker at one row. A vendor
+   takes a listed method (saved as the list spells it), refuses an unlisted one (400) and
+   takes empty as Not set; renaming a method moves every vendor using it ("1 vendor"),
+   and removing one in use is a 409. In the browser, a choice added from the vendor
+   window's Settings button is in its dropdown as soon as Settings closes.
+   For the weekly count by vendor (Oct 25): on a copy of dev whose open count started
+   before supplies were added, opening it adds them once (logged; a second open changes
+   nothing). Then on a fixture of five vendors and ~50 supplies with a count due today:
+   adding a supply puts it on the count in the same save; reactivating one puts it back
+   with expected from its last count; deactivating an uncounted one takes it off, a
+   counted one stays; a supply only on the open count, uncounted, can be deleted, one with
+   past counts is still a 409 and keeps its line; deactivating the last one left
+   completes the count; a supply added after that waits for the next. In the browser: the
+   overview's per-vendor "x of y" and the dropdown's totals; Count / the dropdown open one
+   vendor; Only not counted hides done lines and vendors but keeps a line just counted
+   until the filter or vendor changes; Next skips done vendors and wraps round; Find from
+   All searches every vendor; past counts open grouped by vendor; no sideways scroll at
+   390 px on any Supplies tab (a scrolling table needs `relative`, or a hidden `sr-only`
+   header widens the whole page).
+   For packaging and To order (migrations 042–043, Oct 25): selling by the case / pallet
+   needs its sizes (400, and the CHECK refuses it in SQL); cases per pallet is whole. With
+   a count due today: case of 4 sold by the case, 20 of min 24 / max 72 → 13 cases (52);
+   1,000 already on order covers 450 of min 500 → nothing; MoQ 100 beats max − count;
+   4 + 5 on order of min 10 / max 50 → 41; exactly at min counts; a pallet of 6, need 18 →
+   3 pallets; a pallet of 40, need 17 → 1 pallet. Corrections re-work an untouched line or
+   take it off; a hand-set quantity survives corrections (flagged when back above min) and
+   setting it back to the suggestion clears "changed by hand"; taken off stays off and
+   can be put back; a newer count resets an older line; placing a vendor makes one order
+   dated today at current prices and clears its To order; a New order takes its supplies
+   off To order; Site B sees none of it. In the browser: the supply window's packaging
+   (MoQ converts with the unit), In packs adds up and saves, the To order cards (box in
+   cases, = roll under it, whole cases only), take off / put back, place with a PO #.
+   Selling units (042, revised Oct 25): any unit on the UofM list, with its size (a unit
+   off the list is a 400, no size is a 400 and a CHECK); renaming "carton" renames it on
+   the supplies sold by it, removing it is a 409 while one is; picking or changing to the
+   supply's own UofM stores `uom`. Who it's for (044): required (400), on both lists, the
+   calendar, the log on asking and on receipt, prefilled in the form, shown in Mark
+   received. Run it after 7 pm Central too: "Mark ordered" on a request made that evening
+   must work (the asked-on date is the site's, not UTC).
+   For the calendar, status, chart, Reports and purchase requests (migrations 039–040): on
+   a copy of dev seeded with a known history, check each supply's status, on hand,
+   run-out and order-by dates against hand-worked numbers (the pure rules are
+   `utils/supplyMath.ts`; a scratch `node --experimental-strip-types` script can import it
+   directly), a month of the calendar (counts done / late / missed / due, orders,
+   deliveries, ETAs, requests), the Reports totals, a working-day change moving on hand
+   now, and the request flow end to end — the coordinator can't file one, a Team Lead
+   can't read the site's list or act on one, Site B gets 404 on Main DC's.
+   For the count day, self-completing counts and the change log (migration 034): the save
+   that counts the last line (or adds the last >10% note) completes the count, a cleared
+   number or removed note un-completes it, and the count locks when the next starts; the
+   coordinator gets 403 changing the day and reading `/api/supply-log`; a day change makes
+   its next date the count due (`supply_count_day_from`) and Site B keeps its own day; every
+   action writes exactly one log sentence (a no-change save writes none), in the order it
+   happened, and Site B sees none of Main DC's.
 
 ### Before deploying a team-scoping change to work
 
@@ -376,4 +461,4 @@ you aren't deliberately testing the container.
 
 ---
 
-**Last Updated**: September 2026
+**Last Updated**: October 2026

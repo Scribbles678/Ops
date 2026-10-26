@@ -3,7 +3,7 @@
  * On server: skip composables (useState/useRequestEvent cause "instance unavailable" in Nitro SSR).
  * On client: use useAuth for redirects.
  */
-import { roleOf } from '~/utils/roles'
+import { roleOf, homePath } from '~/utils/roles'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const publicRoutes = ['/login', '/display', '/reset-password']
@@ -17,7 +17,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // CLIENT: Use useAuth composable
   const { user, fetchCurrentUser } = useAuth()
 
-  if (user.value === null && !isPublicRoute) {
+  // /display is public (a wall board signs in on the page itself) but still needs to
+  // know who is signed in, so a Supplies Coordinator who opens it is sent on below.
+  // The board loads the account anyway, so this costs no extra request.
+  if (user.value === null && (!isPublicRoute || to.path === '/display')) {
     await fetchCurrentUser()
   }
 
@@ -35,8 +38,18 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo('/settings')
   }
 
+  // A Supplies Coordinator works on the site's supplies only: Supplies Management,
+  // plus Settings for their own account. The API refuses them every team read
+  // (getTeamFilter), so any other page would only show errors.
+  if (
+    user.value && roleOf(user.value) === 'supplies_coordinator' &&
+    to.path !== '/supplies' && !to.path.startsWith('/supplies/') && to.path !== '/settings'
+  ) {
+    return navigateTo('/supplies')
+  }
+
   if (user.value && to.path === '/login') {
-    return navigateTo(user.value.is_display_user ? '/display' : '/')
+    return navigateTo(homePath(user.value))
   }
   if (!user.value && !isPublicRoute) return navigateTo('/login')
 })

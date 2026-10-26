@@ -8,7 +8,7 @@ import {
 import { getEffectiveShift, getUsedHoursForDate } from './ptoUsage'
 import { teamToday, dateOnly } from './teamTime'
 import { findRequestConflict } from './timeOff'
-import { RULE_DEFAULTS, openWeekendDays, isWorkingDay, closedDayMessage } from '../../utils/requestRuleSettings'
+import { RULE_DEFAULTS, openWeekendDays, isWorkingDay, closedDayMessage, ruleIsOn } from '../../utils/requestRuleSettings'
 
 /**
  * The auto-approval rule engine, in one reusable place.
@@ -77,6 +77,8 @@ export interface RuleInput {
   request_date: string
   start_time?: string | null
   end_time?: string | null
+  /** Protected sick time (migration 037); only means something for a time-off type. */
+  is_protected_sick?: boolean
 }
 
 interface Queryable {
@@ -138,12 +140,16 @@ export async function evaluateRequest(
 
   const ruleResults: RuleResults = {}
   const reqDate = new Date(request_date + 'T00:00:00')
+  // Protected sick time skips the notice and/or the daily limit where the team says
+  // so (Request rules, pst_skips_*; both off by default).
+  const protectedSick = !!input.is_protected_sick && HOUR_CONSUMING_TYPES.includes(request_type)
 
   // Rule 1: advance notice in BUSINESS days (Mon–Fri). Counts full working days
   // strictly between today and the requested date — weekends don't count, so a
   // Friday request for Monday gives 0 business days' notice.
   const minBusinessDaysNotice = getSetting('min_business_days_notice', RULE_DEFAULTS.min_business_days_notice)
-  ruleResults['advance_notice'] = countBusinessDaysBetween(now, reqDate) >= minBusinessDaysNotice
+  ruleResults['advance_notice'] =
+    (protectedSick && ruleIsOn(settings.pst_skips_notice)) || countBusinessDaysBetween(now, reqDate) >= minBusinessDaysNotice
 
   // Mon–Sun week bounds containing the requested date (shared by per-week rules).
   const reqDow = reqDate.getDay() // 0 Sun..6 Sat
@@ -220,7 +226,8 @@ export async function evaluateRequest(
     usedHours = await getUsedHoursForDate(db, teamId, request_date)
     const shift = await getEffectiveShift(db, employee_id, request_date)
     requestedHours = hoursForRequest(request_type, start_time ?? null, end_time ?? null, shift)
-    ruleResults['max_pto_hours_per_day'] = usedHours + requestedHours <= cap
+    ruleResults['max_pto_hours_per_day'] =
+      (protectedSick && ruleIsOn(settings.pst_skips_daily_limit)) || usedHours + requestedHours <= cap
   }
 
   // Rule 5: Max shift swaps per day (team-wide)

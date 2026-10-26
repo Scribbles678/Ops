@@ -302,6 +302,40 @@ What people will notice:
   add "Meter 1", "Meter 2"… in Team Setup; it no longer offers placeholder buttons
   that couldn't save.
 
+### Release checklist — sites, the Supplies Coordinator role, vendors and supplies (Oct 2026)
+
+Migrations **029** (`sites`, `teams.site_id`) and **030** (`user_profiles.is_supplies_coordinator`)
+only add: every team starts with no site, every account keeps its role, and nothing is
+backfilled, so there is **no pre-flight query**. An older image ignores both, so rolling
+back is safe. The detail is in [SUPPLIES.md](./SUPPLIES.md).
+
+**After** the first boot, a Super Admin in Settings → Teams:
+
+1. Under **Sites**, add each site (one per building, e.g. "Memphis DC").
+2. In the **Site** column of the teams table, put each team in its site. Teams that share
+   a supply room share a site. A team left on "No site" works exactly as before; only
+   Supplies Management needs it.
+
+Migrations **031** (`supply_vendors`, `supplies`, `supply_changes`), **032** (the weekly
+count, orders, deliveries and confirmed-date history: six empty tables) and **033** (each
+site's UofM and Category lists, `supply_options`, filled with the defaults the first time
+the Supplies page opens), **034** (the Supplies change log, the site's count day — Monday
+until a Supervisor changes it — and each count line's first-counted date), **039** (the
+days each site uses supplies — Monday–Friday until a Supervisor changes them), **040**
+(purchase requests, empty) and **041** (a vendor's How to order — every vendor starts Not
+set; each site's list starts as Ariba, Email, Website, and its existing UofM and Category
+lists are left as they are), **042** (packaging: cases per pallet and what the vendor sells
+it by — every supply starts selling by its UofM, so nothing changes until someone sets it),
+**043** (To order, empty) and **044** (who a purchase request is for — older requests have
+none) ship with the Supplies screens and are additive too. Then:
+
+3. In Settings → Users, create each site's coordinator with the role **Supplies
+   Coordinator** (home team: any team at the site). Supervisors see a new **Supplies
+   Management** card on the home page.
+4. The coordinator (or a supervisor) enters the site's vendors, then its supplies, on the
+   Supplies page. There is no import; nothing else needs data before the counts and
+   orders arrive in a later release.
+
 ---
 
 ## For IT — before more sites go live (Sep 2026)
@@ -467,6 +501,36 @@ Today's data restores in seconds.
 with its own backups and point-in-time restore. The app needs only a new
 `DATABASE_URL` and `DATABASE_SSL=true`. It changes cost and who owns the database,
 so that's a platform decision.
+
+### 4. The managed database (CloudNativePG, Oct 2026)
+
+IT is provisioning a **CloudNativePG** PostgreSQL for the app (intake form filled in with
+IT on Oct 21, DEV first), on a different cluster and namespace from the current AKS one.
+It comes with its own backups and point-in-time recovery, so **on that cluster it
+replaces §2 and §3**: don't apply `deploy/k8s/` there (those files are written for AKS
+and the old `scheduling-db`). What the app needs from it:
+
+- **PostgreSQL 17**, latest minor. Tested Oct 21 on 17.5: the schema and every migration
+  apply cleanly twice, the dev data loads, the triggers still refuse bad rows. Dump and
+  restore with **17.6+ tools**: a 16.13 `pg_dump` writes `
+estrict` lines that 17.5's
+  `psql` can't read.
+- **Sizing, from a load test** (one year of simulated data, 20–50 teams of 35–50 people,
+  heavy use): about **1.2 MB per employee per year**; a busy day writes ~430 MB of WAL for
+  700 people; peak **~0.3 CPU core for 50 teams**, every query under 40 ms. Near term (≈15
+  teams): request 0.25 CPU / 1 GiB, limit 1 CPU / 2 GiB, 20 GiB volume. At 50 teams:
+  0.5 CPU / 2 GiB, limit 2 CPU / 4 GiB, 50 GiB.
+- **Access:** in-cluster only (the `-rw` service); the website is public, the database is
+  not. The app should run on the same cluster — a database in another region or cloud is
+  slow and exposed.
+- **TLS:** the app verifies the database certificate by default (`server/utils/db.ts`).
+  Mount the CNPG CA and set `NODE_EXTRA_CA_CERTS` to it, or set
+  `DATABASE_SSL_REJECT_UNAUTHORIZED=false` (encrypted, not verified).
+- **Restore the work data before the app first connects.** On an empty database the
+  app's startup builds a fresh install (with a default admin) — the same thing that hid
+  the Sep 2026 loss. Restore, check the row counts, then point `DATABASE_URL` at it.
+- **Backups:** PITR on, to object storage with IT-managed credentials; keep 30 days once
+  real team data lives there.
 
 ---
 

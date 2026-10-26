@@ -14,9 +14,9 @@ apart — so treat a second implementation as a bug, not a shortcut.
 | Module | Owns |
 |---|---|
 | `server/utils/ptoHours.ts` | How many paid hours an absence costs. Business-day math. Per-weekday caps. |
-| `server/utils/ptoUsage.ts` | How many hours a team has already committed on a date, in total (`getUsedHoursByDate`) or itemised by source (`getUsedHoursBreakdownByDate`). |
+| `server/utils/ptoUsage.ts` | How many hours a team has already committed on a date, in total (`getUsedHoursByDate`) or itemised by source (`getUsedHoursBreakdownByDate`); and every absence over a range priced row by row (`getPricedAbsences` — one person's for the Employee Overview, a site's teams' for [Site Metrics](./SITE-METRICS.md)). |
 | `server/utils/requestRules.ts` | `evaluateRequest()` — the auto-approval rule engine. |
-| `server/utils/timeOff.ts` | Whether a person is **already off** at that time (one absence at a time), the request → `pto_days` row mapping, the team lock on time-off writes, deleting a request with its rows. See [One absence at a time](#one-absence-at-a-time). |
+| `server/utils/timeOff.ts` | Whether a person is **already off** at that time (one absence at a time), the request → `pto_days` row mapping and the one INSERT of that row (`insertPtoForRequest`, which copies protected sick time), the team lock on time-off writes, deleting a request with its rows. See [One absence at a time](#one-absence-at-a-time). |
 | `server/utils/leave.ts` | Leaves of absence (`employee_leaves`, migration 028): who is on leave on a date, and their days as all-day rows for every time-off read. See [Leave of absence](#leave-of-absence-oct-2026). |
 | `utils/ptoDisplay.ts` | How a `pto_days` row should be READ and DISPLAYED (client + server). |
 | `utils/requestDisplay.ts` | How a `schedule_requests` row is LABELLED (type name, "leaves 4:00 PM"). The PTO calendar and the request modal both use it. |
@@ -73,7 +73,9 @@ the standard 8.5h-span / 30m-lunch shift a full day is exactly 8.0h.
 `arrive_late` fall back to a flat 2h *only* when the employee has no shift on file,
 rather than guessing. Older docs described the flat rate as the model — it is not.
 
-`HOUR_CONSUMING_TYPES = ['pto_full_day', 'pto_partial', 'leave_early', 'arrive_late']`.
+`HOUR_CONSUMING_TYPES = ['pto_full_day', 'pto_partial', 'leave_early', 'arrive_late']` — defined once as
+`TIME_OFF_REQUEST_TYPES` in `utils/requestDisplay.ts`, so the request form shows the
+protected-sick-time box for exactly these types.
 
 ### What counts as "already off" (`ptoUsage.ts`)
 
@@ -125,6 +127,8 @@ shows a state the app cannot produce.
 | Date not blocked | `team_blocked_dates` | — |
 | The site works that day | `open_weekend_days` (`''`, `sat`, `sun` or `sat,sun`) — Mon–Fri always count | *unset = weekends closed* |
 | Leave of absence uses the daily hours | `count_leave_in_pto_limit` (`'true'` / `'false'`) — not a pass/fail rule: when on, leave days count as used hours in rule 4 | *unset = off* |
+| Protected sick time skips the daily limit | `pst_skips_daily_limit` (`'true'` / `'false'`) — a request marked protected sick time passes rule 4 whatever the day's total; its hours still count as used | *unset = off* |
+| Protected sick time skips the notice | `pst_skips_notice` (`'true'` / `'false'`) — such a request passes rule 1 | *unset = off* |
 
 **Weekends (Oct 2026).** Saturday and Sunday count only if the site works them —
 Settings → Request rules → tick **Open** above the day. A closed day has no
@@ -398,6 +402,46 @@ proceed with the rest or cancel the whole range.
 
 ---
 
+### Protected sick time, and planned vs unplanned (Oct 2026)
+
+For [Site Metrics](./SITE-METRICS.md), every absence is **planned** or **unplanned**, and
+any of them can be **protected sick time** (migration 037).
+
+**The definition (Michael, Oct 25 2026)** — one rule, `isUnplannedAbsence()` in
+`server/utils/ptoUsage.ts`; the ⓘ windows say it in plain words (`utils/siteMetricsHelp.ts`):
+- **Planned** = asked for and approved **before the day**: a time-off request made before
+  the day it's for and approved (employee or contractor); protected sick time asked for
+  that way (employees only); time off a supervisor entered as "Planned".
+- **Unplanned** = anything that wasn't: every call-in (protected sick time or not); a
+  request made **on the day itself or after it** (the day it was made is `created_at` on
+  the site's clock); time off a supervisor entered as "Unplanned".
+- Not counted at all: pending and rejected requests; leaves of absence (reported apart).
+- **Protected sick time is for employees only**: the request form and the schedule page
+  hide the box for a contractor, and `assertSickTimeAllowed()` (`server/utils/timeOff.ts`)
+  refuses it (400) on submit, preview, hand entry and call-in, and when an edit turns it
+  on. Time off already recorded keeps its flag.
+
+- **The request form** (kiosk and PTO calendar) shows **Use protected sick time** for the
+  four time-off types (employees only). It's stored on the request
+  (`schedule_requests.is_protected_sick`) and copied to the `pto_days` row an approval
+  creates (`insertPtoForRequest`, the submit and the override alike). A request made
+  before the day is **planned**; one made on the day or after is **unplanned**.
+- **The rules** treat it like any other time off unless the team turns on one of the two
+  switches above (Settings → Request rules → Protected sick time). Blocked dates, closed
+  weekends and one absence at a time always apply.
+- **The schedule page's time-off popup** asks **Was this arranged ahead?** (planned /
+  unplanned, `pto_days.is_unplanned`) and has a **Protected sick time** box. A day an
+  approved request created doesn't ask — it says planned or unplanned by when the request
+  was made (`GET /api/pto/:date` marks those rows `from_request` and
+  `from_request_unplanned`); editing one updates its request's sick-time flag too
+  (`PUT /api/pto/:id`).
+- **A call-in** is always unplanned; its window has a **Protected sick time** box. A
+  same-day sick call using protected sick time is still an unplanned absence.
+- **Rows from before migration 037** recorded none of this: they read as planned, except
+  call-ins.
+- **The wall board never shows it**: `GET /api/pto/:date` drops both flags for a kiosk.
+  The person sees "Protected sick time" on their own request under Check my requests.
+
 ### Leave of absence (Oct 2026)
 
 Someone away for a stretch (medical, family, any longer absence) is put **on leave**
@@ -537,6 +581,49 @@ to it, and the per-row "Overview" button lands preselected via `?employee=`. The
 period preset is `?period=` (7d / 30d / 90d / 12mo / all). Shows hours per
 function, PTO usage, a rolling picking-error line chart, and performance notes.
 
+**In step with Site Metrics** (Oct 25 2026, from the mockups Michael approved):
+- **Person header** (`components/employee/OverviewHeader.vue`): initials, name, an
+  Employee / Contractor badge, "Started <date> · <how long> · <shift> shift · <team>"
+  (`tenureLabel` in `utils/separations.ts`), "Contractor until <date>" for someone hired
+  on, an on-leave badge while a leave runs, and for someone who left: "Left the team",
+  "Left <last day> after <how long> · <reason>" and the leaving note with who recorded it.
+  "No start date entered" when Team Setup has none.
+- **Planned absence % and Unplanned absence %** tiles replace the Call-ins tile:
+  `getPersonAbsenceRates()` in `server/utils/siteMetrics.ts` — the Site Metrics rule
+  itself (scheduled hours = working days on the books, not on leave, from the team's first
+  record, through today), for the person and for their team over the same days ("Team:
+  3.1%"), with the site's unplanned goal (amber past it). Each tile has an ⓘ
+  (`UiHelpButton`, text from `personRateHelp` in `utils/siteMetricsHelp.ts`) with the
+  period's sums, including any time off that isn't in the rate (on a leave day, a closed
+  weekend, before the team's first record).
+- **Time off taken** is split into **Planned** and **Unplanned** (`isUnplannedAbsence()`),
+  each by kind, with "of which protected sick time". It lists everything taken in the
+  period; the rate counts only time off on scheduled days, so the two can differ — the ⓘ
+  says by how much.
+- **Unplanned absences by weekday** bars are Site Metrics' orange.
+- **Activity log** tags: *Unplanned* (call-ins, time off entered by hand marked
+  unplanned, and approved time-off requests made on the day or after) and *Protected
+  sick time* (requests and hand entries flagged PST).
+- The **CSV** adds worker type, start date, team, the leaving record, the planned /
+  unplanned split, the two rates with the team's and the goal, and the two tags.
+- "Days scheduled" still counts days the person was on the schedule; the rates' scheduled
+  hours are working days on the books (Site Metrics' measure), so the two can differ.
+
+Fixed Oct 2026 (review):
+- **Time off taken** counts only days up to today (the site's). "All" runs into the
+  future so a published schedule shows, and booked vacation used to be counted as taken;
+  it's shown apart now, as "booked ahead".
+- **Unplanned absences by weekday** (and its Mon/Fri "Pattern") counts unplanned
+  absences only — `isUnplannedAbsence()` in `server/utils/ptoUsage.ts`, Site Metrics'
+  rule — so a Friday booked off weeks ahead isn't flagged.
+- **Avg notice given** dates each request by the site's clock, not the server's UTC one
+  (an evening request was a day short).
+- Picking a second person before the first one's overview arrived showed the first
+  person's numbers; only the newest load lands now.
+- The activity log labels rows with the shared helpers (`requestDisplay`, `ptoDisplay`),
+  the CSV goes through `utils/csv.ts`, and the attendance-point and delete windows are
+  the shared `UiModal` / `UiConfirmDialog`.
+
 **Performance tracking** (migrations 015, 016) is admin-only and entry is
 one-at-a-time; there is no importer yet for the historical Excel error sheet.
 
@@ -546,7 +633,7 @@ one-at-a-time; there is no importer yet for the historical Excel error sheet.
 | `performance_notes` | free-text review notes, plus `tag` (migration 016) for the quick-add buttons |
 | `attendance_points` | one row per attendance point — **half or full only** (CHECK), on a date, optional note (migration 019) |
 
-**Attendance points** (Sep 2026) are the sixth KPI tile and a list under Attendance
+**Attendance points** (Sep 2026) are the last KPI tile and a list under Attendance
 & requests, both admin-only like the rest of the review material. "+ Add attendance
 point" opens a modal: the ½ / 1 choice first and large, then date (default today)
 and an optional note. The tile is the period sum, so it follows the period toggle

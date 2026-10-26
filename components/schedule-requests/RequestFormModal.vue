@@ -106,6 +106,7 @@
                     {{ requestTypeLabel(r.request_type) }}
                     <span v-if="requestTimeLabel(r)" class="text-gray-400">· {{ requestTimeLabel(r) }}</span>
                   </div>
+                  <div v-if="r.is_protected_sick" class="text-xs text-blue-800 mt-0.5">Protected sick time</div>
                   <div v-if="r.status === 'rejected' && r.rejection_reason" class="text-xs text-red-700 mt-0.5">{{ r.rejection_reason }}</div>
                 </div>
                 <span
@@ -385,6 +386,22 @@
             </div>
           </div>
 
+          <!-- Protected sick time (migration 037): time off, employees only (a contractor
+               isn't offered it). Planned when asked for before the day; the wall board
+               shows it as plain time off. -->
+          <label
+            v-if="offerSickTime"
+            class="flex items-start gap-3 rounded-md border border-gray-200 bg-gray-50 p-3 cursor-pointer"
+          >
+            <input v-model="form.is_protected_sick" type="checkbox" class="mt-0.5 h-5 w-5 flex-none rounded border-gray-300 text-blue-600" />
+            <span>
+              <span class="block text-sm font-semibold text-gray-900">Use protected sick time</span>
+              <span class="block text-xs text-gray-600">
+                Asked for before the day, it counts as planned time off. Your supervisor sees it; the wall board just shows you as off.
+              </span>
+            </span>
+          </label>
+
           <!-- Notes -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>
@@ -485,7 +502,7 @@
 <script setup lang="ts">
 import { isWorkingDay, closedDayMessage, type WeekendKey } from '~/utils/requestRuleSettings'
 import type { SubmitResult } from '~/composables/useScheduleRequests'
-import { requestTypeLabel, requestTimeLabel } from '~/utils/requestDisplay'
+import { requestTypeLabel, requestTimeLabel, TIME_OFF_REQUEST_TYPES } from '~/utils/requestDisplay'
 
 // --- New request / Check my requests -----------------------------------------
 const MODES = [
@@ -575,7 +592,14 @@ const form = ref({
   original_shift_id: '',
   requested_shift_id: '',
   notes: '',
+  is_protected_sick: false,
 })
+/** Time off (not a shift change or leave on time): the type that can be protected sick time. */
+const isTimeOff = computed(() => TIME_OFF_REQUEST_TYPES.includes(form.value.request_type))
+/** Protected sick time is for employees: a contractor isn't offered it (the server refuses it too). */
+const offerSickTime = computed(
+  () => isTimeOff.value && !employees.value.find((e) => e.id === form.value.employee_id)?.is_contractor
+)
 
 // Multi-day (date-range) submit results, one entry per day.
 const submitResultsMulti = ref<{ date: string; status: string; reason: string | null }[]>([])
@@ -734,6 +758,7 @@ const buildBody = (date: string) => ({
   original_shift_id: form.value.original_shift_id || null,
   requested_shift_id: form.value.requested_shift_id || null,
   notes: form.value.notes || null,
+  is_protected_sick: offerSickTime.value && form.value.is_protected_sick,
 })
 
 // Actually submit a list of dates, one request per day.
@@ -799,6 +824,7 @@ const handleSubmit = async () => {
         dates,
         start_time: form.value.start_time || null,
         end_time: form.value.end_time || null,
+        is_protected_sick: offerSickTime.value && form.value.is_protected_sick,
       },
     })
 
@@ -843,6 +869,7 @@ const resetForm = () => {
     original_shift_id: '',
     requested_shift_id: '',
     notes: '',
+    is_protected_sick: false,
   }
 }
 

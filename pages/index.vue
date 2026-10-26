@@ -1,7 +1,9 @@
 <template>
   <div class="min-h-screen flex flex-col relative overflow-x-hidden overflow-y-auto bg-gray-50">
-    <!-- Logout Button -->
-    <div class="absolute top-4 right-4 z-10">
+    <!-- The site you're working in (SitePill; a Super Admin changes site there) and
+         Logout. In the page's flow on a phone, so they can't cover the title. -->
+    <div class="flex items-center justify-end gap-2 px-4 pt-4 sm:absolute sm:right-4 sm:top-4 sm:z-10 sm:p-0">
+      <SitePill />
       <button
         @click="handleLogout"
         class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center"
@@ -22,8 +24,9 @@
           Distribution Center Schedule Management
         </p>
         <!-- For an account that works in more than one team (migration 027): every
-             card below opens the team picked here. -->
-        <TeamSwitcher variant="buttons" class="mt-4 justify-center" />
+             card below opens the team picked here. A Super Admin sees the current
+             site's teams; the site pill above changes site. -->
+        <TeamSwitcher variant="buttons" site-only class="mt-4 justify-center" />
       </div>
 
       <!-- Main Menu Buttons -->
@@ -122,6 +125,87 @@
           </div>
         </NuxtLink>
 
+        <!-- Staffing Outlook (docs/STAFFING-OUTLOOK.md): how well staffed the coming days
+             look, and where training is thin. Team Leads and above. -->
+        <NuxtLink
+          v-if="canLead(user)"
+          to="/staffing-outlook"
+          class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
+        >
+          <div class="flex flex-col items-center justify-center">
+            <div class="bg-teal-100 rounded-full p-2 mb-2">
+              <svg class="w-10 h-10 text-teal-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+              </svg>
+            </div>
+            <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Staffing Outlook</h2>
+            <p class="text-xs text-gray-600 text-center px-2 leading-tight">
+              How well staffed the coming weeks look, and where training is thin
+            </p>
+          </div>
+        </NuxtLink>
+
+        <!-- Site Metrics (docs/SITE-METRICS.md): staffing, absence, attrition and leave for
+             every team at the site. Supervisors, Site Managers and Super Admins. -->
+        <NuxtLink
+          v-if="canViewSiteMetrics(user)"
+          to="/site-metrics"
+          class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
+        >
+          <div class="flex flex-col items-center justify-center">
+            <div class="bg-cyan-100 rounded-full p-2 mb-2">
+              <svg class="w-10 h-10 text-cyan-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+            </div>
+            <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Site Metrics</h2>
+            <p class="text-xs text-gray-600 text-center px-2 leading-tight">
+              Staffing, absence, turnover, and leave across every team at the site
+            </p>
+          </div>
+        </NuxtLink>
+
+        <!-- Supplies Management (docs/SUPPLIES.md): the site's supplies and vendors.
+             Supervisors and Super Admins; a Supplies Coordinator lands there directly. -->
+        <NuxtLink
+          v-if="canUseSupplies(user)"
+          to="/supplies"
+          class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
+        >
+          <div class="flex flex-col items-center justify-center">
+            <div class="bg-violet-100 rounded-full p-2 mb-2">
+              <svg class="w-10 h-10 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+            </div>
+            <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Supplies Management</h2>
+            <p class="text-xs text-gray-600 text-center px-2 leading-tight">
+              The site's supplies, weekly counts, orders and purchase requests
+            </p>
+          </div>
+        </NuxtLink>
+
+        <!-- Purchase requests (docs/SUPPLIES.md phase 6): Team Leads ask the site's Supplies
+             Coordinator to buy something and follow their requests. Supervisors ask from the
+             Supplies page instead. -->
+        <NuxtLink
+          v-if="canLead(user) && !canUseSupplies(user)"
+          to="/purchase-requests"
+          class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
+        >
+          <div class="flex flex-col items-center justify-center">
+            <div class="bg-violet-100 rounded-full p-2 mb-2">
+              <svg class="w-10 h-10 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+            </div>
+            <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Purchase requests</h2>
+            <p class="text-xs text-gray-600 text-center px-2 leading-tight">
+              Ask the supplies coordinator to buy something, and see what's coming in
+            </p>
+          </div>
+        </NuxtLink>
+
         <!-- Settings Button -->
         <NuxtLink
           to="/settings"
@@ -160,8 +244,9 @@
 
 <script setup lang="ts">
 import { toLocalISO } from '~/utils/localDate'
+import { canUseSupplies, canViewSiteMetrics, canLead } from '~/utils/roles'
 
-const { logout } = useAuth()
+const { user, logout } = useAuth()
 
 // Local calendar date, not UTC — from 7pm Central toISOString() already says tomorrow.
 const today = computed(() => toLocalISO(new Date()))

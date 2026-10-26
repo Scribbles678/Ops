@@ -1,7 +1,7 @@
 import { assertNewPassword, hashPassword } from '../../../utils/password'
 import { query, transaction } from '../../../utils/db'
 import { requireSupervisor, getWriteTeamId } from '../../../utils/authorize'
-import { flagsForRole, isRole } from '../../../../utils/roles'
+import { flagsForRole, isRole, roleLabel, ROLES, SUPER_ADMIN_ASSIGNED_ROLES } from '../../../../utils/roles'
 import { canHoldExtraTeams, setExtraTeams } from '../../../utils/teamMembership'
 import { logTeamAccessChanges } from '../../../utils/auditLog'
 
@@ -31,10 +31,10 @@ export default defineEventHandler(async (event) => {
   // Exactly one role, always. An account with no role can do nothing, so
   // creating one would just produce a login that is refused on every screen.
   if (!isRole(role)) {
-    throw createError({ statusCode: 400, message: 'A role is required (Super Admin, Supervisor, Team Lead / Coordinator or Kiosk)' })
+    throw createError({ statusCode: 400, message: `A role is required (${ROLES.map((r) => r.label).join(', ')})` })
   }
-  if (role === 'super_admin' && !actor.is_super_admin) {
-    throw createError({ statusCode: 403, message: 'Only a Super Admin can create a Super Admin account' })
+  if (SUPER_ADMIN_ASSIGNED_ROLES.includes(role) && !actor.is_super_admin) {
+    throw createError({ statusCode: 403, message: `Only a Super Admin can create a ${roleLabel(role)} account` })
   }
   const flags = flagsForRole(role)
 
@@ -79,23 +79,23 @@ export default defineEventHandler(async (event) => {
   const password_hash = await hashPassword(password)
 
   // More teams for one account (migration 027): a Super Admin's decision, and only
-  // for Supervisors and Team Leads — a kiosk is one screen at one site.
+  // for Site Managers, Supervisors and Team Leads — a kiosk is one screen at one site.
   const extraTeams: string[] = Array.isArray(extra_team_ids) ? extra_team_ids : []
   if (extraTeams.length && !actor.is_super_admin) {
     throw createError({ statusCode: 403, message: 'Only a Super Admin can give an account more teams' })
   }
   if (extraTeams.length && !canHoldExtraTeams(flags)) {
-    throw createError({ statusCode: 400, message: 'Only Supervisors and Team Leads can work in more than one team' })
+    throw createError({ statusCode: 400, message: 'Only Site Managers, Supervisors and Team Leads can work in more than one team' })
   }
 
   const created = await transaction(async (client) => {
     const result = await client.query(
       `INSERT INTO user_profiles
          (username, email, password_hash, full_name, team_id,
-          is_admin, is_super_admin, is_team_lead, is_display_user, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
+          is_admin, is_super_admin, is_team_lead, is_supplies_coordinator, is_display_user, is_site_manager, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)
        RETURNING id, username, email, full_name, team_id,
-                 is_admin, is_super_admin, is_team_lead, is_display_user, is_active, created_at`,
+                 is_admin, is_super_admin, is_site_manager, is_team_lead, is_supplies_coordinator, is_display_user, is_active, created_at`,
       [
         username,
         normalizedEmail,
@@ -105,7 +105,9 @@ export default defineEventHandler(async (event) => {
         flags.is_admin,
         flags.is_super_admin,
         flags.is_team_lead,
+        flags.is_supplies_coordinator,
         flags.is_display_user,
+        flags.is_site_manager,
       ]
     )
     const user = result.rows[0]

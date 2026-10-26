@@ -69,6 +69,39 @@ export function ptoShapeForRequest(
 }
 
 /**
+ * Write the pto_days row an approved request materialises and return its id, or null
+ * for a type that makes none ('leave_on_time', 'shift_swap'). The submit and the
+ * supervisor override both call this: they are two paths to the same row. Protected
+ * sick time (migration 037) is copied to it.
+ */
+export async function insertPtoForRequest(
+  db: Queryable,
+  request: {
+    employee_id: string
+    request_type: string
+    request_date: string | Date
+    start_time: string | null
+    end_time: string | null
+    notes: string | null
+    team_id: string
+    is_protected_sick?: boolean
+  },
+  fallbackNote: string
+): Promise<string | null> {
+  const pto = ptoShapeForRequest(request.request_type, request.start_time, request.end_time)
+  if (!pto) return null
+  const r = await db.query(
+    `INSERT INTO pto_days (employee_id, pto_date, start_time, end_time, pto_type, notes, team_id, is_protected_sick)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [
+      request.employee_id, request.request_date, pto.start_time, pto.end_time, pto.pto_type,
+      request.notes || fallbackNote, request.team_id, !!request.is_protected_sick,
+    ]
+  )
+  return r.rows[0].id
+}
+
+/**
  * The reverse, for a request-created row edited on the schedule page: the budget
  * prices the approved REQUEST, so it has to keep saying what the row says.
  */
@@ -99,6 +132,23 @@ const TIME_OFF_LOCK_CLASS = 7301
  */
 export async function lockTeamTimeOff(db: Queryable, teamId: string): Promise<void> {
   await db.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))', [TIME_OFF_LOCK_CLASS, teamId])
+}
+
+/**
+ * Protected sick time is for employees (Michael, Oct 25 2026): a contractor can't take
+ * it. 400 when it's asked for a contractor (their status now). The request form and the
+ * schedule page hide the box for contractors; this is the backstop. Time off already
+ * recorded keeps its flag: an edit only checks when it turns the flag on.
+ */
+export async function assertSickTimeAllowed(db: Queryable, employeeId: string, wantsSick: boolean): Promise<void> {
+  if (!wantsSick) return
+  const e = (await db.query('SELECT first_name, last_name, is_contractor FROM employees WHERE id = $1', [employeeId])).rows[0]
+  if (e?.is_contractor) {
+    throw createError({
+      statusCode: 400,
+      message: `Protected sick time is for employees. ${e.first_name} ${e.last_name} is a contractor.`,
+    })
+  }
 }
 
 export interface TimeOffEntry {

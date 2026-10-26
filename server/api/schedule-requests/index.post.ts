@@ -2,7 +2,8 @@ import { transaction } from '../../utils/db'
 import { requireAuth, getWriteTeamId } from '../../utils/authorize'
 import { evaluateRequest, loadTeamSettings, assertRequestDate } from '../../utils/requestRules'
 import { assertEmployeeOnTeam, assertShiftsOnTeam } from '../../utils/teamOwnership'
-import { lockTeamTimeOff, ptoShapeForRequest } from '../../utils/timeOff'
+import { lockTeamTimeOff, insertPtoForRequest, assertSickTimeAllowed } from '../../utils/timeOff'
+import { HOUR_CONSUMING_TYPES } from '../../utils/ptoHours'
 
 /**
  * Submit a schedule request (leave early, PTO, shift swap).
@@ -57,6 +58,8 @@ export default defineEventHandler(async (event) => {
   }
 
   assertRequestDate(request_date)
+  // Protected sick time (migration 037): for time off only, and employees only (below).
+  const is_protected_sick = body.is_protected_sick === true && HOUR_CONSUMING_TYPES.includes(request_type)
 
   // The request belongs to the submitter's team, and the employee (and any shifts
   // in a swap) must be on it. The team used to come from the employee's row, so any
@@ -71,13 +74,14 @@ export default defineEventHandler(async (event) => {
   // Run auto-approval in a transaction
   const result = await transaction(async (client) => {
     await lockTeamTimeOff(client, teamId)
+    await assertSickTimeAllowed(client, employee_id, is_protected_sick)
     const settings = await loadTeamSettings(client, teamId)
 
     const { status, ruleResults, rejectionReason, conflict, closedDay } = await evaluateRequest(
       client,
       teamId,
       settings,
-      { employee_id, request_type, request_date, start_time, end_time }
+      { employee_id, request_type, request_date, start_time, end_time, is_protected_sick }
     )
     // A day the site doesn't work: nothing to ask for, so nothing is saved.
     if (closedDay) {
@@ -92,15 +96,15 @@ export default defineEventHandler(async (event) => {
       `INSERT INTO schedule_requests
        (employee_id, team_id, request_type, status, request_date, start_time, end_time,
         original_shift_id, requested_shift_id, approval_rule_results, rejection_reason,
-        notes, submitted_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        notes, submitted_by, is_protected_sick)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         employee_id, teamId, request_type, status, request_date,
         start_time || null, end_time || null,
         original_shift_id || null, requested_shift_id || null,
         JSON.stringify(ruleResults), rejectionReason,
-        notes || null, user.id,
+        notes || null, user.id, is_protected_sick,
       ]
     )
     const request = (insertResult.rows as any[])[0]
@@ -110,18 +114,10 @@ export default defineEventHandler(async (event) => {
       // The time-off row the board, the builder and the calendar read. An
       // arrive-late runs from the start of the shift to the arrival, so the
       // builder clips the morning. 'leave_on_time' is informational: no row.
-      const pto = ptoShapeForRequest(request_type, start_time, end_time)
-      if (pto) {
-        const ptoResult = await client.query(
-          `INSERT INTO pto_days (employee_id, pto_date, start_time, end_time, pto_type, notes, team_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [employee_id, request_date, pto.start_time, pto.end_time, pto.pto_type, notes || 'Auto-approved request', teamId]
-        )
-        await client.query(
-          'UPDATE schedule_requests SET created_pto_id = $1 WHERE id = $2',
-          [(ptoResult.rows[0] as any).id, request.id]
-        )
-        request.created_pto_id = (ptoResult.rows[0] as any).id
+      const ptoId = await insertPtoForRequest(client, request, 'Auto-approved request')
+      if (ptoId) {
+        await client.query('UPDATE schedule_requests SET created_pto_id = $1 WHERE id = $2', [ptoId, request.id])
+        request.created_pto_id = ptoId
       } else if (request_type === 'shift_swap') {
         // Only this team's row may be updated, and only a swap this request actually
         // CREATED is recorded as its own — otherwise rejecting or deleting the request

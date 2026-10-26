@@ -361,6 +361,39 @@
                 <input v-model="ptoForm.end_time" type="time" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
               </div>
             </div>
+            <!-- Planned or unplanned (pto_days.is_unplanned, migration 037) — Site Metrics.
+                 A day off an approved request created was asked for ahead: planned. -->
+            <fieldset v-if="!resolvedPtoRecord?.from_request" class="rounded-md border border-gray-200 px-3 py-2">
+              <legend class="px-1 text-sm font-medium text-gray-700">Was this arranged ahead?</legend>
+              <label class="flex items-start gap-2 py-1.5 cursor-pointer">
+                <input v-model="ptoForm.is_unplanned" type="radio" :value="false" class="mt-0.5 h-4 w-4" />
+                <span>
+                  <span class="block text-sm font-medium text-gray-800">Planned</span>
+                  <span class="block text-xs text-gray-500">Agreed before the day, e.g. asked a lead in person</span>
+                </span>
+              </label>
+              <label class="flex items-start gap-2 py-1.5 cursor-pointer">
+                <input v-model="ptoForm.is_unplanned" type="radio" :value="true" class="mt-0.5 h-4 w-4" />
+                <span>
+                  <span class="block text-sm font-medium text-gray-800">Unplanned</span>
+                  <span class="block text-xs text-gray-500">Same day with no notice: went home sick, came in late</span>
+                </span>
+              </label>
+            </fieldset>
+            <p v-else class="text-xs text-gray-500">
+              {{ resolvedPtoRecord.from_request_unplanned
+                ? 'Asked for through the request form on the day itself, so it counts as unplanned.'
+                : 'Asked for ahead through the request form, so it counts as planned.' }}
+            </p>
+            <!-- Protected sick time is for employees: hidden for a contractor, unless this
+                 entry already has it (so it can be taken off). -->
+            <label v-if="!isContractor(ptoForm.employee_id) || resolvedPtoRecord?.is_protected_sick" class="flex items-start gap-2 cursor-pointer">
+              <input v-model="ptoForm.is_protected_sick" type="checkbox" class="mt-0.5 h-4 w-4" />
+              <span>
+                <span class="block text-sm font-medium text-gray-800">Protected sick time</span>
+                <span class="block text-xs text-gray-500">They're using their protected sick time for this.</span>
+              </span>
+            </label>
             <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
               <button
                 v-if="resolvedPtoRecord"
@@ -402,6 +435,15 @@
               <label class="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>
               <input v-model="callInForm.notes" type="text" placeholder="e.g. sick, family emergency" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
             </div>
+            <!-- Migration 037. A call-in is always an unplanned absence; this marks it as protected
+                 sick time — employees only (shown for a contractor only if it's already set). -->
+            <label v-if="!isContractor(callInForm.employee_id) || resolvedCallInRecord?.is_protected_sick" class="flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 cursor-pointer">
+              <input v-model="callInForm.is_protected_sick" type="checkbox" class="mt-0.5 h-4 w-4" />
+              <span>
+                <span class="block text-sm font-medium text-gray-800">Protected sick time</span>
+                <span class="block text-xs text-gray-500">Still counted as an unplanned absence. Their record shows the day as protected sick time.</span>
+              </span>
+            </label>
             <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
               <button
                 v-if="resolvedCallInRecord"
@@ -586,6 +628,7 @@ import ShiftGroupedSchedule from '~/components/schedule/ShiftGroupedSchedule.vue
 import { toLocalISO, addDays } from '~/utils/localDate'
 import { describePto, formatTimeOfDay, MINUTES_IN_DAY, ptoTypeLabel, ptoTimeLabel } from '~/utils/ptoDisplay'
 import { workableSlots, type WorkableSlots } from '~/utils/workableSlots'
+import { downloadCsv } from '~/utils/csv'
 
 // Use real composables instead of mock data
 const { 
@@ -648,11 +691,6 @@ const setExportRange = (preset: 'day' | 'week' | 'month' | 'year') => {
   exportTo.value = end
 }
 
-const csvEscape = (v: any) => {
-  const s = String(v ?? '')
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
 const downloadScheduleCsv = async () => {
   exporting.value = true
   exportError.value = ''
@@ -663,27 +701,16 @@ const downloadScheduleCsv = async () => {
       return
     }
 
-    const header = ['Date', 'Last Name', 'First Name', 'Job Function', 'Shift', 'Start', 'End', 'Hours']
-    const lines = [header.join(',')]
-    for (const r of rows) {
-      lines.push([
+    downloadCsv(
+      exportFrom.value === exportTo.value
+        ? `schedule-${exportFrom.value}.csv`
+        : `schedule-${exportFrom.value}_to_${exportTo.value}.csv`,
+      ['Date', 'Last Name', 'First Name', 'Job Function', 'Shift', 'Start', 'End', 'Hours'],
+      rows.map((r: any) => [
         r.schedule_date, r.last_name, r.first_name, r.job_function_name,
         r.shift_name, r.start_time, r.end_time, r.hours,
-      ].map(csvEscape).join(','))
-    }
-
-    // UTF-8 BOM so Excel decodes accented names correctly rather than as Windows-1252.
-    const blob = new Blob([String.fromCharCode(0xFEFF) + lines.join('\r\n')], {
-      type: 'text/csv;charset=utf-8;',
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = exportFrom.value === exportTo.value
-      ? `schedule-${exportFrom.value}.csv`
-      : `schedule-${exportFrom.value}_to_${exportTo.value}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+      ])
+    )
     showExportModal.value = false
   } catch (e: any) {
     exportError.value = e.data?.message || e.message || 'Export failed'
@@ -1441,7 +1468,10 @@ const ptoForm = ref({
   pto_date: '',
   full_day: true,
   start_time: '08:00',
-  end_time: '17:00'
+  end_time: '17:00',
+  // Migration 037, for Site Metrics.
+  is_unplanned: false,
+  is_protected_sick: false,
 })
 
 /** Normalize DB / form dates to YYYY-MM-DD so PTO rows match the schedule date. */
@@ -1481,6 +1511,9 @@ const shiftWindowFor = (employeeId: string): { start: string; end: string } => {
     : { start: '08:00', end: '17:00' }
 }
 
+/** Protected sick time is for employees; a contractor isn't offered it (the server refuses it too). */
+const isContractor = (employeeId: string) => employees.value.some((e: any) => e.id === employeeId && e.is_contractor)
+
 const openPTOModal = (employee: any) => {
   const id = employee?.id || ''
   ptoForm.value.employee_id = id
@@ -1502,6 +1535,10 @@ const openPTOModal = (employee: any) => {
     ptoForm.value.start_time = shiftWin.start
     ptoForm.value.end_time = shiftWin.end
   }
+  // New time off starts on Unplanned for today or earlier, Planned for a future day;
+  // existing time off shows what was recorded (none recorded = planned).
+  ptoForm.value.is_unplanned = existing ? existing.is_unplanned === true : scheduleDate.value <= todayISO
+  ptoForm.value.is_protected_sick = !!existing?.is_protected_sick
   showPTOModal.value = true
 }
 
@@ -1538,12 +1575,14 @@ const savePTO = async () => {
   // loose from its approved request, and both were then charged (8h became 16h).
   // The server refuses time off that overlaps what the person already has.
   const prior = resolvedPtoRecord.value
+  const flags = { is_protected_sick: ptoForm.value.is_protected_sick, is_unplanned: ptoForm.value.is_unplanned }
   const ok = prior?.id
-    ? await updatePTO(prior.id, ptoFieldsFromForm(prior))
+    ? await updatePTO(prior.id, { ...ptoFieldsFromForm(prior), ...flags })
     : await createPTO({
         employee_id: ptoForm.value.employee_id,
         pto_date: ptoForm.value.pto_date,
         ...ptoFieldsFromForm(prior),
+        ...flags,
       })
   if (ok) {
     await refreshAbsences()
@@ -1576,7 +1615,8 @@ const showCallInModal = ref(false)
 const callInForm = ref({
   employee_id: '',
   pto_date: '',
-  notes: ''
+  notes: '',
+  is_protected_sick: false,
 })
 
 const resolvedCallInRecord = computed(() => {
@@ -1606,6 +1646,7 @@ const openCallInModal = (employee: any) => {
   const target = toYMD(scheduleDate.value)
   const existing = recs.find((r: any) => toYMD(r.pto_date) === target && r.pto_type === 'call_in') || null
   callInForm.value.notes = existing?.notes || ''
+  callInForm.value.is_protected_sick = !!existing?.is_protected_sick
   showCallInModal.value = true
 }
 
@@ -1664,7 +1705,8 @@ const saveCallIn = async () => {
     start_time: null,
     end_time: null,
     pto_type: 'call_in',
-    notes: callInForm.value.notes || null
+    notes: callInForm.value.notes || null,
+    is_protected_sick: callInForm.value.is_protected_sick,
   })
   if (ok) {
     // A call-in clears that employee's entire day — wipe all their assignments.

@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
 
     let sql = `
       SELECT up.id, up.username, up.email, up.full_name, up.team_id, up.is_admin, up.is_super_admin,
-             up.is_team_lead, up.is_display_user, up.is_active, up.last_login, up.created_at,
+             up.is_site_manager, up.is_team_lead, up.is_supplies_coordinator, up.is_display_user, up.is_active, up.last_login, up.created_at,
              json_build_object('id', t.id, 'name', t.name) AS team
       FROM user_profiles up
       LEFT JOIN teams t ON t.id = up.team_id`

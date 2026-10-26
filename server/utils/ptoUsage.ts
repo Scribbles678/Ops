@@ -246,35 +246,54 @@ export interface PricedAbsence {
   notes: string | null
 }
 
+/** A priced absence with who it is and what was recorded about it (getPricedAbsences). */
+export interface PricedAbsenceRow extends PricedAbsence {
+  employeeId: string
+  teamId: string
+  /** Protected sick time (migration 037). */
+  isProtectedSick: boolean
+  /** pto_days.is_unplanned for time off entered by hand; null for a request or when not recorded. */
+  isUnplanned: boolean | null
+  /** The day a request was made, on the site's clock (YYYY-MM-DD); null for time off entered by hand. */
+  askedOn: string | null
+}
+
 /**
- * One employee's absences over a range, each priced in paid hours by the same
- * helpers the approval rule uses. Approved requests plus any pto_days with no
- * originating request (manual entries and call-ins), deduped via created_pto_id.
+ * Absences over a range — one employee's, or every one on a set of teams — each priced
+ * in paid hours by the same helpers the approval rule uses. Approved requests plus any
+ * pto_days with no originating request (manual entries and call-ins), deduped via
+ * created_pto_id: the same accounting as the daily budget above. The Employee Overview
+ * and Site Metrics (server/utils/siteMetrics.ts) both read this.
  */
-export async function getEmployeeAbsences(
+export async function getPricedAbsences(
   db: Queryable,
-  employeeId: string,
+  scope: { employeeId: string } | { teamIds: string[] },
   dateFrom: string,
   dateTo: string
-): Promise<PricedAbsence[]> {
-  const out: PricedAbsence[] = []
+): Promise<PricedAbsenceRow[]> {
+  const out: PricedAbsenceRow[] = []
+  const [who, whoParam] = 'employeeId' in scope
+    ? ['employee_id = $3', scope.employeeId]
+    : ['team_id = ANY($3::uuid[])', scope.teamIds]
 
   const requests = await db.query(
-    `SELECT src.the_date::text AS date, src.request_type,
+    `SELECT src.the_date::text AS date, src.employee_id, src.team_id, src.request_type,
             src.start_time::text AS start_time,
             src.end_time::text   AS end_time,
-            src.notes,
+            src.notes, src.is_protected_sick, src.asked_on::text AS asked_on,
             ${SHIFT_COLS}
      FROM (
-       SELECT id, employee_id, request_type, start_time, end_time, notes,
-              request_date AS the_date
-       FROM schedule_requests
-       WHERE employee_id = $3 AND status = 'approved'
-         AND request_type = ANY($4::text[])
-         AND request_date BETWEEN $1 AND $2
+       SELECT r.id, r.employee_id, r.team_id, r.request_type, r.start_time, r.end_time, r.notes,
+              r.is_protected_sick, r.request_date AS the_date,
+              (r.created_at AT TIME ZONE t.timezone)::date AS asked_on
+       FROM schedule_requests r
+       JOIN teams t ON t.id = r.team_id
+       WHERE r.${who} AND r.status = 'approved'
+         AND r.request_type = ANY($4::text[])
+         AND r.request_date BETWEEN $1 AND $2
      ) src
      ${SHIFT_JOIN}`,
-    [dateFrom, dateTo, employeeId, HOUR_CONSUMING_TYPES]
+    [dateFrom, dateTo, whoParam, HOUR_CONSUMING_TYPES]
   )
   for (const r of requests.rows) {
     out.push({
@@ -285,26 +304,31 @@ export async function getEmployeeAbsences(
       startTime: r.start_time,
       endTime: r.end_time,
       notes: r.notes,
+      employeeId: r.employee_id,
+      teamId: r.team_id,
+      isProtectedSick: !!r.is_protected_sick,
+      isUnplanned: null,
+      askedOn: r.asked_on,
     })
   }
 
   const ptoDays = await db.query(
-    `SELECT src.the_date::text AS date, src.pto_type,
+    `SELECT src.the_date::text AS date, src.employee_id, src.team_id, src.pto_type,
             src.start_time::text AS start_time,
             src.end_time::text   AS end_time,
-            src.notes,
+            src.notes, src.is_protected_sick, src.is_unplanned,
             ${SHIFT_COLS}
      FROM (
-       SELECT p.id, p.employee_id, p.pto_type, p.start_time, p.end_time, p.notes,
-              p.pto_date AS the_date
+       SELECT p.id, p.employee_id, p.team_id, p.pto_type, p.start_time, p.end_time, p.notes,
+              p.is_protected_sick, p.is_unplanned, p.pto_date AS the_date
        FROM pto_days p
-       WHERE p.employee_id = $3 AND p.pto_date BETWEEN $1 AND $2
+       WHERE p.${who} AND p.pto_date BETWEEN $1 AND $2
          AND NOT EXISTS (
            SELECT 1 FROM schedule_requests sr WHERE sr.created_pto_id = p.id
          )
      ) src
      ${SHIFT_JOIN}`,
-    [dateFrom, dateTo, employeeId]
+    [dateFrom, dateTo, whoParam]
   )
   for (const r of ptoDays.rows) {
     out.push({
@@ -315,11 +339,35 @@ export async function getEmployeeAbsences(
       startTime: r.start_time,
       endTime: r.end_time,
       notes: r.notes,
+      employeeId: r.employee_id,
+      teamId: r.team_id,
+      isProtectedSick: !!r.is_protected_sick,
+      isUnplanned: r.is_unplanned,
+      askedOn: null,
     })
   }
 
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
 }
+
+/**
+ * Planned or unplanned — Michael's definition (Oct 25 2026): PLANNED was asked for and
+ * approved ahead of the day; UNPLANNED is anything that wasn't. Employees and
+ * contractors alike.
+ *  - A call-in is always unplanned, protected sick time or not.
+ *  - A request is planned only if it was made BEFORE the day it's for (the site's
+ *    clock). One made on the day itself, or after it, is unplanned.
+ *  - Time off entered by hand is what the supervisor answered to "Was this arranged
+ *    ahead?" (pto_days.is_unplanned, migration 037). Entries from before that question
+ *    existed record nothing, and count as planned.
+ * Site Metrics and the Employee Overview both ask this; the ⓘ text that explains it is
+ * utils/siteMetricsHelp.ts — change both together.
+ */
+export const isUnplannedAbsence = (
+  a: Pick<PricedAbsenceRow, 'date' | 'kind' | 'source' | 'isUnplanned' | 'askedOn'>
+): boolean =>
+  a.kind === 'call_in' ||
+  (a.source === 'pto_day' ? a.isUnplanned === true : a.askedOn !== null && a.askedOn >= a.date)
 
 /** The effective shift for one employee on one date (swap-aware). */
 export async function getEffectiveShift(

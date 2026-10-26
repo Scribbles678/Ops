@@ -1,7 +1,7 @@
 import { transaction } from '../../utils/db'
 import { requireTeamLead, getTeamFilter } from '../../utils/authorize'
 import { logChange, employeeDisplayName, describePtoDay } from '../../utils/auditLog'
-import { lockTeamTimeOff, findTimeOffConflict, requestShapeForPto, timeOffLabel } from '../../utils/timeOff'
+import { lockTeamTimeOff, findTimeOffConflict, requestShapeForPto, timeOffLabel, assertSickTimeAllowed } from '../../utils/timeOff'
 import { isLeaveDayId } from '../../utils/leave'
 import { describePto } from '../../../utils/ptoDisplay'
 
@@ -18,7 +18,9 @@ const EDITABLE_TYPES = ['full_day', 'partial', 'leave_early', 'arrive_late']
  * request, not the row (server/utils/ptoUsage.ts).
  *
  * Body: { pto_type, start_time, end_time } in the pto_days storage convention
- * (utils/ptoDisplay.ts). The date is not changed here.
+ * (utils/ptoDisplay.ts), plus optional is_protected_sick and is_unplanned (migration
+ * 037). The date is not changed here. A row an approved request created is planned by
+ * definition, so it keeps is_unplanned NULL; its request takes the sick-time flag too.
  */
 export default defineEventHandler(async (event) => {
   const user = requireTeamLead(event)
@@ -43,6 +45,9 @@ export default defineEventHandler(async (event) => {
   if (!describePto(shape)) {
     throw createError({ statusCode: 400, message: 'Those times do not describe an absence — check the start and end.' })
   }
+  const flag = (k: string): boolean | null => (typeof body?.[k] === 'boolean' ? body[k] : null)
+  const isProtectedSick = flag('is_protected_sick')
+  const isUnplanned = flag('is_unplanned')
 
   return transaction(async (client) => {
     await lockTeamTimeOff(client, teamId)
@@ -58,9 +63,20 @@ export default defineEventHandler(async (event) => {
     if (row.pto_type === 'call_in') {
       throw createError({ statusCode: 400, message: 'A call-in is changed with the CI button on their row.' })
     }
+    const request = (await client.query(
+      `SELECT id FROM schedule_requests WHERE created_pto_id = $1 AND team_id = $2 AND status = 'approved'`,
+      [id, teamId]
+    )).rows[0]
+    const nextSick = isProtectedSick ?? row.is_protected_sick
+    if (nextSick && !row.is_protected_sick) await assertSickTimeAllowed(client, row.employee_id, true)
+    const nextUnplanned = request ? null : isUnplanned ?? row.is_unplanned
+
     // Save on an unchanged popup: nothing to write or log.
     const sameTime = (a: string | null, b: string | null) => (a ?? '').slice(0, 5) === (b ?? '').slice(0, 5)
-    if (row.pto_type === shape.pto_type && sameTime(row.start_time, shape.start_time) && sameTime(row.end_time, shape.end_time)) {
+    if (
+      row.pto_type === shape.pto_type && sameTime(row.start_time, shape.start_time) && sameTime(row.end_time, shape.end_time) &&
+      nextSick === row.is_protected_sick && nextUnplanned === row.is_unplanned
+    ) {
       return row
     }
 
@@ -74,20 +90,17 @@ export default defineEventHandler(async (event) => {
     if (conflict) throw createError({ statusCode: 409, message: conflict })
 
     const updated = await client.query(
-      'UPDATE pto_days SET pto_type = $1, start_time = $2, end_time = $3 WHERE id = $4 RETURNING *',
-      [shape.pto_type, shape.start_time, shape.end_time, id]
+      `UPDATE pto_days SET pto_type = $1, start_time = $2, end_time = $3, is_protected_sick = $5, is_unplanned = $6
+       WHERE id = $4 RETURNING *`,
+      [shape.pto_type, shape.start_time, shape.end_time, id, nextSick, nextUnplanned]
     )
 
-    const request = (await client.query(
-      `SELECT id FROM schedule_requests WHERE created_pto_id = $1 AND team_id = $2 AND status = 'approved'`,
-      [id, teamId]
-    )).rows[0]
     const asRequest = requestShapeForPto(shape)
     if (request && asRequest) {
       await client.query(
-        `UPDATE schedule_requests SET request_type = $1, start_time = $2, end_time = $3, updated_at = NOW()
+        `UPDATE schedule_requests SET request_type = $1, start_time = $2, end_time = $3, is_protected_sick = $5, updated_at = NOW()
          WHERE id = $4`,
-        [asRequest.request_type, asRequest.start_time, asRequest.end_time, request.id]
+        [asRequest.request_type, asRequest.start_time, asRequest.end_time, request.id, nextSick]
       )
     }
 

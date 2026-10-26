@@ -7,7 +7,7 @@
           <h1 class="text-2xl md:text-3xl font-semibold text-gray-800">Settings</h1>
           <p class="mt-1 text-sm text-gray-600">{{ subtitle }}</p>
         </div>
-        <NuxtLink to="/" class="btn-secondary">← Back to Home</NuxtLink>
+        <NuxtLink :to="homePath(user)" class="btn-secondary">{{ roleOf(user) === 'supplies_coordinator' ? '← Back to Supplies' : '← Back to Home' }}</NuxtLink>
       </div>
 
       <!-- Tabs (only when there is more than one) -->
@@ -49,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { canLead, canManageTeam } from '~/utils/roles'
+import { canLead, canManageTeam, homePath, roleOf } from '~/utils/roles'
 
 /**
  * Settings, in tabs (Oct 2026), each addressable as ?tab=:

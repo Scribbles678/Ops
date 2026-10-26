@@ -19,6 +19,12 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   shift_swap: 'Shift Change',
 }
 
+/**
+ * The request types that are time off: they take paid hours (server/utils/ptoHours.ts
+ * reads this as HOUR_CONSUMING_TYPES) and can be protected sick time (migration 037).
+ */
+export const TIME_OFF_REQUEST_TYPES = ['pto_full_day', 'pto_partial', 'leave_early', 'arrive_late']
+
 export const requestTypeLabel = (type: string | null | undefined): string =>
   (type && REQUEST_TYPE_LABELS[type]) || type || ''
 

@@ -181,13 +181,19 @@
           <select
             id="edit-user-role"
             v-model="editForm.role"
-            :disabled="editingSelf"
+            :disabled="editingSelf || editRoleLocked"
             class="w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-50 disabled:text-gray-500"
           >
-            <option v-for="r in assignableRoles" :key="r.key" :value="r.key">{{ r.label }}</option>
+            <option v-for="r in editRoleOptions" :key="r.key" :value="r.key">{{ r.label }}</option>
           </select>
           <p class="mt-1 text-xs text-gray-500">
-            {{ editingSelf ? "You can't change your own role or deactivate yourself — ask another administrator." : roleDescription(editForm.role) }}
+            {{
+              editingSelf
+                ? "You can't change your own role or deactivate yourself — ask another administrator."
+                : editRoleLocked
+                  ? `Only a Super Admin changes a ${roleLabel(roleOf(editing))}'s role.`
+                  : roleDescription(editForm.role)
+            }}
           </p>
         </div>
         <SettingsExtraTeamsField
@@ -279,7 +285,7 @@
 </template>
 
 <script setup lang="ts">
-import { ROLES, roleOf, roleLabel, roleBadgeClass, type Role } from '~/utils/roles'
+import { ROLES, roleOf, roleLabel, roleBadgeClass, roleHoldsExtraTeams, SUPER_ADMIN_ASSIGNED_ROLES, type Role } from '~/utils/roles'
 
 const props = defineProps<{
   users: any[]
@@ -299,8 +305,11 @@ const ownTeamName = computed(() => props.teams.find((t) => t.id === user.value?.
 const errorText = (err: any, fallback: string) => err?.data?.message || err?.message || fallback
 
 // A supervisor manages their own team's accounts, other than Super Admins, and can't
-// make anyone one. The server enforces the same (assertAccountManageable).
-const assignableRoles = computed(() => (isSuperAdmin.value ? ROLES : ROLES.filter((r) => r.key !== 'super_admin')))
+// make anyone a Super Admin or a Site Manager. The server enforces the same
+// (assertAccountManageable, the user endpoints).
+const assignableRoles = computed(() =>
+  isSuperAdmin.value ? ROLES : ROLES.filter((r) => !SUPER_ADMIN_ASSIGNED_ROLES.includes(r.key))
+)
 const roleDescription = (role: Role | '') => ROLES.find((r) => r.key === role)?.description ?? ''
 // An account with extra teams is changed by a Super Admin, or a supervisor who works
 // in every one of its teams — the same rule as the server (assertAccountManageable).
@@ -311,8 +320,8 @@ const canManageAccount = (u: any) =>
 /** The account's teams other than the one being worked in now, by name. */
 const otherTeamsOf = (u: any): string[] =>
   [u.team, ...(u.extra_teams ?? [])].filter((t: any) => t?.id && t.id !== user.value?.team_id).map((t: any) => t.name)
-/** Roles that may work in more than one team (server/utils/teamMembership.ts). */
-const multiTeamRole = (role: Role | '') => role === 'supervisor' || role === 'team_lead'
+/** Roles that may work in more than one team (utils/roles.ts, as the server reads it). */
+const multiTeamRole = (role: Role | '') => roleHoldsExtraTeams(role)
 
 const showLog = ref(false)
 
@@ -365,7 +374,7 @@ const submitCreate = async () => {
         full_name: createForm.value.full_name.trim() || null,
         team_id: createForm.value.team_id,
         role: createForm.value.role,
-        // Super Admin only, for Supervisors and Team Leads (the server checks both).
+        // Super Admin only, for Site Managers, Supervisors and Team Leads (the server checks both).
         extra_team_ids: isSuperAdmin.value && multiTeamRole(createForm.value.role)
           ? createForm.value.extra_team_ids.filter((id) => id !== createForm.value.team_id)
           : undefined,
@@ -389,6 +398,17 @@ const editForm = ref<{ full_name: string; team_id: string; role: Role | ''; is_a
   full_name: '', team_id: '', role: '', is_active: true, extra_team_ids: [],
 })
 const editingSelf = computed(() => !!editing.value && editing.value.id === user.value?.id)
+/** A Site Manager's role, opened by someone who isn't a Super Admin: shown, not changeable. */
+const editRoleLocked = computed(() => {
+  const role = editing.value ? roleOf(editing.value) : null
+  return !isSuperAdmin.value && !!role && SUPER_ADMIN_ASSIGNED_ROLES.includes(role)
+})
+/** What the edit window's Role box lists: always including the account's current role, so it shows. */
+const editRoleOptions = computed(() =>
+  assignableRoles.value.some((r) => r.key === editForm.value.role)
+    ? assignableRoles.value
+    : [...assignableRoles.value, ...ROLES.filter((r) => r.key === editForm.value.role)]
+)
 const openEdit = (u: any) => {
   editForm.value = {
     full_name: u.full_name || '',
@@ -412,7 +432,7 @@ const submitEdit = async () => {
         full_name: editForm.value.full_name.trim() || null,
         // Only a Super Admin moves accounts between teams.
         team_id: isSuperAdmin.value ? editForm.value.team_id || null : undefined,
-        role: editingSelf.value ? undefined : editForm.value.role || undefined,
+        role: editingSelf.value || editRoleLocked.value ? undefined : editForm.value.role || undefined,
         is_active: editingSelf.value ? undefined : editForm.value.is_active,
         // A Super Admin sets them; another role clears them on the server.
         extra_team_ids: isSuperAdmin.value

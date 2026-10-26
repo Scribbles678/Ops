@@ -2,6 +2,7 @@ import { query } from '../../utils/db'
 import { requireAuth, getTeamFilter } from '../../utils/authorize'
 import { evaluateRequest, loadTeamSettings, assertRequestDate } from '../../utils/requestRules'
 import { assertEmployeeOnTeam } from '../../utils/teamOwnership'
+import { assertSickTimeAllowed } from '../../utils/timeOff'
 import { teamToday, dateOnly } from '../../utils/teamTime'
 
 /**
@@ -22,6 +23,7 @@ export default defineEventHandler(async (event) => {
   const user = requireAuth(event)
   const body = await readBody(event)
   const { employee_id, request_type, dates, start_time, end_time } = body ?? {}
+  const is_protected_sick = body?.is_protected_sick === true
 
   if (!employee_id || !request_type || !Array.isArray(dates) || dates.length === 0) {
     throw createError({
@@ -38,6 +40,7 @@ export default defineEventHandler(async (event) => {
   // employee, which let one site read another's PTO budget and rejection reasons.
   const teamId = getTeamFilter(user)
   await assertEmployeeOnTeam(employee_id, teamId)
+  await assertSickTimeAllowed({ query }, employee_id, is_protected_sick)
 
   const settings = await loadTeamSettings({ query }, teamId)
   // "Today" at the team's site, looked up once for the whole range.
@@ -51,7 +54,7 @@ export default defineEventHandler(async (event) => {
       { query },
       teamId,
       settings,
-      { employee_id, request_type, request_date: date, start_time, end_time },
+      { employee_id, request_type, request_date: date, start_time, end_time, is_protected_sick },
       now
     )
     results.push({

@@ -45,7 +45,16 @@ export const usePTO = () => {
   }
 
   /** Change a row in place, keeping its link to the request that created it. */
-  const updatePTO = async (id: string, fields: { pto_type: string; start_time: string | null; end_time: string | null }) => {
+  const updatePTO = async (
+    id: string,
+    fields: {
+      pto_type: string
+      start_time: string | null
+      end_time: string | null
+      is_protected_sick?: boolean
+      is_unplanned?: boolean
+    }
+  ) => {
     loading.value = true
     error.value = null
     try {

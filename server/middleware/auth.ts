@@ -43,14 +43,14 @@ export default defineEventHandler(async (event) => {
   const wanted = typeof claims.team_id === 'string' && UUID.test(claims.team_id) ? claims.team_id : null
   const result = await query<AuthUser & { password_changed_at: Date | null }>(
     `SELECT up.id, up.email, up.username, up.full_name, up.team_id AS home_team_id,
-            up.is_admin, up.is_super_admin, up.is_team_lead, up.is_display_user, up.is_active,
-            up.employee_id, up.password_changed_at,
-            act.id AS team_id, act.timezone AS team_timezone
+            up.is_admin, up.is_super_admin, up.is_site_manager, up.is_team_lead, up.is_supplies_coordinator,
+            up.is_display_user, up.is_active, up.employee_id, up.password_changed_at,
+            act.id AS team_id, act.timezone AS team_timezone, act.site_id
      FROM user_profiles up
      LEFT JOIN teams act ON act.id = COALESCE($2::uuid, up.team_id)
        AND (act.id = up.team_id
             OR up.is_super_admin
-            OR ((up.is_admin OR up.is_team_lead)
+            OR ((up.is_admin OR up.is_site_manager OR up.is_team_lead)
                 AND EXISTS (SELECT 1 FROM user_teams ut WHERE ut.user_id = up.id AND ut.team_id = act.id)))
      WHERE up.id = $1`,
     [claims.id, wanted]

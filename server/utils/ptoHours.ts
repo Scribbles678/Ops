@@ -12,6 +12,7 @@
  * which is what the old hardcoded constant assumed.
  */
 import { DEFAULT_DAY_HOURS } from '../../utils/requestRuleSettings'
+import { TIME_OFF_REQUEST_TYPES } from '../../utils/requestDisplay'
 
 /** Minimal shift shape needed to price an absence. */
 export interface ShiftInfo {
@@ -205,8 +206,8 @@ export function hoursForPtoDay(
   }
 }
 
-/** Request types that draw down the daily PTO-hours budget. */
-export const HOUR_CONSUMING_TYPES = ['pto_full_day', 'pto_partial', 'leave_early', 'arrive_late']
+/** Request types that draw down the daily PTO-hours budget (one list, in utils/requestDisplay.ts). */
+export const HOUR_CONSUMING_TYPES = TIME_OFF_REQUEST_TYPES
 
 const DOW_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 

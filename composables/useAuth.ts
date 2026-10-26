@@ -15,12 +15,16 @@ export interface AppUser {
   team_id: string | null
   is_admin: boolean
   is_super_admin: boolean
+  is_site_manager: boolean
   is_team_lead: boolean
+  is_supplies_coordinator: boolean
   is_display_user: boolean
   is_active: boolean
   employee_id: string | null
   /** The team's time zone, e.g. "America/New_York" (from /api/auth/me). */
   team_timezone?: string | null
+  /** The site the session's team belongs to (migration 029); null until a Super Admin sets one. */
+  site_id?: string | null
   /** The account's own team. `team_id` is the one this session works in (migration 027). */
   home_team_id?: string | null
 }
@@ -31,6 +35,9 @@ export interface TeamOption {
   name: string
   timezone: string
   home: boolean
+  /** The team's site (migration 029); null = not in a site yet. */
+  site_id: string | null
+  site_name: string | null
 }
 
 // Global reactive state - shallowRef avoids Nuxt context dependency

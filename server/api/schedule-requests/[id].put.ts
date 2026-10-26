@@ -1,7 +1,7 @@
 import { query, transaction } from '../../utils/db'
 import { requireTeamLead, getTeamFilter } from '../../utils/authorize'
 import { logChange, employeeDisplayName, describeRequest } from '../../utils/auditLog'
-import { lockTeamTimeOff, findRequestConflict, ptoShapeForRequest } from '../../utils/timeOff'
+import { lockTeamTimeOff, findRequestConflict, insertPtoForRequest } from '../../utils/timeOff'
 import { fmtDate } from '../../utils/ptoHours'
 
 /**
@@ -12,7 +12,7 @@ import { fmtDate } from '../../utils/ptoHours'
  * The rules can be overridden; a duplicate cannot. Approving time off the person
  * already has (server/utils/timeOff.ts) is refused with a 409.
  *
- * The pto_days row is built by the same ptoShapeForRequest() as the submit: they
+ * The pto_days row is written by the same insertPtoForRequest() as the submit: they
  * are two paths to the same state, and this one used to write `request_type`
  * verbatim, so an admin-approved partial landed as `pto_partial` where the submit
  * writes `partial` (it read as an untyped legacy row everywhere).
@@ -69,19 +69,9 @@ export default defineEventHandler(async (event) => {
 
     if (oldStatus !== 'approved' && status === 'approved') {
       // 'leave_on_time' is informational — no downstream record.
-      const pto = ptoShapeForRequest(request.request_type, request.start_time, request.end_time)
-      if (pto) {
-        const ptoResult = await client.query(
-          `INSERT INTO pto_days (employee_id, pto_date, start_time, end_time, pto_type, notes, team_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [
-            request.employee_id, request.request_date,
-            pto.start_time, pto.end_time, pto.pto_type,
-            request.notes || 'Admin-approved request',
-            request.team_id,
-          ]
-        )
-        createdPtoId = (ptoResult.rows[0] as any).id
+      const ptoId = await insertPtoForRequest(client, request, 'Admin-approved request')
+      if (ptoId) {
+        createdPtoId = ptoId
       } else if (request.request_type === 'shift_swap') {
         const swapResult = await client.query(
           `INSERT INTO shift_swaps (employee_id, swap_date, original_shift_id, swapped_shift_id, notes, team_id)

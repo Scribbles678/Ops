@@ -1,9 +1,9 @@
-import { transaction } from '../../../utils/db'
+import { query, transaction } from '../../../utils/db'
 import { requireSupervisor } from '../../../utils/authorize'
 import { assertAccountManageable } from '../../../utils/teamOwnership'
 import { canHoldExtraTeams, setExtraTeams, extraTeamsByUser } from '../../../utils/teamMembership'
 import { logTeamAccessChanges } from '../../../utils/auditLog'
-import { flagsForRole, isRole, roleOf } from '../../../../utils/roles'
+import { flagsForRole, isRole, roleLabel, roleOf, SUPER_ADMIN_ASSIGNED_ROLES } from '../../../../utils/roles'
 
 export default defineEventHandler(async (event) => {
   // A supervisor edits their own team's accounts, other than Super Admins; a
@@ -14,13 +14,20 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { team_id, is_active, full_name, role, extra_team_ids } = body ?? {}
 
-  // A role change writes all four flags together, so an account can never end
+  // A role change writes all six flags together, so an account can never end
   // up holding two. Omit `role` to leave the flags alone.
   if (role !== undefined && !isRole(role)) {
     throw createError({ statusCode: 400, message: 'Unknown role' })
   }
-  if (role === 'super_admin' && !actor.is_super_admin) {
-    throw createError({ statusCode: 403, message: 'Only a Super Admin can make someone a Super Admin' })
+  // Super Admin and Site Manager are given, and taken away, by a Super Admin only.
+  if (role !== undefined && !actor.is_super_admin) {
+    const current = roleOf((await query('SELECT * FROM user_profiles WHERE id = $1', [id])).rows[0])
+    if (role !== current && SUPER_ADMIN_ASSIGNED_ROLES.includes(role)) {
+      throw createError({ statusCode: 403, message: `Only a Super Admin can make someone a ${roleLabel(role)}` })
+    }
+    if (role !== current && current && SUPER_ADMIN_ASSIGNED_ROLES.includes(current)) {
+      throw createError({ statusCode: 403, message: `Only a Super Admin can change a ${roleLabel(current)}'s role` })
+    }
   }
   if (team_id != null && !actor.is_super_admin && team_id !== actor.team_id) {
     throw createError({ statusCode: 403, message: 'Only a Super Admin can move an account to another team' })
@@ -46,10 +53,12 @@ export default defineEventHandler(async (event) => {
            is_display_user = COALESCE($5, is_display_user),
            is_active       = COALESCE($6, is_active),
            full_name       = COALESCE($7, full_name),
+           is_supplies_coordinator = COALESCE($9, is_supplies_coordinator),
+           is_site_manager = COALESCE($10, is_site_manager),
            updated_at      = NOW()
        WHERE id = $8
        RETURNING id, username, email, full_name, team_id,
-                 is_admin, is_super_admin, is_team_lead, is_display_user, is_active`,
+                 is_admin, is_super_admin, is_site_manager, is_team_lead, is_supplies_coordinator, is_display_user, is_active`,
       [
         team_id ?? null,
         flags?.is_admin ?? null,
@@ -59,6 +68,8 @@ export default defineEventHandler(async (event) => {
         is_active ?? null,
         full_name ?? null,
         id,
+        flags?.is_supplies_coordinator ?? null,
+        flags?.is_site_manager ?? null,
       ]
     )
     const updated = result.rows[0]
@@ -66,12 +77,12 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, message: 'User not found' })
     }
 
-    // Extra teams (migration 027): Supervisors and Team Leads only. A kiosk is one
+    // Extra teams (migration 027): Site Managers, Supervisors and Team Leads only. A kiosk is one
     // screen at one site and a Super Admin has every team, so a role change to
     // either clears them; a new home team is never also an extra one.
     const holds = canHoldExtraTeams(updated)
     if (!holds && Array.isArray(extra_team_ids) && extra_team_ids.length) {
-      throw createError({ statusCode: 400, message: 'Only Supervisors and Team Leads can work in more than one team' })
+      throw createError({ statusCode: 400, message: 'Only Site Managers, Supervisors and Team Leads can work in more than one team' })
     }
     const current = (await extraTeamsByUser(client, [updated.id]))[updated.id]?.map((t) => t.id) ?? []
     const wanted = !holds ? [] : extra_team_ids !== undefined ? extra_team_ids : current

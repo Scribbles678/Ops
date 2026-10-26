@@ -2,7 +2,7 @@ import { transaction } from '../../utils/db'
 import { requireTeamLead, getWriteTeamId } from '../../utils/authorize'
 import { logChange, employeeDisplayName, describePtoDay } from '../../utils/auditLog'
 import { assertEmployeeOnTeam } from '../../utils/teamOwnership'
-import { lockTeamTimeOff, findTimeOffConflict, findLeaveConflict, replaceTimeOffForCallIn } from '../../utils/timeOff'
+import { lockTeamTimeOff, findTimeOffConflict, findLeaveConflict, replaceTimeOffForCallIn, assertSickTimeAllowed } from '../../utils/timeOff'
 import { describePto } from '../../../utils/ptoDisplay'
 
 /**
@@ -19,6 +19,10 @@ export default defineEventHandler(async (event) => {
   const teamId = getWriteTeamId(user)
   const body = await readBody(event)
   const { employee_id, pto_date, start_time, end_time, pto_type, notes } = body
+  // Migration 037. A call-in is unplanned by its type; other time off entered here says
+  // whether it was agreed ahead (false) or same day with no notice (true).
+  const isProtectedSick = body.is_protected_sick === true
+  const isUnplanned = pto_type === 'call_in' ? null : typeof body.is_unplanned === 'boolean' ? body.is_unplanned : null
 
   if (!employee_id || !pto_date) {
     throw createError({ statusCode: 400, message: 'employee_id and pto_date are required' })
@@ -34,6 +38,7 @@ export default defineEventHandler(async (event) => {
 
   return transaction(async (client) => {
     await lockTeamTimeOff(client, teamId)
+    await assertSickTimeAllowed(client, employee_id, isProtectedSick)
 
     let replaced: string[] = []
     if (pto_type === 'call_in') {
@@ -47,10 +52,10 @@ export default defineEventHandler(async (event) => {
     }
 
     const result = await client.query(
-      `INSERT INTO pto_days (employee_id, pto_date, start_time, end_time, pto_type, notes, team_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
+      `INSERT INTO pto_days (employee_id, pto_date, start_time, end_time, pto_type, notes, team_id, is_protected_sick, is_unplanned)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        RETURNING *`,
-      [employee_id, pto_date, start_time ?? null, end_time ?? null, pto_type ?? null, notes ?? null, teamId ?? null]
+      [employee_id, pto_date, start_time ?? null, end_time ?? null, pto_type ?? null, notes ?? null, teamId ?? null, isProtectedSick, isUnplanned]
     )
     const row = result.rows[0]
     const who = await employeeDisplayName(client, employee_id)

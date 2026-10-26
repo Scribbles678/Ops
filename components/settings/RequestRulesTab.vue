@@ -98,6 +98,32 @@
           </label>
         </fieldset>
 
+        <!-- Protected sick time (pst_skips_*, migration 037): off unless a supervisor turns them on. -->
+        <fieldset>
+          <legend class="text-sm font-semibold text-gray-900">Protected sick time</legend>
+          <p class="mt-1 text-xs text-gray-500">
+            Requests marked as protected sick time go through the same rules as other time off unless you tick a box below.
+          </p>
+          <label class="mt-2 flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+            <input v-model="pstDailyLimit" type="checkbox" class="mt-0.5 h-4 w-4" :disabled="readOnly" aria-describedby="pst-limit-help" />
+            <span>
+              <span class="font-medium">Approve it even when the day's time-off limit is used up</span>
+              <span id="pst-limit-help" class="mt-0.5 block text-xs text-gray-500">
+                Its hours still count toward the day's total, so everyone sees how much time off is really booked.
+              </span>
+            </span>
+          </label>
+          <label class="mt-2 flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+            <input v-model="pstNotice" type="checkbox" class="mt-0.5 h-4 w-4" :disabled="readOnly" aria-describedby="pst-notice-help" />
+            <span>
+              <span class="font-medium">Approve it without the advance notice</span>
+              <span id="pst-notice-help" class="mt-0.5 block text-xs text-gray-500">
+                For sick days that can't be planned. Blocked dates, closed weekends and one absence at a time still apply.
+              </span>
+            </span>
+          </label>
+        </fieldset>
+
         <!-- The scalar limits, in three groups -->
         <fieldset v-for="group in GROUPS" :key="group.key">
           <legend class="text-sm font-semibold text-gray-900">{{ group.title }}</legend>
@@ -306,6 +332,8 @@ import {
   weekdayHoursProblem,
   openWeekendDays,
   countsLeaveInLimit,
+  ruleIsOn,
+  PST_RULE_KEYS,
   WEEKEND_KEYS,
   type RuleKey,
   type WeekdayKey,
@@ -325,7 +353,7 @@ const registry = useSaveRegistry()
 const { fetchSettings, saveRules, settings, saving, error: settingsError } = useTeamSettings()
 
 // ---- The form --------------------------------------------------------------------
-type ScalarKey = Exclude<RuleKey, 'max_pto_hours_by_dow' | 'open_weekend_days' | 'count_leave_in_pto_limit'>
+type ScalarKey = Exclude<RuleKey, 'max_pto_hours_by_dow' | 'open_weekend_days' | 'count_leave_in_pto_limit' | (typeof PST_RULE_KEYS)[number]>
 const GROUPS = [
   { key: 'day', title: 'Whole team, per day' },
   { key: 'week', title: 'Each employee, per week (Mon–Sun)' },
@@ -358,10 +386,16 @@ const toggleWeekend = (day: WeekendKey) => {
 }
 // Leave of absence days use up the daily limits (count_leave_in_pto_limit); off by default.
 const countLeave = ref(false)
+// Protected sick time skips the daily limit / the notice (pst_skips_*); off by default.
+const pstDailyLimit = ref(false)
+const pstNotice = ref(false)
 const savedSnapshot = ref('')
 const asText = (o: Record<string, Box>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v ?? '').trim()]))
 const snapshot = () =>
-  JSON.stringify({ hours: asText(hours.value), values: asText(values.value), weekend: openWeekend.value, countLeave: countLeave.value })
+  JSON.stringify({
+    hours: asText(hours.value), values: asText(values.value), weekend: openWeekend.value, countLeave: countLeave.value,
+    pstDailyLimit: pstDailyLimit.value, pstNotice: pstNotice.value,
+  })
 
 /**
  * The form from the stored settings, showing exactly what the rule engine applies:
@@ -389,6 +423,8 @@ const fillForm = (stored: Record<string, string>) => {
   ) as Record<ScalarKey, Box>
   openWeekend.value = openWeekendDays(stored.open_weekend_days)
   countLeave.value = countsLeaveInLimit(stored.count_leave_in_pto_limit)
+  pstDailyLimit.value = ruleIsOn(stored.pst_skips_daily_limit)
+  pstNotice.value = ruleIsOn(stored.pst_skips_notice)
   savedSnapshot.value = snapshot()
 }
 
@@ -435,6 +471,8 @@ const save = async () => {
       ...values.value,
       open_weekend_days: openWeekend.value.join(','),
       count_leave_in_pto_limit: countLeave.value ? 'true' : 'false',
+      pst_skips_daily_limit: pstDailyLimit.value ? 'true' : 'false',
+      pst_skips_notice: pstNotice.value ? 'true' : 'false',
     })
     neverSaved.value = false
     fillForm(stored)
@@ -451,6 +489,8 @@ const undo = () => {
   values.value = s.values
   openWeekend.value = s.weekend
   countLeave.value = s.countLeave
+  pstDailyLimit.value = s.pstDailyLimit
+  pstNotice.value = s.pstNotice
   saveError.value = ''
 }
 

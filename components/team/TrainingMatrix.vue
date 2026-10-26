@@ -100,7 +100,7 @@
 // swaps don't come into it; it answers "is our training deep enough", not "can we
 // cover Tuesday". Until Sep 2026 this tab was a dated coverage preview (spare
 // trained people after time off and breaks for one day); that view was removed.
-import { shiftHours } from '~/utils/shiftHours'
+import { trainingDepth, type DepthRow } from '~/utils/trainingMatrix'
 
 const TARGET_MEANING = 'the fewest trained people you want on shift in any hour the job is worked.'
 
@@ -119,8 +119,8 @@ const LEGEND = [
   { label: 'Job not worked that hour', cls: CELL.notWorked, sample: 6 },
 ]
 
-interface Cell { hour: number; trained: number; worked: boolean }
-interface Row { id: string; name: string; color: string; cells: Cell[] }
+type Row = DepthRow
+type Cell = DepthRow['cells'][number]
 
 const loading = ref(true)
 const loadError = ref('')
@@ -225,50 +225,11 @@ const load = async () => {
       $fetch<any[]>('/api/staffing-targets'),
     ])
 
-    // The hours each person is on shift. Only active shifts count, as in the
-    // Staffing Targets grid, and the hour rule is the same shared one.
-    const hoursByShift = new Map(shifts.filter((s) => s.is_active !== false).map((s) => [s.id, new Set(shiftHours(s))]))
-    const onShift = new Map<string, Set<number>>()
-    for (const e of employees) {
-      const set = e.is_active !== false && e.shift_id ? hoursByShift.get(e.shift_id) : undefined
-      if (set) onShift.set(e.id, set)
-    }
-    hours.value = [...new Set([...hoursByShift.values()].flatMap((s) => [...s]))].sort((a, b) => a - b)
-
-    const trainedFor = new Map<string, Set<string>>()
-    for (const t of training) {
-      if (!trainedFor.has(t.job_function_id)) trainedFor.set(t.job_function_id, new Set())
-      trainedFor.get(t.job_function_id)!.add(t.employee_id)
-    }
-
-    // An hour a job is worked = it has a staffing target then. A job with no
-    // staffing targets at all (TL, coordinator) is taken as worked whenever anyone
-    // is on shift, or its target could never be checked.
-    const workedHours = new Map<string, Set<number>>()
-    for (const t of staffingTargets) {
-      if (!((t.headcount ?? 0) > 0)) continue
-      if (!workedHours.has(t.job_function_id)) workedHours.set(t.job_function_id, new Set())
-      workedHours.get(t.job_function_id)!.add(Number(String(t.hour_start).slice(0, 2)))
-    }
-
-    // One row per active job, as in the Staffing Targets grid: the individual
-    // "Meter N" jobs are left out, since training on "Meter" covers all of them.
-    rows.value = jobFunctions
-      .filter((jf) => !/^Meter [0-9]+$/.test(jf.name || ''))
-      .map((jf) => {
-        const people = [...(trainedFor.get(jf.id) ?? [])].map((id) => onShift.get(id)).filter(Boolean) as Set<number>[]
-        const worked = workedHours.get(jf.id)
-        return {
-          id: jf.id,
-          name: jf.name,
-          color: jf.color_code,
-          cells: hours.value.map((hour) => ({
-            hour,
-            trained: people.filter((set) => set.has(hour)).length,
-            worked: !worked || worked.has(hour),
-          })),
-        }
-      })
+    // The shared calculation (utils/trainingMatrix.ts), also behind the Staffing
+    // Outlook's note on jobs below their training target.
+    const depth = trainingDepth({ jobFunctions, shifts, employees, training, staffingTargets })
+    hours.value = depth.hours
+    rows.value = depth.rows
     // init() leaves a box alone while it is mid-edit or mid-save (the store outlives
     // this tab), so show whatever the box holds afterwards, not the server's number.
     for (const jf of jobFunctions) targets.init(jf.id, jf.training_target ?? null)

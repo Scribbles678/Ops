@@ -10,20 +10,27 @@ all three drifted apart.
 
 | Doc | Covers | Changes |
 |---|---|---|
+| **[PROJECT-STORY.md](./PROJECT-STORY.md)** | The non-technical account: what the tool is and why, who built it and how, the timeline, getting it into production with IT (incl. the Sep 2026 incident and the managed-database move), results, where it stands. For managers, interviews, a resume | at milestones |
 | **[CONTEXT.md](./CONTEXT.md)** | Architecture, directory map, data model, auth & multi-tenancy, DB triggers, migrations ledger, env vars, deployment/bootstrap | slowly |
 | **[SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md)** | The builder engine: pipeline, cost function and weights, `staffing_priority`, the two block minimums, the review modal, how to validate a change | often |
 | **[PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md)** | PTO hours model, the shared modules, auto-approval rules and settings keys, `pto_days` storage conventions, PTO calendar, the kiosk UPI lookup, the change log, Employee Overview, attendance points, performance tracking | often |
 | **[TESTING.md](./TESTING.md)** | How to verify a change: the four tiers, the engine harness (`sim-builder.mjs`), the browser smoke test (`ui-smoke.mjs`), multi-tenancy checks and fixtures | often |
-| **[ROLES.md](./ROLES.md)** | The four roles and what each can do, the server gates, team isolation, how to roll the roles out to an existing install | rarely |
-| **[RANCHER-DEPLOYMENT.md](./RANCHER-DEPLOYMENT.md)** | Production deployment on Rancher / Kubernetes, the release checklist (what to check before and after an update), "For IT" (HTTPS, `APP_URL`, backups, the move to a durable database, restoring), plus an architecture reference for IT Q&A | rarely |
+| **[SUPPLIES.md](./SUPPLIES.md)** | Supplies Management (Oct 2026): why it exists, Michael's decisions, sites and who can use it, what's built, the plan and the arithmetic rules for the phases still to come, the picked mockups | often, while it's being built |
+| **[STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md)** | The Staffing Outlook (Oct 2026): the coming days as the builder would staff them, what time off adds to a normal day, training gaps — how it's worked out and why | when it changes |
+| **[SITE-METRICS.md](./SITE-METRICS.md)** | Site Metrics (Oct 2026): Michael's decisions, who sees what, the data (contractor, start date, leaving reasons, protected sick time, planned / unplanned) and where it's entered, how every number is worked out, the CSV, what to do after deploying | when it changes |
+| **[ROLES.md](./ROLES.md)** | The six roles and what each can do, the server gates, team and site isolation, how to roll the roles out to an existing install | rarely |
+| **[RANCHER-DEPLOYMENT.md](./RANCHER-DEPLOYMENT.md)** | Production deployment on Rancher / Kubernetes, the release checklist (what to check before and after an update), "For IT" (HTTPS, `APP_URL`, backups, the move to a durable database, restoring, the managed CloudNativePG database), plus an architecture reference for IT Q&A | rarely |
 | **[DB-DATA-LOSS-INCIDENT.md](./DB-DATA-LOSS-INCIDENT.md)** | The Sep 2026 database loss: summary, what IT needs to check, how the Postgres image and the app bootstrap combine to turn an empty volume into a "fresh install", candidate causes, recovery options, timeline | during the incident |
 | **[HARDENING-ROADMAP.md](./HARDENING-ROADMAP.md)** | The plan for a durable deployment: StatefulSet + Retain storage, a bootstrap guard against silent re-init in production, backups, detection, versioned manifests, the persistence test. Storage and backups are written (`deploy/k8s/`), not yet applied | rarely |
 
 ## Where to start
 
+- **Describing the project to someone (manager, interview, resume)?** [PROJECT-STORY.md](./PROJECT-STORY.md).
 - **New to the project?** [CONTEXT.md](./CONTEXT.md).
 - **Working on the schedule builder?** [SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md) — the two focus areas of this app are the builder and PTO.
 - **Working on PTO, requests or availability?** [PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md).
+- **Working on Supplies Management, sites or the Supplies Coordinator?** [SUPPLIES.md](./SUPPLIES.md).
+- **Working on Site Metrics, the Site Manager role, contractors or protected sick time?** [SITE-METRICS.md](./SITE-METRICS.md).
 - **About to verify or ship a change?** [TESTING.md](./TESTING.md) — `npm run build` is only the first of four tiers.
 - **Deploying?** [RANCHER-DEPLOYMENT.md](./RANCHER-DEPLOYMENT.md).
 - **Helping with the Sep 2026 data loss?** [DB-DATA-LOSS-INCIDENT.md](./DB-DATA-LOSS-INCIDENT.md), then [HARDENING-ROADMAP.md](./HARDENING-ROADMAP.md).
@@ -50,8 +57,11 @@ mounted.** Today the live homes are:
 | Job Functions / Shifts / Target Hours editors | inline in `pages/details.vue` (Team Setup) |
 | Employees & Training tab | `components/team/EmployeesTraining.vue` |
 | Leave of absence window (Oct 2026) | `components/team/LeaveModal.vue`, opened from that tab |
-| Settings (tabs, Oct 2026) | `pages/settings.vue` is only the tab shell. My account → `components/settings/AccountTab.vue`; Request rules + blocked dates → `RequestRulesTab.vue`; users → `UsersTab.vue`; teams → `TeamsTab.vue` (all in `components/settings/`) |
-| Employee Overview | `components/employee/Overview.vue`, rendered by `pages/employee-overview.vue` |
+| Settings (tabs, Oct 2026) | `pages/settings.vue` is only the tab shell. My account → `components/settings/AccountTab.vue`; Request rules + blocked dates → `RequestRulesTab.vue`; users → `UsersTab.vue`; teams → `TeamsTab.vue`, with sites in `SitesSection.vue` at its top (all in `components/settings/`) |
+| Supplies Management (Oct 2026) | `pages/supplies/index.vue` is the tab shell; supplies → `components/supplies/SuppliesListTab.vue`, vendors → `VendorsTab.vue` — see [SUPPLIES.md](./SUPPLIES.md) |
+| Staffing Outlook (Oct 2026) | `pages/staffing-outlook.vue`, `components/staffing-outlook/` (Calendar, DayView, TrainingGaps); numbers → `server/utils/staffingOutlook.ts` (the builder engine per day); wording → `utils/staffingOutlookDisplay.ts`; training depth shared with the Training Matrix → `utils/trainingMatrix.ts` — see [STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md) |
+| Site Metrics (Oct 2026) | `pages/site-metrics.vue`; the team rows → `components/site-metrics/TeamTable.vue`, the weekly chart → `WeekBars.vue`, settings → `SettingsModal.vue`, the ⓘ "how it's worked out" windows → `HelpButton.vue` → shared `components/ui/HelpButton.vue` (text in `utils/siteMetricsHelp.ts`) — see [SITE-METRICS.md](./SITE-METRICS.md) |
+| Employee Overview | `components/employee/Overview.vue` (+ `OverviewHeader.vue`), rendered by `pages/employee-overview.vue`; API `server/api/employees/[id]/overview.get.ts`; absence rates from `getPersonAbsenceRates()` in `server/utils/siteMetrics.ts` |
 | Change log | `components/audit/ChangeLogModal.vue` |
 | The schedule assignment modal | `components/schedule/ShiftGroupedSchedule.vue` (not `AssignmentModal.vue`) |
 

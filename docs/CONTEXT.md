@@ -48,8 +48,19 @@ scheduling-app-v2/
 │   │                          #   components/settings/. One user list and team list,
 │   │                          #   loaded once and shared by the Users and Teams tabs
 │   ├── pto-calendar.vue       # PTO calendar (week/month views) + request approval workflow
+│   ├── staffing-outlook.vue   # Staffing Outlook (home card, Oct 2026): the coming days as the
+│   │                          #   builder would staff them, and training gaps (STAFFING-OUTLOOK.md)
 │   ├── employee-overview.vue  # Employee Overview page (home card, Sep 2026). Employee and
 │   │                          #   period live in ?employee=&period= so a view is linkable
+│   ├── supplies/
+│   │   ├── index.vue          # Supplies Management (Oct 2026, docs/SUPPLIES.md) — one SITE's
+│   │   │                      #   supplies: tabs ?tab=calendar (default) | supplies | count |
+│   │   │                      #   orders | vendors | requests | reports | log (components/supplies/;
+│   │   │                      #   the Change log tab is Supervisors-only). Where a Supplies
+│   │   │                      #   Coordinator lands and stays
+│   │   └── [id].vue           # One supply: status, usage vs counts, lead times, run-out chart, history
+│   ├── purchase-requests.vue  # Team Leads: ask the site's Supplies Coordinator to buy something,
+│   │                          #   and follow their own requests (docs/SUPPLIES.md phase 6)
 │   ├── schedule/
 │   │   ├── [date].vue         # Schedule editor with 15-min grid, dashboards, KPI strip
 │   │   └── tomorrow.vue       # Create schedule: 4 cards (copy today, Automated Builder,
@@ -70,6 +81,8 @@ scheduling-app-v2/
 │                              #   when someone else signs in/out or the team changes
 ├── components/
 │   ├── SessionEndedModal.vue  # "Your session ended — sign in again" over the current page
+│   ├── SitePill.vue           # The site being worked in, beside Logout on the home page; a
+│   │                          #   Super Admin's dropdown to change site
 │   ├── TeamSwitcher.vue       # "Working in": an account's teams, one click to switch (home page,
 │   │                          #   My account); renders nothing for a one-team account
 │   ├── TeamBar.vue            # "Working in <team>" across the top of every page for a
@@ -80,7 +93,9 @@ scheduling-app-v2/
 │   │   ├── RequestRulesTab.vue #  Request rules (one Save, all or nothing; leaving with
 │   │   │                      #   unsaved edits asks) + blocked dates (upcoming first)
 │   │   ├── UsersTab.vue       #   accounts: search, team filter, last signed in
-│   │   └── TeamsTab.vue       #   create, rename, time zone, delete (empty teams only)
+│   │   ├── TeamsTab.vue       #   create, rename, site, time zone, delete (empty teams only)
+│   │   └── SitesSection.vue   #   sites (Oct 2026): add, rename, delete (no teams only);
+│   │                          #   mounted at the top of TeamsTab
 │   ├── team/
 │   │   ├── TrainingMatrix.vue        # Training Matrix tab of Team Setup: per job and hour, how
 │   │   │                             #   many trained people are on shift (regular shifts, no
@@ -95,7 +110,30 @@ scheduling-app-v2/
 │   │                                 #   Flushes pending auto-saves on unmount AND route-leave.
 │   │                                 #   (components/details/*Tab.vue — five unused twins of
 │   │                                 #    the inline editors — were DELETED at the same time.)
+│   ├── supplies/                     # The Supplies page's tabs (docs/SUPPLIES.md), Team Setup's
+│   │   │                             #   saving standard: inline min/max/usage boxes, add/edit
+│   │   │                             #   windows, delete with Deactivate instead
+│   │   ├── SuppliesListTab.vue       #   supplies (+ each one's change history in its edit window)
+│   │   ├── CountTab.vue              #   the weekly count: start, enter (saves as you go, On time /
+│   │   │                             #   Late per line); completes itself — no Finish step
+│   │   ├── OrdersTab.vue             #   orders: place (vendor, then supplies one at a time), ETA
+│   │   │                             #   history, receive, close
+│   │   ├── VendorsTab.vue            #   vendors
+│   │   ├── SettingsWindow.vue        #   Supplies → Settings: count day + working days
+│   │   │                             #   (Supervisors) + UofM / Category lists
+│   │   ├── CalendarTab.vue           #   the month of counts, orders, deliveries, requests + tiles
+│   │   │                             #   and the Needs attention / Coming in / Requests panels
+│   │   ├── StatusList.vue            #   the Supplies tab's "Stock status" view, most urgent first
+│   │   ├── SupplyChart.vue           #   one supply's on-hand chart (pages/supplies/[id].vue)
+│   │   ├── ReportsTab.vue            #   the four approved metrics, month by month
+│   │   ├── RequestsTab.vue           #   purchase requests: mark ordered / received / decline
+│   │   ├── RequestFormWindow.vue     #   "Request a purchase" (Supervisors, Team Leads)
+│   │   ├── MonthGrid.vue             #   the month grid + details window both calendars draw with
+│   │   ├── IncomingCalendar.vue      #   Team Leads' read-only "What's coming in" (purchase-requests)
+│   │   └── LogTab.vue                #   the Supplies change log (Supervisors and Super Admins)
 │   ├── employee/
+│   │   ├── OverviewHeader.vue        # Its person header: employee/contractor, start + tenure,
+│   │   │                             #   leaving date/reason/note, on-leave badge (Oct 2026)
 │   │   └── Overview.vue              # Employee Overview dashboard (hours/function, PTO,
 │   │                                 #   rolling error chart, performance notes). Rendered
 │   │                                 #   inline by pages/employee-overview.vue; was a modal
@@ -125,6 +163,7 @@ scheduling-app-v2/
 │   ├── useTeam.ts                 # Team CRUD + super admin checks
 │   ├── useTeamSettings.ts         # Per-team settings (request-rule limits)
 │   ├── useTeamBlockedDates.ts     # Per-team blocked dates for request auto-rejection
+│   ├── useSupplyData.ts           # The site's vendors + supplies lists, shared by the Supplies tabs
 │   └── useScheduleBuilderV2.ts    # THE schedule builder — drives utils/scheduleEngineV2/
 │                                 #   (the "V2" in the name is history: a V1 engine was
 │                                 #    deleted Aug 2026, a period engine Sep 2026)
@@ -163,7 +202,24 @@ scheduling-app-v2/
 │   │   ├── audit-log/         # GET only — the change log, Supervisor+, team-scoped, paged.
 │   │   │                      #   Written by the endpoints above via server/utils/auditLog.ts
 │   │   ├── shift-swaps/       # Get by date, create, delete
-│   │   ├── teams/             # CRUD
+│   │   ├── teams/             # CRUD; PUT also sets the team's site (site_id, or null)
+│   │   ├── sites/             # Super Admin: list, create, rename, delete (only with no teams)
+│   │   ├── supplies/          # Supplies Management (requireSupplies, scoped by site):
+│   │   │                      #   site.get.ts (the session's site and its teams); supplies
+│   │   │                      #   CRUD; [id]/changes (min/max/usage/active history)
+│   │   ├── supply-vendors/    # The site's vendors: CRUD (delete only with no supplies or orders)
+│   │   ├── supply-counts/     # Weekly count: list, start, get, save a line (completes it)
+│   │   ├── supply-orders/     # Orders: list, place, edit, receive, close (never delete)
+│   │   ├── supply-options/    # The site's UofM / Category lists: list, add, rename, remove
+│   │   ├── supply-settings/   # The site's count day + working days: GET (all Supplies users),
+│   │   │                      #   PUT (Supervisor)
+│   │   ├── supply-log/        # The Supplies change log: GET only (requireSupervisor)
+│   │   ├── supply-outlook/    # Every supply's status + open orders (calendar, list, home card)
+│   │   ├── supply-calendar/   # One month of the calendar (?month=YYYY-MM)
+│   │   ├── supply-reports/    # The four metrics for a year (?year=)
+│   │   ├── supply-requests/   # Purchase requests: POST (requireTeamLead), GET mine, GET the
+│   │   │                      #   site's + [id]/order|receive|decline (requireSupplies)
+│   │   ├── supply-incoming/   # Team Leads' "What's coming in" month (requireTeamLead; no prices)
 │   │   ├── team-settings/     # Per-team key/value settings (request-rule limits)
 │   │   ├── team-blocked-dates/ # Per-team blocked dates CRUD
 │   │   ├── admin/
@@ -181,8 +237,9 @@ scheduling-app-v2/
 │       ├── password.ts        # setPassword(): the ONE way a password changes (admin reset, own
 │       │                      #   change, emailed link) — stamps password_changed_at, which signs
 │       │                      #   every older session out, and cancels pending reset links
-│       ├── authorize.ts       # requireAuth/TeamLead/Supervisor/SuperAdmin, getTeamFilter
-│       │                      #   (READS), getWriteTeamId (WRITES) — see Multi-Tenancy
+│       ├── authorize.ts       # requireAuth/TeamLead/Supervisor/Supplies/SuperAdmin, getTeamFilter
+│       │                      #   (READS), getWriteTeamId (WRITES), getSiteFilter (site-wide
+│       │                      #   READS: Supplies) — see Multi-Tenancy
 │       ├── teamMembership.ts  # which teams an account may work in (home + extra teams,
 │       │                      #   migration 027; Super Admin all; kiosk home only)
 │       ├── teamOwnership.ts   # assert*OnTeam: every id a write names is on the writer's
@@ -191,6 +248,23 @@ scheduling-app-v2/
 │       │                      #   Server code never uses new Date()/CURRENT_DATE for it
 │       ├── teamName.ts        # checkTeamName(): create/rename — no case-insensitive
 │       │                      #   duplicate (409, not the old 500), at most 80 chars
+│       ├── siteName.ts        # checkSiteName(): the same rules for sites
+│       ├── supplyCounts.ts    # The weekly count: the site's count day, start (expected
+│       │                      #   amounts), line saves, completing / un-completing, the lock
+│       ├── supplyOrders.ts    # Orders: place, edit (ETA history), receive, close
+│       ├── supplyOptions.ts   # The site's UofM / Category lists: seed on first read, rename
+│       │                      #   cascade, in-use guard, checkSupplyOptions for supply saves
+│       ├── supplyLog.ts       # logSupplyActivity() + the sentence builders for the Supplies
+│       │                      #   change log. Call it INSIDE the transaction that makes the change
+│       ├── supplyOutlook.ts   # Every supply's on hand / projection / status (gathers rows;
+│       │                      #   the rules are utils/supplyMath.ts) + open orders' ETAs
+│       ├── supplyCalendar.ts  # The calendar's month: counts (done, late, missed, due), orders,
+│       │                      #   deliveries, requests' needed-by dates
+│       ├── supplyDetail.ts    # One supply's page: outlook, history, usage seen, events
+│       ├── supplyReports.ts   # The four metrics, month by month
+│       ├── supplyRequests.ts  # Purchase requests: fields, create, list, order / receive / decline
+│       ├── supplies.ts        # SINGLE SOURCE for vendor / supply field rules, the site's
+│       │                      #   vendor and supply reads, and the supply_changes writer
 │       ├── ptoHours.ts        # SINGLE SOURCE for PTO-hour accounting + business days
 │       ├── ptoUsage.ts        # Team hours already committed per date (dedupes requests/pto_days)
 │       ├── requestRules.ts    # evaluateRequest() — the auto-approval rule engine
@@ -208,8 +282,18 @@ scheduling-app-v2/
 │   ├── ptoDisplay.ts          # SINGLE SOURCE for reading/displaying a pto_days row
 │   ├── requestDisplay.ts      # SINGLE SOURCE for labelling a schedule_requests row (type,
 │   │                          #   time). Used by the PTO calendar and the request modal.
-│   ├── roles.ts               # SINGLE SOURCE for the four roles: roleOf (highest flag wins),
-│   │                          #   flagsForRole (exactly one true), canLead, canManageTeam
+│   ├── supplyOptions.ts       # The UofM + Category lists a site STARTS with (each site edits its
+│   │                          #   own in Supplies → Settings; server/utils/supplyOptions.ts)
+│   ├── supplyMath.ts          # SINGLE SOURCE for supplies arithmetic: working days, expected /
+│   │                          #   on hand, projection, status rules, lead times, usage seen,
+│   │                          #   level history, annual cost — server and page alike
+│   ├── supplyStatus.ts        # How a supply's status reads on screen (badge, reason, bar)
+│   ├── supplyCalendarEvents.ts # The calendars' entries: tones, icons, legend, delivery entries
+│   ├── csv.ts                 # SINGLE SOURCE for CSV downloads: csvEscape + downloadCsv (UTF-8
+│   │                          #   BOM, CRLF). Schedule export and the master supplies list
+│   ├── roles.ts               # SINGLE SOURCE for the five roles: roleOf (highest flag wins),
+│   │                          #   flagsForRole (exactly one true), canLead, canManageTeam,
+│   │                          #   canUseSupplies, homePath (where a role lands / is kept)
 │   ├── requestRuleSettings.ts # SINGLE SOURCE for the Request Rules a team can set: which
 │   │                          #   keys, what each accepts, the defaults. The Settings form
 │   │                          #   checks boxes with it and POST /api/team-settings refuses
@@ -228,7 +312,7 @@ scheduling-app-v2/
 │   └── database.types.ts      # TypeScript DB types (skeleton)
 ├── sql-schema/                # PostgreSQL table definitions + triggers + migrations
 │   ├── setup.sql              # Full schema bootstrap (applied once on empty DB)
-│   └── migrations/            # 001–027 incremental migrations (idempotent; no 009 — deleted)
+│   └── migrations/            # 001–044 incremental migrations (idempotent; no 009 — deleted)
 ├── scripts/
 │   ├── seed-first-user.js     # Creates initial admin user
 │   ├── seed-test-data.js      # Seeds a 50-person demo team. LOCAL ONLY — refuses a
@@ -259,11 +343,24 @@ scheduling-app-v2/
 ### Core Relationships
 
 ```
+sites (Oct 2026: groups teams; Supplies Management and Site Metrics are site-wide)
+  ├── teams.site_id (NULL = not in a site yet)
+  ├── supply_vendors
+  │     └── supplies (same-site FK to its vendor)
+  │           ├── supply_changes (min / max / daily usage / price / active history)
+  │           ├── supply_count_lines (→ supply_counts: one per site per due date)
+  │           └── supply_order_lines (→ supply_orders, per vendor) → supply_receipts
+  ├── supply_orders → supply_order_date_changes (confirmed ETA history)
+  ├── supply_options (the site's UofM / Category lists)
+  ├── supply_log (the Supplies change log)
+  └── purchase_requests (→ teams, user_profiles: who asked, from which team)
+
 teams (multi-tenant root)
   ├── user_profiles (auth users, role-based; optional employee_id link)
   ├── team_settings (per-team request-rule configuration)
   ├── team_blocked_dates (dates that auto-reject PTO/leave-early requests)
   ├── employees
+  │     ├── employee_separations (who left: last day, reason, reactivated — migration 036)
   │     ├── employee_training ←→ job_functions (many-to-many)
   │     ├── preferred_assignments ←→ job_functions (priority, is_required; legacy AM/PM split)
   │     │     └── preferred_assignment_blocks (explicit start/end time blocks — the current model)
@@ -288,11 +385,23 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 
 | Table | Purpose |
 |-------|---------|
-| **teams** | Multi-tenant root. name (unique), **timezone** (IANA name, default `America/Chicago`; migration 025) — the site's clock for "today": request notice and past dates, availability, the display board, the swap-date trigger. |
-| **user_profiles** | email, username, password_hash, full_name, team_id (the **home** team — see `user_teams`), is_super_admin, is_admin (Supervisor), **is_team_lead** (migration 021), is_display_user (Kiosk), is_active, last_login, **employee_id** (optional FK to employees), **password_changed_at** (migration 026; a session token issued before it is refused). Exactly one role flag per account — see `utils/roles.ts` |
+| **teams** | Multi-tenant root. name (unique), **timezone** (IANA name, default `America/Chicago`; migration 025) — the site's clock for "today": request notice and past dates, availability, the display board, the swap-date trigger. **site_id** (migration 029, nullable, `ON DELETE RESTRICT`) — the site it belongs to, set by a Super Admin in Settings → Teams. **target_headcount** (038, NULL = none) — for Site Metrics, set by a Super Admin there. |
+| **sites** | name (unique ignoring case). Groups the teams in one building; site-wide data (Supplies Management, [SUPPLIES.md](./SUPPLIES.md)) belongs to the site. Migration 029; starts empty. Supplies settings on the row: `supply_options_seeded` (033), `supply_count_weekday` (0 = Sunday; default 1, Monday) and `supply_count_day_from` (the first due date on the current day, NULL = always) (034), `supply_work_days` (smallint[], default `{1,2,3,4,5}` — the days supplies are used; 039). Site Metrics settings (038): `attrition_counts` (`employees` default / `contractors` / `both`), `goal_unplanned_pct`, `goal_attrition_pct` (NULL = no goal) — [SITE-METRICS.md](./SITE-METRICS.md) |
+| **supply_vendors** | site_id, name (unique per site ignoring case), lead_time_days, contact_name / phone / email, website, account_number, notes (≤ 1,000), order_method (How to order, ≤ 60, NULL = not set; one of the site's `order_method` options — 041), is_active, created_by. Migration 031 |
+| **supplies** | site_id, vendor_id (same-site composite FK), name (unique per site), description, vendor / SAP part numbers, category, uom, min_qty ≤ max_qty, daily_usage (NULL = not known), moq (in the selling unit), case_pack (UofM per case), pallet_cases (cases per pallet, 042), order_unit (`uom` default = its own UofM, or a unit on the site's UofM list — what the vendor sells it by, 042) and order_unit_size (UofM per selling unit, required unless `uom`, 042), price (per UofM), is_active, created_by. Quantities `numeric(12,2)`, price `numeric(12,4)` — read with `::float8` (`server/utils/supplies.ts`), since pg returns numeric as text. Migration 031 |
+| **supply_options** | site_id (`ON DELETE CASCADE`), kind (`uom` / `category` / `order_method` — 041), name (unique per site and kind ignoring case, ≤ 60), sort_order — the site's own dropdown lists, edited in Supplies → Settings. `sites.supply_option_kinds_seeded` (text[], 041) records which lists are filled (defaults + values already in use), each done on first read; `supply_options_seeded` (033) is kept set but no longer read. Supplies and vendors store the text; a rename cascades to them. Migration 033 |
+| **purchase_requests** | site_id (`RESTRICT`), team_id + team_name (the requester's, SET NULL), requested_by + name, requested_for (who it's for, 044), item (≤ 200), link (≤ 1,000), quantity > 0, price_each, need_by, reason (≤ 1,000), status `submitted` → `ordered` (ordered_on, expected_on) → `received` (received_on), or `declined` (declined_on + decline_reason); handled_by + name. The dates follow the status (CHECKs). Never deleted. `server/utils/supplyRequests.ts`. Migration 040 |
+| **supply_order_suggestions** | To order (043): site_id, supply_id (same-site FK, `CASCADE`; unique per site — the latest count's), count_id (SET NULL), counted_qty, on_order_qty, suggested_qty and qty (what will be ordered; both in the UofM, > 0), adjusted_by / _name / _at (changed by hand — kept when the count is corrected), dismissed_by_name / dismissed_at (taken off by hand). Written by the count save; a vendor's rows go when its order is placed, and a supply's when it's ordered by hand. `server/utils/supplySuggestions.ts` |
+| **supply_log** | The Supplies change log: site_id, created_at (clock time), actor_id (SET NULL) + actor_name, area (`supply` / `vendor` / `count` / `order` / `settings` / `request`), action (`add` / `edit` / `delete` / `complete` / `receive` / `close` / `order` / `decline`), entity_id, summary — written by `logSupplyActivity` in the change's own transaction; read by Supervisors and Super Admins only. Migration 034 |
+| **supply_changes** | site_id, supply_id, field (`min_qty` / `max_qty` / `daily_usage` / `price` / `is_active`), old_value, new_value, changed_by + name snapshot, changed_at — written in the change's own transaction. Migration 031 |
+| **supply_counts** / **supply_count_lines** | A weekly count: site_id, due_date (the site's count day it's for; unique per site), count_date, started / finished by + name and when, finished_on, late_reason (no longer asked, Oct 2026); one open count per site (partial unique index). "Finished" now means **complete** — set by the save that counts the last line / adds the last note, cleared if a correction undoes that. Lines: supply, expected_qty (fixed when the count starts), counted_qty, note, counted_by/at, **first_counted_on** (034; the On time / Late badge). Changeable until a newer count starts. Migration 032 |
+| **supply_orders** / **supply_order_lines** / **supply_receipts** | An order to one vendor: ordered_on, po_number, confirmed_arrival, notes, received_on (set when every line has arrived), closed_on + closed_reason (both or neither), created / closed by + name. Lines: supply, qty_ordered, **price_paid**. Receipts: line, supply, qty, received_on, received_by — partial deliveries leave the rest open. Never deleted. Migration 032 |
+| **supply_order_date_changes** | order, old_date → new_date (NULL old = first confirmation), changed_by + name, changed_at — every change to an order's confirmed arrival date. Migration 032 |
+| **user_profiles** | email, username, password_hash, full_name, team_id (the **home** team — see `user_teams`), is_super_admin, is_admin (Supervisor), **is_team_lead** (migration 021), **is_supplies_coordinator** (migration 030), **is_site_manager** (migration 035), is_display_user (Kiosk), is_active, last_login, **employee_id** (optional FK to employees), **password_changed_at** (migration 026; a session token issued before it is refused). Exactly one role flag per account — see `utils/roles.ts` |
 | **user_teams** | user_id, team_id — the EXTRA teams a Supervisor or Team Lead may also work in (migration 027); the home team is `user_profiles.team_id`. Read only through `server/utils/teamMembership.ts` |
 | **password_reset_tokens** | user_id, token_hash, expires_at, used_at (self-service reset) |
-| **employees** | first_name, last_name, is_active, shift_id (FK), **upi** (digits, unique per team, optional — migration 020; the kiosk "Check my requests" gate), team_id |
+| **employees** | first_name, last_name, is_active, shift_id (FK), **upi** (digits, unique per team, optional — migration 020; the kiosk "Check my requests" gate), team_id. Migration 036: **is_contractor**, **start_date** (NULL = not entered), **became_employee_on** (a contractor hired on). Read the two dates as text (`EMPLOYEE_DATES_AS_TEXT`, `server/utils/separations.ts`) |
+| **employee_separations** | team_id, employee_id (same-team composite FK, cascade), **last_day**, **reason** (CHECK; the list is `utils/separations.ts`), was_contractor, notes (≤ 500), **reactivated_on**, recorded_by + name. Written when someone is deactivated (a last day and reason are required), dated or removed on reactivation — `server/utils/separations.ts`. Migration 036; Site Metrics' attrition |
 | **job_functions** | name, color_code (#hex), sort_order, is_active, **max_headcount** (most people on it at once for the builder, NULL=unlimited), **surplus_overflow** (preferred surplus sink), **staffing_priority** (1=fill first … 5=drop first, default 3), **training_target** (Training Matrix goal, NULL=none; migration 023; not read by the builder), team_id. Off the form since Sep 2026 and read by nothing, columns kept: productivity_rate, unit_of_measure, custom_unit, exclude_from_targets, lunch_coverage_required, break_coverage_required |
 | **shifts** | name, start/end time, break_1/break_2/lunch start/end times, is_active, team_id |
 | **schedule_assignments** | employee_id, job_function_id, shift_id, schedule_date, assignment_order, start_time, end_time, team_id |
@@ -300,8 +409,8 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 | **staffing_targets** | job_function_id, hour_start, headcount, is_active, team_id (primary input to Automated Builder) |
 | **preferred_assignments** | employee_id, job_function_id (NOT NULL base), is_required, priority. **Current model: explicit time blocks** in `preferred_assignment_blocks` (see below). Legacy `am_job_function_id`/`pm_job_function_id` columns kept as a fallback for rows without blocks. |
 | **preferred_assignment_blocks** | preferred_assignment_id (FK, cascade), start_time, end_time, job_function_id, team_id; `CHECK end_time > start_time`. A required assignment pins an employee to a function per explicit clock-time block (added migration 013). The builder uses these when present, else falls back to the legacy AM/PM columns. |
-| **pto_days** | employee_id, pto_date, optional start_time/end_time, pto_type (`full_day`/`partial`/`leave_early`/`arrive_late`), notes. `arrive_late` rows store `start_time='00:00:00'`, `end_time=arrival` so the builder clips the morning. No CHECK on pto_type (free text). |
-| **schedule_requests** | employee_id, request_type, status, request_date, start/end_time, original/requested_shift_id, approval_rule_results (JSONB), admin_override, rejection_reason, approved_by, submitted_by, created_pto_id, created_swap_id |
+| **pto_days** | employee_id, pto_date, optional start_time/end_time, pto_type (`full_day`/`partial`/`leave_early`/`arrive_late`), notes. `arrive_late` rows store `start_time='00:00:00'`, `end_time=arrival` so the builder clips the morning. No CHECK on pto_type (free text). Migration 037: **is_protected_sick**, **is_unplanned** (hand-entered time off; NULL = not recorded / created by a request) — see PTO-AND-REQUESTS.md. |
+| **schedule_requests** | employee_id, request_type, status, request_date, start/end_time, original/requested_shift_id, approval_rule_results (JSONB), admin_override, rejection_reason, approved_by, submitted_by, created_pto_id, created_swap_id, **is_protected_sick** (037) |
 | **shift_swaps** | employee_id, swap_date (unique per employee), original_shift_id, swapped_shift_id |
 | **daily_targets** | schedule_date, job_function_id, target_units (unique per date+function+team) |
 | **target_hours** | job_function_id, target_hours (default per function+team) |
@@ -337,13 +446,13 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 1. User logs in via `/login` → POST `/api/auth/login` → bcrypt verify (an unknown email is compared against a real dummy hash, so both take the same time) → `last_login` updated → JWT set as HttpOnly cookie by `setSessionCookie()` (`sameSite=strict`; `secure` exactly when the request arrived over HTTPS, directly or per `X-Forwarded-Proto`). The client then calls `/api/auth/me` to confirm the browser kept the cookie before treating it as a sign-in. Lifetime: **8 h idle** normally, **30 d** for display/kiosk accounts. The `/display` page also POSTs `/api/auth/refresh` on every data refresh; it reloads + re-checks the date on visibility/focus regain (wake from sleep) and rolls over at midnight.
 2. Every `/api` request → `server/middleware/auth.ts` reads the cookie → verifies the JWT → **loads the account from `user_profiles`** (team, role flags, `is_active`) → populates `event.context.user`, or leaves it empty for a deleted/inactive account. A token older than 10 minutes is re-issued on use (sliding session). **A token issued before `password_changed_at` is refused** (migration 026), so a password reset — or the person changing it — signs them out on every other device, the wall kiosk included; their own change re-issues this browser's cookie. Until Oct 2026 a reset left every existing session signed in. Until Sep 2026 the claims came from the token: a deactivated or moved account kept its old access for up to 8 hours, and a kiosk forever. The cookie used to be `secure` whenever `NODE_ENV` was production — always, in a build — so a site on plain `http://` "signed in" and then got 401 on everything.
    - **Any 401 in the browser** → `plugins/session.client.ts` raises `components/SessionEndedModal.vue` ("Your session ended — sign in again") over the current page. The same person signing back in keeps the page (unsaved edits too); a different person or team reloads it. On `/display` only the kiosk account (or whoever was signed in) is accepted. Sign-in, sign-out and a team switch are broadcast to the browser's other tabs, which reload if the person or team changed. Signing back in over a page carries on in the team that page showed (if the account still works there).
-3. Client middleware (`middleware/auth.global.ts`) redirects unauthenticated users to `/login`. **Display-only (kiosk) users are redirected to `/display` on login and locked there** — the middleware bounces them back to `/display` from any other route.
+3. Client middleware (`middleware/auth.global.ts`) redirects unauthenticated users to `/login`. **Display-only (kiosk) users are redirected to `/display` on login and locked there** — the middleware bounces them back to `/display` from any other route. **A Supplies Coordinator is kept on `/supplies`** the same way (Settings excepted), `/display` included — the middleware loads the account on `/display` for that, since the board is a public route.
 4. Public routes: `/login`, `/display`, `/reset-password`
 
 The login endpoint always runs a bcrypt comparison (against a dummy hash when the email is unknown) so response timing doesn't leak whether an account exists.
 
 ### JWT payload
-The signed token carries: `id`, `email`, `username`, `full_name`, `team_id`, `is_admin`, `is_super_admin`, `is_team_lead`, `is_display_user`, `is_active`, `employee_id`. `id`, `iat` and `team_id` are used. `team_id` is the team this session works in (the home team at sign-in, then whatever `POST /api/auth/switch-team` set), honoured only while the account may still work there — otherwise the session is signed out. Role flags and `is_active` are read from `user_profiles` on every call (see Auth Flow), so a change applies on the person's next click. The other claims are informational. Before Sep 2026 they were trusted, and a change waited for the next sign-in.
+The signed token carries: `id`, `email`, `username`, `full_name`, `team_id`, `is_admin`, `is_super_admin`, `is_team_lead`, `is_supplies_coordinator`, `is_display_user`, `is_active`, `employee_id`. `id`, `iat` and `team_id` are used. `team_id` is the team this session works in (the home team at sign-in, then whatever `POST /api/auth/switch-team` set), honoured only while the account may still work there — otherwise the session is signed out. Role flags and `is_active` are read from `user_profiles` on every call (see Auth Flow), so a change applies on the person's next click. The other claims are informational. Before Sep 2026 they were trusted, and a change waited for the next sign-in.
 
 ### Role Hierarchy
 | Role | Capabilities |
@@ -351,6 +460,7 @@ The signed token carries: `id`, `email`, `username`, `full_name`, `team_id`, `is
 | **Super Admin** | Everything on every team: teams (and their time zones), every team's accounts |
 | **Supervisor** | Team-scoped data + approvals + review material + Request Rules / blocked dates + **their team's accounts** (never a Super Admin's; Sep 2026) (was "Admin") |
 | **Team Lead / Coordinator** | Same as Supervisor minus changing Request Rules / blocked dates and accounts; Settings shows their own account and the Request rules **view only** (Oct 2026) |
+| **Supplies Coordinator** | Supplies Management only (Oct 2026, [SUPPLIES.md](./SUPPLIES.md)); locked to `/supplies` plus My account; every team read and write refuses them |
 | **Kiosk** | Locked to `/display`; submits requests and looks them up by UPI |
 
 Exactly one role per account; **no role = no access** (kept on `/settings` until their supervisor or a Super Admin assigns one).
@@ -361,8 +471,9 @@ See `ROLES.md` for the full permission matrix.
 - Every data table has a `team_id` column
 - **Reads** use `getTeamFilter(user)` → **`user.team_id` for everyone, super admins included.** API queries append `WHERE team_id = $X`.
 - **Install-wide reads** use `readsAllTeams(user)` — an explicit, named opt-out used only where a screen is genuinely cross-team (user management). Getting an unscoped read any other way is a bug.
+- **Site-wide reads** (Oct 2026, migration 029) use `getSiteFilter(user)`, and site-wide writes stamp `getWriteSiteId(user)` — both → the `site_id` of the session's team (`server/middleware/auth.ts` loads it with the team). Only Supplies Management is site-wide: one supply room shared by every team in the building. A team a Super Admin hasn't put in a site gets a 403 that says so, never an unfiltered read. Everything else stays team-walled; the site layer is the start of a wider site → team change, not yet applied to schedules, time off or accounts. A **Supplies Coordinator** is refused by `getTeamFilter` / `getWriteTeamId` and allowed by `getSiteFilter` — that pair is how the role is kept out of all team data. See [SUPPLIES.md](./SUPPLIES.md).
 - **Writes** use `getWriteTeamId(user)` → always the user's own `team_id`, **including super admins**. A new record is stamped with the creating user's team so the rest of that team can see it.
-  - Reads and writes now agree: both use the caller's team. **Until Aug 2026 a super admin's reads spanned every team while their saves landed in one**, and the Automated Builder is where that bit — it read every team's employees, training and targets, then wrote the result into the super admin's own team, putting another site's people on this site's board. A super admin (or any account with more than one team) switches with the **team switcher** — "Working in" on the home page, the bar on every page, or My account — which re-issues THIS browser's session for that team and reloads the page and the browser's other tabs. The account's home team is unchanged, so another device stays where it was. (Until Oct 2026 Change team rewrote `user_profiles.team_id`, which silently moved every device; before Sep 2026 a Settings page left open kept the old team's Request Rules on screen, which Save then copied into the new team.)
+  - Reads and writes now agree: both use the caller's team. **Until Aug 2026 a super admin's reads spanned every team while their saves landed in one**, and the Automated Builder is where that bit — it read every team's employees, training and targets, then wrote the result into the super admin's own team, putting another site's people on this site's board. A super admin (or any account with more than one team) switches with the **team switcher** — "Working in" on the home page, the bar on every page, or My account — which re-issues THIS browser's session for that team and reloads the page and the browser's other tabs. The home page also shows the **site** being worked in, beside Logout (`components/SitePill.vue`); there a Super Admin's "Working in" pills list only that site's teams, and the site pill is their dropdown to change site (it switches to their home team at that site, else the first by name). Everyone else's pills list all of their teams, and the site pill is a label. The account's home team is unchanged, so another device stays where it was. (Until Oct 2026 Change team rewrote `user_profiles.team_id`, which silently moved every device; before Sep 2026 a Settings page left open kept the old team's Request Rules on screen, which Save then copied into the new team.)
   - **Accounts in more than one team (migration 027).** A Super Admin gives a Supervisor or Team Lead extra teams in Settings → Users (`user_teams`); `server/utils/teamMembership.ts` is the one rule for who may work where (home + extra teams; Super Admin every team; kiosk its home only). They work in ONE at a time: `server/middleware/auth.ts` sets `user.team_id` to the session's team and `user.home_team_id` to the home team, so every `getTeamFilter` / `getWriteTeamId` route and the 024 foreign keys apply exactly as for a one-team account. Each team's user list includes its extra-team members; such an account is changed only by a Super Admin or a supervisor of all its teams. Taking a team away signs out the sessions working in it. Never read `user_profiles.team_id` as "the caller's team". (`PUT /api/auth/me`, the old self team change, was removed: it was the tenant boundary, now the switch is.)
   - **Never stamp writes with `getTeamFilter`** — use `getWriteTeamId`. Both now return the caller's team, and **both throw 403 when the account has no team**: reads fail closed (a null filter would have meant "every team") and writes fail rather than stamping `team_id = NULL` and creating a fresh orphan. A team-less account can still sign in and read `/api/auth/me` and `/api/teams`, so a super admin can assign it a team — it is not locked out of the app, only out of data.
   - **Every account must have a team.** The create-user form requires one and `POST /api/admin/users/create` rejects a request without one (validating the team exists). Only a **super admin** may change an account's home team or extra teams, in user management.
@@ -462,9 +573,15 @@ auto-approval engine runs inside a transaction on submit and sets `approved` or
 **Every PTO-hours number comes from `server/utils/ptoHours.ts`. Nothing else may
 compute it** — this area has been broken twice by two implementations drifting apart.
 
+Three rules sit across every path (Oct 2026): **one absence at a time** per person
+(`server/utils/timeOff.ts`); **weekend days count only where the team works them**
+(`open_weekend_days`); and a **leave of absence** (`employee_leaves`, migration 028) makes
+someone off all day for its dates — added to every "who's off" read as a `pto_type 'leave'`
+row by `leaveDayRows()`, never stored as `pto_days`.
+
 **→ Full detail lives in [PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md)** — the shared
 modules, the hours model, the rule table and settings keys, `pto_days` storage
-conventions, the PTO calendar, Employee Overview and performance tracking.
+conventions, leave of absence, the PTO calendar, Employee Overview and performance tracking.
 
 ### Staffing Status Thresholds
 - **Critical** — <80% of required hours
@@ -536,6 +653,23 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 025-team-timezone | `teams.timezone` (text, NOT NULL, default `America/Chicago`) and `validate_shift_swap_date()` judging "past" at the team's zone (falls back to the server date if the zone is unknown). Every existing team starts on Central; a Super Admin sets each in Settings → Teams. Additive; multi-team safe. |
 | 026-password-changed-at | `user_profiles.password_changed_at` (NULL for everyone, so nobody is signed out on deploy) — `server/middleware/auth.ts` refuses a session issued before it; and `audit_log` accepts `entity_type = 'account'` (password resets and changes, never the password). The CHECK is replaced only when it doesn't already allow `account`, like 011. Additive; multi-team safe. |
 | 027-user-teams | `user_teams (user_id, team_id)` — an account's EXTRA teams (Supervisors and Team Leads; `user_profiles.team_id` stays the home team). Starts empty, so nobody reaches another team until a Super Admin assigns one; deleting a team or an account removes its rows. Additive; multi-team safe. |
+| 028-employee-leaves | `employee_leaves` — a leave of absence per person: `start_date`, `end_date` (NULL = return date not known), optional `notes` (≤ 500), same-team composite FK to employees (ON DELETE CASCADE); `audit_log` accepts `entity_type = 'leave'` (CHECK replaced only when it doesn't already allow it, like 026). Starts empty. Read through `server/utils/leave.ts`; see PTO-AND-REQUESTS.md → Leave of absence. Additive; multi-team safe. |
+| 029-sites | `sites` (name unique ignoring case) and `teams.site_id` (nullable FK, `ON DELETE RESTRICT`, indexed). Starts empty and **backfills nothing**: a Super Admin puts teams in sites in Settings → Teams. Only Supplies Management reads it ([SUPPLIES.md](./SUPPLIES.md)). Additive; multi-team safe. |
+| 030-supplies-coordinator-role | `user_profiles.is_supplies_coordinator` (boolean, NOT NULL DEFAULT false) — the fifth role flag. No account changes on deploy. Additive; multi-team safe. |
+| 031-supplies | `supply_vendors`, `supplies`, `supply_changes`, all keyed by `site_id` (`ON DELETE RESTRICT`, so a site with supplies data can't be deleted); case-insensitive unique names per site; CHECKs on min ≤ max and the other quantities; a supply's vendor must be at its site (composite FK, like 024). All empty; entered by hand on the Supplies page ([SUPPLIES.md](./SUPPLIES.md)). Additive; multi-team safe. |
+| 032-supply-counts-orders | The weekly count (`supply_counts`, `supply_count_lines`), orders (`supply_orders`, `supply_order_lines` with the price paid), deliveries (`supply_receipts`) and confirmed-date history (`supply_order_date_changes`), all keyed by `site_id` with same-site composite FKs (adds `UNIQUE (id, site_id)` on `supplies`). Counted / ordered supplies and vendors are `ON DELETE RESTRICT`. All empty. Additive; multi-team safe. |
+| 034-supply-log-count-day | `supply_log` (the Supplies change log), `sites.supply_count_weekday` (default 1 = Monday, CHECK 0–6) + `sites.supply_count_day_from`, and `supply_count_lines.first_counted_on`. One data change, behind the `_data_backfills` marker `034-first-counted-on`: lines already counted get the date they were saved at the site's zone (dev data only — no work DB has supply tables yet). Additive; multi-team safe. |
+| 033-supply-options | `supply_options` (site_id, kind `uom`/`category`, name, sort_order; unique per site + kind ignoring case) and `sites.supply_options_seeded` (default false). **No data change in the migration**: a site's lists are seeded by the app the first time they're read (defaults + values its supplies already use), then flagged, so a removed option never returns on a re-run. Additive; multi-team safe. |
+| 035-site-manager-role | `user_profiles.is_site_manager` (boolean, NOT NULL DEFAULT false) — the sixth role flag: a Supervisor's rights plus Site Metrics ([SITE-METRICS.md](./SITE-METRICS.md)). No account changes on deploy. Additive; multi-team safe. |
+| 036-employee-worker-info | `employees.is_contractor` (default false), `start_date`, `became_employee_on`, and `employee_separations` (last day, reason CHECK, was_contractor, notes, reactivated_on, who recorded it; same-team composite FK). Everyone starts as an employee with no start date and no separations. Additive; multi-team safe. |
+| 037-absence-flags | `schedule_requests.is_protected_sick`, `pto_days.is_protected_sick` (both NOT NULL DEFAULT false) and `pto_days.is_unplanned` (NULL). Constant defaults, so no table rewrite. History reads as planned except call-ins. Additive; multi-team safe. |
+| 038-site-metrics-settings | `sites.attrition_counts` (default `employees`, CHECK), `sites.goal_unplanned_pct`, `sites.goal_attrition_pct`, `teams.target_headcount` (all NULL = none, CHECKed ranges). Nothing set on deploy. Additive; multi-team safe. |
+| 039-supply-work-days | `sites.supply_work_days` (smallint[] NOT NULL DEFAULT `{1,2,3,4,5}`, CHECK 1–7 days in 0–6) — the days the site uses supplies, set by a Supervisor in Supplies → Settings. Every site starts on Monday–Friday, what the arithmetic assumed. Additive; multi-team safe. |
+| 040-purchase-requests | `purchase_requests` (site-wide; status with date CHECKs). Widens `supply_log`'s area CHECK (`request`) and action CHECK (`order`, `decline`) only where they're the old ones; also replaces `purchase_requests_ordered` where a first dev-only version of the file left it (a declined request may keep its order date). All guarded, re-run safe. Starts empty. Additive; multi-team safe. |
+| 041-vendor-order-method | `supply_vendors.order_method` (text NULL, CHECK 1–60), `supply_options`' kind CHECK widened to `order_method` (only where it's the old one), `sites.supply_option_kinds_seeded` (text[] NOT NULL DEFAULT `{}`). One-time step behind marker `041-option-kinds-seeded`: sites whose lists were already filled get `{uom,category}`, so only the new How to order list (Ariba, Email, Website) is filled on next read — a removed UofM or category never returns. Every vendor starts Not set. Additive; multi-team safe. |
+| 042-supply-packaging | `supplies.pallet_cases` (integer NULL, CHECK 1–100,000), `supplies.order_unit` (text NOT NULL DEFAULT `uom`, CHECK length 1–30; constant default, no rewrite) and `supplies.order_unit_size` (numeric NULL, > 0), plus CHECK `supplies_order_unit_size` (`uom` or a size). Every existing supply sells by its UofM, so its MoQ means what it did. A first dev-only version (units limited to uom/case/pallet) is upgraded in place: its two CHECKs are replaced by name and its case/pallet rows get their size once (marker `042-order-unit-size`). All guarded, re-run safe. Additive; multi-team safe. |
+| 043-order-suggestions | `supply_order_suggestions` (To order: what the weekly count suggests ordering, one row per supply). Starts empty; counts entered before it suggest nothing until saved again. Additive; multi-team safe. |
+| 044-request-for-whom | `purchase_requests.requested_for` (text NULL, CHECK 1–120) — who a requested item is for; required on new requests by the server, none on older ones. Additive; multi-team safe. |
 
 ---
 

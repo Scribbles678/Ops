@@ -36,6 +36,18 @@
       <div class="flex flex-wrap justify-between items-center gap-2">
         <h2 class="text-base md:text-lg font-semibold text-gray-800">Employees &amp; Training</h2>
         <div class="flex flex-wrap gap-2">
+          <!-- Employees, contractors or both (employees.is_contractor, migration 036). -->
+          <div role="group" aria-label="Show" class="flex overflow-hidden rounded-md border border-gray-300 text-xs md:text-sm">
+            <button
+              v-for="(opt, i) in WORKER_FILTERS"
+              :key="opt.key"
+              type="button"
+              :aria-pressed="workerFilter === opt.key"
+              class="px-2.5 py-1.5 font-medium"
+              :class="[i ? 'border-l border-gray-300' : '', workerFilter === opt.key ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50']"
+              @click="workerFilter = opt.key"
+            >{{ opt.label }}</button>
+          </div>
           <!-- Deactivated people are kept in their own list at the bottom; this finds it. -->
           <button
             v-if="inactiveCount"
@@ -134,6 +146,7 @@
                 <div class="flex items-center space-x-1.5">
                   <h3 class="text-sm md:text-base font-semibold text-gray-800">{{ fullName(employee) }}</h3>
                   <span v-if="employee.upi" class="text-xs text-gray-400 tabular-nums" title="UPI">#{{ employee.upi }}</span>
+                  <span v-if="employee.is_contractor" class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">Contractor</span>
                   <span
                     v-if="leaveByEmployee.get(employee.id)"
                     class="rounded px-1.5 py-0.5 text-[10px] font-semibold"
@@ -291,6 +304,10 @@
               <span class="text-sm font-medium">{{ fullName(employee) }}</span>
               <span v-if="employee.upi" class="text-xs text-gray-400 tabular-nums" title="UPI">#{{ employee.upi }}</span>
               <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Inactive</span>
+              <span v-if="employee.is_contractor" class="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">Contractor</span>
+              <span v-if="employee.left_on" class="text-xs text-gray-500">
+                Left {{ leaveDay(employee.left_on, true) }} · {{ separationReasonLabel(employee.left_reason) }}
+              </span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <NuxtLink
@@ -380,6 +397,40 @@
           <span :id="`${uid}-upi-help`" class="block text-xs text-gray-500 mt-1">The employee types this at the kiosk to check their own requests. Leave blank if they don't have one.</span>
         </div>
 
+        <div>
+          <label :for="`${uid}-start`" class="block text-sm font-medium text-gray-700 mb-1">Start date</label>
+          <input
+            :id="`${uid}-start`"
+            v-model="form.start_date"
+            type="date"
+            :aria-describedby="`${uid}-start-help`"
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <span :id="`${uid}-start-help`" class="block text-xs text-gray-500 mt-1">Their first day on this team. Site Metrics uses it for headcount and for people who leave in their first 90 days.</span>
+        </div>
+
+        <div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2">
+          <label class="flex items-start gap-2 text-sm text-gray-800">
+            <input v-model="form.is_contractor" type="checkbox" class="mt-0.5 h-4 w-4" :aria-describedby="`${uid}-contractor-help`" />
+            <span>
+              <span class="font-medium">Contractor</span>
+              <span :id="`${uid}-contractor-help`" class="mt-0.5 block text-xs text-gray-500">
+                Works here through a staffing agency rather than being employed directly. Leave unticked for employees.
+              </span>
+            </span>
+          </label>
+          <!-- A contractor hired on: Site Metrics counts them as a contractor until this day. -->
+          <div v-if="converting" class="mt-2 pl-6">
+            <label :for="`${uid}-converted`" class="block text-sm font-medium text-gray-700 mb-1">Became an employee on</label>
+            <input
+              :id="`${uid}-converted`"
+              v-model="convertedOn"
+              type="date"
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
         <div class="flex items-center">
           <input
             :id="`${uid}-active`"
@@ -396,6 +447,39 @@
 
         <!-- Unticking Active on someone active: what deactivating leaves behind, before Save. -->
         <div v-if="deactivating" class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <!-- Recorded with the deactivation (employee_separations, migration 036): Site Metrics' attrition. -->
+          <div class="mb-2 space-y-3 border-b border-amber-200 pb-3">
+            <p class="font-medium">{{ editing.first_name }} is leaving the team</p>
+            <div>
+              <label :for="`${uid}-last-day`" class="block text-sm font-medium text-gray-700 mb-1">Last day worked</label>
+              <input
+                :id="`${uid}-last-day`"
+                v-model="leaving.last_day"
+                type="date"
+                required
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <fieldset>
+              <legend class="text-sm font-medium text-gray-700 mb-1">Why are they leaving?</legend>
+              <label v-for="r in SEPARATION_REASONS" :key="r.key" class="flex min-h-[32px] items-center gap-2 text-gray-800">
+                <input v-model="leaving.reason" type="radio" :name="`${uid}-reason`" :value="r.key" class="h-4 w-4" />
+                {{ r.label }}
+              </label>
+            </fieldset>
+            <div>
+              <label :for="`${uid}-leaving-note`" class="block text-sm font-medium text-gray-700 mb-1">
+                Note <span class="font-normal text-gray-500">(optional)</span>
+              </label>
+              <textarea
+                :id="`${uid}-leaving-note`"
+                v-model="leaving.notes"
+                rows="2"
+                :maxlength="MAX_SEPARATION_NOTES"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              ></textarea>
+            </div>
+          </div>
           <p v-if="formUsage.loading">Checking what deactivating affects…</p>
           <p v-else-if="formUsage.error">Couldn't check what deactivating affects ({{ formUsage.error }}). Deactivating keeps everything, so you can still save.</p>
           <template v-else>
@@ -510,7 +594,8 @@
 <script setup lang="ts">
 import { toLocalISO, getTZISODate } from '~/utils/localDate'
 import { canManageTeam } from '~/utils/roles'
-import { leaveBadge, leaveState, leaveToShow, type LeaveDates } from '~/utils/leaveDisplay'
+import { leaveBadge, leaveDay, leaveState, leaveToShow, type LeaveDates } from '~/utils/leaveDisplay'
+import { SEPARATION_REASONS, MAX_SEPARATION_NOTES, separationReasonLabel, type SeparationReason } from '~/utils/separations'
 
 /** GET /api/employees/:id/usage (server/utils/deleteImpact.ts). */
 interface ImpactLine { count: number; label: string }
@@ -521,7 +606,15 @@ interface Usage {
   blockers: ImpactLine[]
   deactivate: { notes: ImpactLine[]; blockers: ImpactLine[] }
 }
-interface EmployeeFields { first_name: string; last_name: string; upi: string; is_active: boolean }
+interface EmployeeFields {
+  first_name: string
+  last_name: string
+  upi: string
+  is_active: boolean
+  /** YYYY-MM-DD, or '' when not entered (migration 036). */
+  start_date: string
+  is_contractor: boolean
+}
 
 const {
   employees,
@@ -738,10 +831,20 @@ const matches = (e: any) => {
     || (!!upi && String(e.upi ?? '').includes(upi))
 }
 
+const WORKER_FILTERS = [
+  { key: '', label: 'All' },
+  { key: 'employee', label: 'Employees' },
+  { key: 'contractor', label: 'Contractors' },
+] as const
+const workerFilter = ref<(typeof WORKER_FILTERS)[number]['key']>('')
+const workerMatches = (e: any) => !workerFilter.value || (workerFilter.value === 'contractor') === !!e.is_contractor
+
 // Someone with a save out or failed stays on screen whatever the search, so the
 // status and its Retry / Undo can't be filtered out of sight.
-const activeShown = computed(() => employees.value.filter((e) => e.is_active && (matches(e) || !!busyReason(e.id))))
-const inactiveShown = computed(() => employees.value.filter((e) => !e.is_active && matches(e)))
+const activeShown = computed(() =>
+  employees.value.filter((e) => e.is_active && ((matches(e) && workerMatches(e)) || !!busyReason(e.id)))
+)
+const inactiveShown = computed(() => employees.value.filter((e) => !e.is_active && matches(e) && workerMatches(e)))
 const noMatches = computed(() => !!query.value && !activeShown.value.length && !inactiveShown.value.length)
 
 const inactiveOpen = ref(false)
@@ -816,14 +919,17 @@ const reactivate = async (employee: any) => {
   reactivating.add(employee.id)
   const saved = await updateEmployee(employee.id, { is_active: true }, { refetch: false })
   reactivating.delete(employee.id)
-  if (saved) toast.success(`Reactivated ${fullName(saved)}`)
+  // Someone who left and came back keeps that history (server/utils/separations.ts).
+  if (saved) toast.success(`Reactivated ${fullName(saved)}${employee.left_on ? '. If they were rehired, set their new start date with Edit.' : ''}`)
   else toast.error(`Couldn't reactivate ${fullName(employee)}: ${employeesError.value || 'unknown error'}`)
 }
 
 // ── Add / Edit window ─────────────────────────────────────────────────────────
 
 const NAME_MAX = 100
-const blankFields = (): EmployeeFields => ({ first_name: '', last_name: '', upi: '', is_active: true })
+const blankFields = (): EmployeeFields => ({
+  first_name: '', last_name: '', upi: '', is_active: true, start_date: '', is_contractor: false,
+})
 
 const formOpen = ref(false)
 const editing = ref<any | null>(null)
@@ -834,10 +940,21 @@ const formSaving = ref(false)
 const formError = ref('')
 const formUsage = reactive({ loading: false, notes: [] as string[], blockers: [] as string[], error: '' })
 let formUsageSeq = 0
+/** Unticking Active: their last day and why (sent as `separation`). */
+const leaving = reactive({ last_day: '', reason: '' as SeparationReason | '', notes: '' })
+/** Unticking Contractor on a contractor: the day they became an employee. */
+const convertedOn = ref('')
 
 const openForm = (employee: any | null) => {
   const fields: EmployeeFields = employee
-    ? { first_name: employee.first_name, last_name: employee.last_name, upi: employee.upi ?? '', is_active: employee.is_active }
+    ? {
+        first_name: employee.first_name,
+        last_name: employee.last_name,
+        upi: employee.upi ?? '',
+        is_active: employee.is_active,
+        start_date: employee.start_date ?? '',
+        is_contractor: !!employee.is_contractor,
+      }
     : blankFields()
   editing.value = employee
   Object.assign(form, fields)
@@ -845,6 +962,8 @@ const openForm = (employee: any | null) => {
   formError.value = ''
   formUsageSeq++
   Object.assign(formUsage, { loading: false, notes: [], blockers: [], error: '' })
+  Object.assign(leaving, { last_day: today.value, reason: '', notes: '' })
+  convertedOn.value = today.value
   formOpen.value = true
 }
 
@@ -856,6 +975,8 @@ const closeForm = () => {
 
 /** Editing someone active, with the Active box now unticked. */
 const deactivating = computed(() => !!editing.value && opened.value.is_active && !form.is_active)
+/** Editing a contractor, with the Contractor box now unticked. */
+const converting = computed(() => !!editing.value && opened.value.is_contractor && !form.is_contractor)
 
 // Unticking Active shows what deactivating leaves behind before Save, not after.
 watch(deactivating, async (now) => {
@@ -877,7 +998,7 @@ watch(deactivating, async (now) => {
 const canSubmit = computed(() => {
   if (formSaving.value) return false
   if (!deactivating.value) return true
-  return !formUsage.loading && !formUsage.blockers.length && !busyReason(editing.value.id)
+  return !formUsage.loading && !formUsage.blockers.length && !busyReason(editing.value.id) && !!leaving.reason && !!leaving.last_day
 })
 
 const validationError = (first: string, last: string, upi: string): string => {
@@ -896,7 +1017,10 @@ const submitForm = async () => {
   if (formError.value) return
 
   const target = editing.value
-  let body: Record<string, unknown> = { first_name: first, last_name: last, upi, is_active: form.is_active }
+  let body: Record<string, unknown> = {
+    first_name: first, last_name: last, upi, is_active: form.is_active,
+    start_date: form.start_date || null, is_contractor: form.is_contractor,
+  }
   if (target) {
     // Only what changed in this window: an untouched Active box (or name) must not
     // overwrite a change someone else saved after it opened.
@@ -905,7 +1029,13 @@ const submitForm = async () => {
     if (form.first_name !== was.first_name) body.first_name = first
     if (form.last_name !== was.last_name) body.last_name = last
     if (form.upi !== was.upi) body.upi = upi
+    if (form.start_date !== was.start_date) body.start_date = form.start_date || null
+    if (form.is_contractor !== was.is_contractor) {
+      body.is_contractor = form.is_contractor
+      if (converting.value) body.became_employee_on = convertedOn.value || null
+    }
     if (form.is_active !== was.is_active) body.is_active = form.is_active
+    if (deactivating.value) body.separation = { ...leaving }
     if (!Object.keys(body).length) {
       closeForm()
       return
@@ -982,18 +1112,12 @@ const confirmDelete = async () => {
   toast.success(`Deleted ${fullName(employee)}`)
 }
 
-const deactivateInstead = async () => {
+/** Deactivating asks for their last day and why, so it goes through the Edit window. */
+const deactivateInstead = () => {
   const employee = del.employee
   if (!employee || del.busy || deactivateRefusal.value) return
-  del.busy = 'deactivate'
-  del.error = ''
-  const saved = await updateEmployee(employee.id, { is_active: false }, { refetch: false })
-  del.busy = ''
-  if (!saved) {
-    del.error = employeesError.value || "Couldn't deactivate the employee"
-    return
-  }
-  del.employee = null
-  toast.success(deactivatedMessage(employee))
+  closeDelete()
+  openForm(employee)
+  form.is_active = false
 }
 </script>

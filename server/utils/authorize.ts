@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { roleOf, canLead, canManageTeam } from '../../utils/roles'
+import { roleOf, canLead, canManageTeam, canUseSupplies, canViewSiteMetrics } from '../../utils/roles'
 
 export interface AuthUser {
   id: string
@@ -16,12 +16,16 @@ export interface AuthUser {
   home_team_id?: string | null
   is_admin: boolean
   is_super_admin: boolean
+  is_site_manager: boolean
   is_team_lead: boolean
+  is_supplies_coordinator: boolean
   is_display_user: boolean
   is_active: boolean
   employee_id: string | null
   /** The team's IANA time zone (teams.timezone), for "today" at the site. */
   team_timezone?: string | null
+  /** The site of the team this session works in (teams.site_id, migration 029); null until a Super Admin sets one. */
+  site_id?: string | null
 }
 
 /**
@@ -47,11 +51,12 @@ export function requireAuth(event: H3Event): AuthUser {
 }
 
 /**
- * Roles (utils/roles.ts): Super Admin > Supervisor > Team Lead / Coordinator >
- * Kiosk. These two gates are the only levels the API distinguishes above "any
- * signed-in account":
+ * Roles (utils/roles.ts): Super Admin > Site Manager = Supervisor > Team Lead /
+ * Coordinator > Kiosk, plus the Supplies Coordinator, who stands outside that ladder
+ * (only requireSupplies below lets them in). These two gates are the only levels the
+ * API distinguishes above "any signed-in account" for team work:
  *
- *   requireSupervisor  Supervisor or Super Admin — request rules, blocked dates,
+ *   requireSupervisor  Supervisor, Site Manager or Super Admin — request rules, blocked dates,
  *                      the team's user accounts (a supervisor's reach over
  *                      accounts is narrowed further by assertAccountManageable).
  *                      (Was requireAdmin until Sep 2026.)
@@ -66,10 +71,34 @@ export function requireSupervisor(event: H3Event): AuthUser {
   return user
 }
 
+/**
+ * Site Metrics (docs/SITE-METRICS.md): Supervisors, Site Managers and Super Admins.
+ * Its reads scope by site with getSiteFilter, like Supplies.
+ */
+export function requireSiteMetrics(event: H3Event): AuthUser {
+  const user = requireAuth(event)
+  if (!canViewSiteMetrics(user)) {
+    throw createError({ statusCode: 403, message: 'Site Metrics is for Supervisors, Site Managers and Super Admins' })
+  }
+  return user
+}
+
 export function requireTeamLead(event: H3Event): AuthUser {
   const user = requireAuth(event)
   if (!canLead(user)) {
     throw createError({ statusCode: 403, message: 'Team Lead access required' })
+  }
+  return user
+}
+
+/**
+ * Supplies Management (docs/SUPPLIES.md): the Supplies Coordinator, Supervisors and
+ * Super Admins. Its routes scope by site with getSiteFilter, not by team.
+ */
+export function requireSupplies(event: H3Event): AuthUser {
+  const user = requireAuth(event)
+  if (!canUseSupplies(user)) {
+    throw createError({ statusCode: 403, message: 'Supplies Management is for the Supplies Coordinator and Supervisors' })
   }
   return user
 }
@@ -85,6 +114,20 @@ function requireRole(user: AuthUser): void {
       statusCode: 403,
       message: 'Your account has no role assigned, so it cannot view or change anything. Ask your supervisor or a Super Admin to assign one.',
     })
+  }
+}
+
+/**
+ * Team data — schedules, people, time off, rules — is closed to a Supplies
+ * Coordinator, who works on the site's supplies only. About twenty team reads need
+ * no more than a signed-in account (they serve the kiosk), so the refusal lives
+ * here, in the two helpers every team route goes through, rather than in each route.
+ * Supplies routes use getSiteFilter, which lets the coordinator in.
+ */
+function requireTeamRole(user: AuthUser): void {
+  requireRole(user)
+  if (roleOf(user) === 'supplies_coordinator') {
+    throw createError({ statusCode: 403, message: 'A Supplies Coordinator account can use Supplies Management only.' })
   }
 }
 
@@ -127,7 +170,7 @@ export function requireSuperAdmin(event: H3Event): AuthUser {
  * themselves in Settings → Change Team instead of being locked out entirely.
  */
 export function getTeamFilter(user: AuthUser): string {
-  requireRole(user)
+  requireTeamRole(user)
   if (!user.team_id) {
     throw createError({
       statusCode: 403,
@@ -167,7 +210,7 @@ export function readsAllTeams(user: AuthUser): boolean {
  * silently creating one.
  */
 export function getWriteTeamId(user: AuthUser): string {
-  requireRole(user)
+  requireTeamRole(user)
   if (!user.team_id) {
     throw createError({
       statusCode: 403,
@@ -175,4 +218,45 @@ export function getWriteTeamId(user: AuthUser): string {
     })
   }
   return user.team_id
+}
+
+/**
+ * Returns the site_id for filtering reads of SITE-wide data (migration 029):
+ * Supplies Management and Site Metrics, shared by every team at the site. The site is the one the
+ * session's team belongs to, so switching team can switch site.
+ *
+ * Like getTeamFilter, it throws rather than return null: a null filter would read
+ * every site. A team a Super Admin hasn't put in a site yet gets a 403 that says so.
+ */
+export function getSiteFilter(user: AuthUser): string {
+  requireRole(user)
+  if (!user.team_id) {
+    throw createError({
+      statusCode: 403,
+      message: 'Your account is not assigned to a team. Ask an administrator to assign one.',
+    })
+  }
+  if (!user.site_id) {
+    throw createError({
+      statusCode: 403,
+      message: "This team isn't part of a site yet, so it has no site-wide data (supplies, Site Metrics) to show. A Super Admin sets the site in Settings → Teams.",
+    })
+  }
+  return user.site_id
+}
+
+/**
+ * Returns the site_id to stamp on site-wide rows this user CREATES (Supplies), and
+ * to scope their updates and deletes. The same site as getSiteFilter; the separate
+ * name keeps reads and writes on their own helper, as with teams.
+ */
+export function getWriteSiteId(user: AuthUser): string {
+  requireRole(user)
+  if (!user.team_id || !user.site_id) {
+    throw createError({
+      statusCode: 403,
+      message: "This team isn't part of a site yet, so nothing site-wide can be saved for it. A Super Admin sets the site in Settings → Teams.",
+    })
+  }
+  return user.site_id
 }

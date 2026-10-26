@@ -84,12 +84,25 @@ export const RULE_DEFAULTS = {
  */
 export const countsLeaveInLimit = (raw: unknown): boolean => String(raw ?? '').trim() === 'true'
 
+/** An on/off rule's stored value ('true' / 'false'; unset = off). */
+export const ruleIsOn = (raw: unknown): boolean => String(raw ?? '').trim() === 'true'
+
+/**
+ * Protected sick time (schedule_requests.is_protected_sick, migration 037): whether a
+ * request marked as it skips the daily time-off limit, and the advance notice. Both
+ * off unless a supervisor turns them on, so it goes through the same rules as any
+ * other time off. Its hours count toward the day's total either way.
+ */
+export const PST_RULE_KEYS = ['pst_skips_daily_limit', 'pst_skips_notice'] as const
+
 type RuleKind = 'count' | 'optionalCount' | 'notice' | 'hoursByWeekday' | 'weekendDays' | 'onOff'
 
 export const REQUEST_RULES = {
   max_pto_hours_by_dow: { kind: 'hoursByWeekday', label: 'Max time-off hours per day' },
   open_weekend_days: { kind: 'weekendDays', label: 'Weekend days the site works' },
   count_leave_in_pto_limit: { kind: 'onOff', label: 'Count leave of absence toward the daily limit' },
+  pst_skips_daily_limit: { kind: 'onOff', label: "Protected sick time: approve it even when the day's limit is used up" },
+  pst_skips_notice: { kind: 'onOff', label: 'Protected sick time: approve it without the advance notice' },
   max_shift_swaps_per_day: { kind: 'count', label: 'Shift changes per day' },
   max_leave_on_time_per_day: { kind: 'optionalCount', label: 'Leave-on-time requests per day' },
   max_shift_change_per_employee_per_week: { kind: 'count', label: 'Shift changes per week per employee' },

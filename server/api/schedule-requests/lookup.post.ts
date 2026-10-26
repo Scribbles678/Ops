@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   const rows = await query<any>(
     `SELECT id, request_type, status, request_date::text AS request_date,
             start_time::text AS start_time, end_time::text AS end_time,
-            rejection_reason, notes, created_at
+            rejection_reason, notes, created_at, is_protected_sick
      FROM schedule_requests
      WHERE employee_id = $1 AND request_date >= CURRENT_DATE - $2::int
      ORDER BY request_date DESC, created_at DESC

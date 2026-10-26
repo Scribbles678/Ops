@@ -1,10 +1,10 @@
-import { roleOf, type RoleFlags } from '../../utils/roles'
+import { roleOf, roleHoldsExtraTeams, type RoleFlags } from '../../utils/roles'
 
 /**
  * Which teams an account may work in (migration 027), in one place.
  *
  *   home team   user_profiles.team_id — where it signs in and whose user list it is on
- *   extra teams user_teams rows, given by a Super Admin (Supervisors and Team Leads)
+ *   extra teams user_teams rows, given by a Super Admin (Site Managers, Supervisors and Team Leads)
  *   Super Admin every team
  *   Kiosk       its home team only — it is one screen at one site
  *
@@ -25,13 +25,16 @@ export interface TeamOption {
   timezone: string
   /** The account's home team. */
   home: boolean
+  /** The team's site (migration 029), for the home page's site pill; null = not in a site yet. */
+  site_id: string | null
+  site_name: string | null
 }
 
-/** Roles that may be given extra teams. A Super Admin already has every team. */
-export const canHoldExtraTeams = (u: RoleFlags | null | undefined): boolean => {
-  const r = roleOf(u)
-  return r === 'supervisor' || r === 'team_lead'
-}
+/**
+ * Roles that may be given extra teams (roleHoldsExtraTeams in utils/roles.ts). A Super
+ * Admin already has every team. server/middleware/auth.ts applies the same rule in SQL.
+ */
+export const canHoldExtraTeams = (u: RoleFlags | null | undefined): boolean => roleHoldsExtraTeams(roleOf(u))
 
 /** Every team the account may work in, by name, its home team marked. */
 export async function teamsFor(
@@ -39,7 +42,8 @@ export async function teamsFor(
   user: RoleFlags & { id: string },
   homeTeamId: string | null
 ): Promise<TeamOption[]> {
-  const cols = 'SELECT t.id, t.name, t.timezone, (t.id = $1::uuid) AS home FROM teams t'
+  const cols = `SELECT t.id, t.name, t.timezone, (t.id = $1::uuid) AS home, t.site_id, s.name AS site_name
+    FROM teams t LEFT JOIN sites s ON s.id = t.site_id`
   if (user.is_super_admin) {
     return (await db.query(`${cols} ORDER BY t.name`, [homeTeamId])).rows
   }

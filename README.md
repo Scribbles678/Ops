@@ -12,14 +12,18 @@ A web-based scheduling application for distribution center operations. Built wit
 - **Staffing Targets** - Set target headcount per job function per hour in a grid UI
 - **Employees & Training** - Track which employees are trained for which job functions, with auto-save
 - **Required Assignments** - Pin specific employees to specific functions for explicit time blocks (legacy AM/PM rows honoured by splitting at lunch)
-- **PTO Calendar** - Week/month calendar of approved time off, with per-day hours itemised by source (approved / call-in / manual) and an admin override workflow
-- **Schedule Requests** - Unified pipeline for PTO (full/partial), leave-early, leave-on-time, arrive-late and shift swaps, decided instantly by a rule engine (business-day notice, per-week limits, team PTO-hour caps by weekday, blocked dates)
+- **PTO Calendar** - Week/month calendar of approved time off and leaves of absence, with per-day hours itemised by source (approved / call-in / manual / leave) and an admin override workflow
+- **Schedule Requests** - Unified pipeline for PTO (full/partial), leave-early, leave-on-time, arrive-late and shift swaps, decided instantly by a rule engine (business-day notice, per-week limits, team PTO-hour caps by weekday, blocked dates). One absence per person at a time: a duplicate or overlapping day off is refused, not double-counted. Saturdays and Sundays count only where the site works them (per-team **Open** toggle); a multi-day request skips closed days
+- **Leave of Absence** - Supervisors put someone on leave for a date range (or with no return date yet): they're off all day everywhere the schedule is read and requests for those days are refused, until it ends on its own. Saving one cancels time off already booked inside it. Each team chooses whether leave counts toward its daily time-off limit
+- **Active / Inactive employees** - Deactivating someone who has left keeps their history; they're listed under Inactive employees on Team Setup with Reactivate
 - **Shift Swap Tracking** - Record and manage shift swaps between employees
 - **Copy Schedule** - Replace a target day with today's schedule, trimmed around that day's time off and leaving swapped people off by name
 - **Staff self-service** - From the kiosk, an employee types their UPI to see their own requests and whether they were approved
 - **Display Mode** - Wall-mounted iPad/TV board of today's schedule, auto-refreshing every 2 min, sized for reading at a distance
-- **Multi-Tenant Teams** - Data isolation by team enforced on every request via the signed `team_id`; an account with no team is refused all data
-- **Authentication** - JWT-based auth with HttpOnly cookies; four exclusive roles (Super Admin, Supervisor, Team Lead / Coordinator, Kiosk) — an account with no role can do nothing
+- **Multi-Tenant Teams** - Data isolation by team enforced on every request and by same-team foreign keys in the database; an account with no team is refused all data. Each team has its own time zone, rules and weekend days. A Supervisor or Team Lead can be given extra teams and switches between them (home page, or the bar at the top of every page)
+- **Sites** - A Super Admin groups teams into sites (Settings → Teams). Site-wide data — so far only Supplies Management — is shared by every team at the site
+- **Supplies Management** *(being built, Oct 2026)* - Each site's weekly supply counts, orders, vendor-confirmed deliveries and purchase requests, run by a Supplies Coordinator and watched by supervisors. Built so far: sites, the role, the site's vendors and supplies entered by hand (min, max, daily usage, MoQ, case pack, price, part numbers; every change to min, max, usage, price or active kept with who made it; estimated annual cost; a master CSV), the **weekly count** (expected vs counted, a note when >10% off, a reason when late, locked when finished) and **orders** (price paid, vendor-confirmed arrival dates and every change to them, partial deliveries, closing with a reason — never deleting) ([docs/SUPPLIES.md](docs/SUPPLIES.md))
+- **Authentication** - JWT-based auth with HttpOnly cookies; five exclusive roles (Super Admin, Supervisor, Team Lead / Coordinator, Supplies Coordinator, Kiosk) — an account with no role can do nothing. A password change or reset signs the account out everywhere and is recorded in the change log
 
 ## Tech Stack
 
@@ -151,14 +155,14 @@ scheduling-app-v2/
 │       ├── upi.ts            # Employee UPI validation
 │       └── email.ts          # Email utilities
 ├── utils/
-│   ├── roles.ts              # The four roles, defined once (server + client)
+│   ├── roles.ts              # The five roles, defined once (server + client)
 │   ├── ptoDisplay.ts         # Single source for reading/displaying a pto_days row
 │   ├── requestDisplay.ts     # Single source for labelling a schedule_requests row
 │   ├── localDate.ts          # "Today" as a local calendar date (never UTC)
 │   └── scheduleEngineV2/     # The schedule engine (types, slots, prepare, engine)
 ├── sql-schema/
 │   ├── setup.sql             # Full database schema (applied once on empty DB)
-│   ├── migrations/           # 001–023 incremental migrations (applied on boot; no 009)
+│   ├── migrations/           # 001–044 incremental migrations (applied on boot; no 009)
 │   └── ...                   # Individual table schemas for reference
 ├── scripts/
 │   ├── seed-first-user.js    # Create initial admin account
@@ -173,6 +177,7 @@ scheduling-app-v2/
     ├── SCHEDULE-BUILDER.md   # The schedule builder, in depth
     ├── PTO-AND-REQUESTS.md   # PTO hours, request rules, availability
     ├── ROLES.md              # Roles, permissions matrix, team isolation
+    ├── SUPPLIES.md           # Supplies Management: decisions, access, plan, rules
     ├── TESTING.md            # How to verify a change (four tiers, harnesses, fixtures)
     └── RANCHER-DEPLOYMENT.md # Production deployment guide
 ```
@@ -183,7 +188,13 @@ Core tables:
 
 | Table | Purpose |
 |-------|---------|
-| `teams` | Multi-tenant team isolation |
+| `sites` | Groups teams in one building; owns site-wide data (Supplies Management) |
+| `supply_vendors` / `supplies` | A site's vendors and supplies (min, max, usage, MoQ, case pack, price, part numbers) |
+| `supply_changes` | Who changed a supply's min, max, daily usage, price or active, and when |
+| `supply_counts` / `supply_count_lines` | The weekly count: expected vs counted per supply, notes, on time or late (with the reason) |
+| `supply_orders` / `supply_order_lines` / `supply_receipts` | Orders per vendor with the price paid, deliveries (partial ones too), closed orders with the reason |
+| `supply_order_date_changes` | Every change to an order's vendor-confirmed arrival date |
+| `teams` | Multi-tenant team isolation; `site_id` = its site |
 | `user_profiles` | User accounts with exactly one role flag, password hashes, optional employee link |
 | `password_reset_tokens` | Self-service password reset tokens |
 | `team_settings` | Per-team configuration (request-rule limits) |

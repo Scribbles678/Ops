@@ -1,10 +1,14 @@
 <template>
+  <div class="space-y-6">
+  <SettingsSitesSection :sites="sites" :teams="teams" @changed="onSitesChanged" />
+
   <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="teams-title">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 id="teams-title" class="text-lg font-semibold text-gray-900">Teams</h2>
         <p class="mt-1 text-sm text-gray-500">
-          Each site is a team, with its own people, schedules and rules. Its time zone decides "today" for its requests and its display board.
+          Each team has its own people, schedules and rules. Its time zone decides "today" for its requests and its display board.
+          Teams in the same site share its supplies.
         </p>
       </div>
       <button
@@ -19,6 +23,7 @@
         <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
           <tr>
             <th scope="col" class="px-4 py-3">Team</th>
+            <th scope="col" class="px-4 py-3">Site</th>
             <th scope="col" class="px-4 py-3">Time zone</th>
             <th scope="col" class="px-4 py-3">Accounts</th>
             <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
@@ -31,6 +36,19 @@
                 v-if="team.id === user?.home_team_id && team.id !== user?.team_id"
                 class="ml-1 text-xs font-normal text-gray-500"
               >(your home team)</span>
+            </td>
+            <td class="whitespace-nowrap px-4 py-3">
+              <select
+                :key="`${team.id}-${team.site_id}-${siteResets}`"
+                :value="team.site_id ?? NO_SITE"
+                :aria-label="`Site for ${team.name}`"
+                :disabled="siteSaving === team.id"
+                class="rounded-md border border-gray-300 px-2 py-1"
+                @change="saveSite(team, ($event.target as HTMLSelectElement).value)"
+              >
+                <option :value="NO_SITE">No site</option>
+                <option v-for="s in sites" :key="s.id" :value="s.id">{{ s.name }}</option>
+              </select>
             </td>
             <td class="whitespace-nowrap px-4 py-3">
               <select
@@ -141,6 +159,7 @@
       <input id="delete-team-name" v-model="deleteTyped" type="text" autocomplete="off" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
     </UiConfirmDialog>
   </section>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -176,6 +195,41 @@ const OTHER_ZONE = '__other__'
 /** The list, plus a team's own zone if it isn't one of the common ones. */
 const zoneOptions = (current?: string | null) =>
   current && !TIME_ZONES.some((z) => z.value === current) ? [...TIME_ZONES, { value: current, label: current }] : TIME_ZONES
+
+// ---- Site (migration 029) -------------------------------------------------------------
+// Which site a team is in decides whose supplies its people see; nothing else moves.
+const sites = ref<any[]>([])
+const loadSites = async () => {
+  try {
+    sites.value = await $fetch<any[]>('/api/sites')
+  } catch (err: any) {
+    if (err?.statusCode !== 401) toast.error(`Couldn't load the sites: ${errorText(err, 'unknown error')}`)
+  }
+}
+onMounted(loadSites)
+const onSitesChanged = () => {
+  loadSites()
+  emit('changed')
+}
+
+const NO_SITE = ''
+const siteSaving = ref<string | null>(null)
+const siteResets = ref(0)
+const saveSite = async (team: any, picked: string) => {
+  const siteId = picked === NO_SITE ? null : picked
+  siteSaving.value = team.id
+  try {
+    await $fetch(`/api/teams/${team.id}`, { method: 'PUT', body: { site_id: siteId } })
+    const site = sites.value.find((s) => s.id === siteId)
+    toast.success(site ? `${team.name} is now in ${site.name}.` : `${team.name} is no longer in a site.`)
+    emit('changed')
+  } catch (err: any) {
+    toast.error(`Couldn't change ${team.name}'s site: ${errorText(err, 'unknown error')}`)
+    siteResets.value++ // put the dropdown back on the saved site
+  } finally {
+    siteSaving.value = null
+  }
+}
 
 // ---- Time zone ------------------------------------------------------------------------
 const zoneSaving = ref<string | null>(null)

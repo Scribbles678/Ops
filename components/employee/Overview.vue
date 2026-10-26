@@ -76,6 +76,8 @@
         <!-- Dashboard. Held at reduced opacity while refetching so there's no skeleton flash. -->
         <div v-else-if="data" :class="loading ? 'opacity-60 transition-opacity' : ''">
 
+          <EmployeeOverviewHeader :employee="data.employee" :leaves="data.leaves ?? []" :today="data.today" />
+
           <!-- Leave of absence: every one they've had, whatever the period (set on Team Setup). -->
           <div v-if="data.leaves?.length" class="mb-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">
             <p class="font-medium">
@@ -90,8 +92,9 @@
             </ul>
           </div>
 
-          <!-- Summary tiles (a fifth, Attendance points, for admins) -->
-          <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mb-3" :class="data.attendancePoints ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
+          <!-- Summary tiles (a sixth, Attendance points, for admins). The two absence
+               rates are Site Metrics' own, with the team's to compare. -->
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mb-3" :class="data.attendancePoints ? 'lg:grid-cols-6' : 'lg:grid-cols-5'">
             <div class="border border-gray-200 rounded-lg p-3">
               <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium">Days scheduled</div>
               <div class="text-2xl font-bold text-gray-900 leading-tight">{{ data.summary.daysScheduled }}</div>
@@ -102,13 +105,36 @@
             <div class="border border-gray-200 rounded-lg p-3">
               <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium">Time off taken</div>
               <div class="text-2xl font-bold text-gray-900 leading-tight">{{ data.summary.absenceHours }}<span class="text-sm font-medium text-gray-500 ml-0.5">h</span></div>
-              <div class="text-[11px] text-gray-500">{{ absenceCount }} occurrence{{ absenceCount === 1 ? '' : 's' }}</div>
+              <div class="text-[11px] text-gray-500">
+                {{ absenceCount }} occurrence{{ absenceCount === 1 ? '' : 's' }}<template v-if="data.summary.bookedCount"> · {{ data.summary.bookedHours }}h booked ahead</template>
+              </div>
             </div>
-            <div class="border border-gray-200 rounded-lg p-3">
-              <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium">Call-ins</div>
-              <div class="text-2xl font-bold leading-tight" :class="data.summary.callIns > 0 ? 'text-amber-600' : 'text-gray-900'">{{ data.summary.callIns }}</div>
-              <div class="text-[11px] text-gray-500">unplanned absences</div>
-            </div>
+            <template v-if="data.rates">
+              <div class="border border-gray-200 rounded-lg p-3">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium">Planned absence</div>
+                  <UiHelpButton v-bind="plannedHelp" class="-my-1 -mr-1" />
+                </div>
+                <div class="text-2xl font-bold text-gray-900 leading-tight tabular-nums">{{ fmtPct(data.rates.person.plannedPct) }}</div>
+                <div class="text-[11px] text-gray-500">
+                  {{ data.rates.person.scheduledHours ? `${fmtHours(data.rates.person.plannedHours)} of ${fmtHours(data.rates.person.scheduledHours)} scheduled` : 'No scheduled days' }}
+                </div>
+                <div class="text-[11px] text-gray-500">Team: {{ fmtPct(data.rates.team.plannedPct) }}</div>
+              </div>
+              <div class="border border-gray-200 rounded-lg p-3">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium">Unplanned absence</div>
+                  <UiHelpButton v-bind="unplannedHelp" class="-my-1 -mr-1" />
+                </div>
+                <div class="text-2xl font-bold leading-tight tabular-nums" :class="overUnplannedGoal ? 'text-amber-600' : 'text-gray-900'">{{ fmtPct(data.rates.person.unplannedPct) }}</div>
+                <div class="text-[11px] text-gray-500">
+                  {{ countOf(data.rates.person.unplannedCount, 'absence') }} · {{ countOf(data.rates.person.callIns, 'call-in') }}
+                </div>
+                <div class="text-[11px] text-gray-500">
+                  Team: {{ fmtPct(data.rates.team.unplannedPct) }}<template v-if="data.rates.goalUnplannedPct !== null"> · goal under {{ data.rates.goalUnplannedPct }}%</template>
+                </div>
+              </div>
+            </template>
             <div class="border border-gray-200 rounded-lg p-3">
               <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium">Functions worked</div>
               <div class="text-2xl font-bold text-gray-900 leading-tight">{{ data.summary.functionsWorked }}</div>
@@ -207,17 +233,30 @@
                 <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium mb-2">Time off taken</div>
                 <div v-if="!absenceCount" class="text-sm text-gray-400 py-3">None in this period.</div>
                 <template v-else>
-                  <div
-                    v-for="(v, k) in data.attendance.byKind"
-                    :key="k"
-                    class="flex justify-between items-baseline py-1 border-b border-gray-100 text-[13px]"
-                  >
-                    <span class="text-gray-700">{{ kindLabel(String(k)) }}</span>
-                    <span class="tabular-nums text-gray-900">{{ v.count }} · {{ v.hours }}h</span>
+                  <!-- Planned, then unplanned (the Site Metrics rule), each by kind. -->
+                  <div v-for="g in timeOffGroups" :key="g.title">
+                    <div class="flex justify-between items-center py-1 border-b border-gray-200 text-xs font-bold text-gray-900">
+                      <span class="flex items-center gap-1.5">
+                        <span class="h-2.5 w-2.5 rounded-sm" :class="g.swatch" aria-hidden="true"></span>{{ g.title }}
+                      </span>
+                      <span class="tabular-nums">{{ fmtHours(g.hours) }}</span>
+                    </div>
+                    <div
+                      v-for="k in g.kinds"
+                      :key="k.kind"
+                      class="flex justify-between items-baseline py-1 pl-4 border-b border-gray-100 text-[13px]"
+                    >
+                      <span class="text-gray-700">{{ ptoTypeLabel(k.kind) }}</span>
+                      <span class="tabular-nums text-gray-900">{{ k.count }} · {{ fmtHours(k.hours) }}</span>
+                    </div>
+                    <div v-if="g.sickHours" class="flex justify-between items-baseline py-1 pl-4 text-xs text-blue-800">
+                      <span>of which protected sick time</span>
+                      <span class="tabular-nums">{{ fmtHours(g.sickHours) }}</span>
+                    </div>
                   </div>
                   <div class="flex justify-between items-baseline py-1 text-[13px] font-semibold">
                     <span>Total</span>
-                    <span class="tabular-nums">{{ data.attendance.totalHours }}h</span>
+                    <span class="tabular-nums">{{ fmtHours(data.attendance.totalHours) }}</span>
                   </div>
                 </template>
               </div>
@@ -243,14 +282,14 @@
               </div>
 
               <div>
-                <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium mb-2">Absences by weekday</div>
-                <div v-if="!absenceCount" class="text-sm text-gray-400 py-3">None in this period.</div>
+                <div class="text-[10px] uppercase tracking-wide text-gray-500 font-medium mb-2">Unplanned absences by weekday</div>
+                <div v-if="!unplannedCount" class="text-sm text-gray-400 py-3">No unplanned absences in this period.</div>
                 <template v-else>
                   <div class="flex items-end gap-1.5 h-24">
                     <div v-for="d in weekdayBars" :key="d.label" class="flex-1 flex flex-col items-center justify-end gap-1 h-full">
                       <span class="text-[11px] tabular-nums" :class="d.peak ? 'text-gray-900 font-semibold' : 'text-gray-500'">{{ d.n }}</span>
                       <div
-                        class="w-full bg-blue-600 rounded-t-sm"
+                        class="w-full bg-[#eb6834] rounded-t-sm"
                         :class="d.peak ? '' : 'opacity-35'"
                         :style="{ height: d.h }"
                       ></div>
@@ -259,7 +298,7 @@
                   </div>
                   <div v-if="mondayFridayShare >= 60" class="mt-2 text-xs text-gray-600">
                     <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">Pattern</span>
-                    {{ mondayFridayShare }}% of absences fall on Mon or Fri.
+                    {{ mondayFridayShare }}% of unplanned absences fall on Mon or Fri.
                   </div>
                 </template>
               </div>
@@ -291,7 +330,7 @@
                       <div v-if="p.notes" class="text-gray-600 whitespace-pre-wrap break-words">{{ p.notes }}</div>
                     </div>
                   </div>
-                  <button @click="deletePoint(p)" class="text-gray-400 hover:text-red-600 flex-none" title="Delete">&times;</button>
+                  <button type="button" @click="deletePoint(p)" class="flex-none inline-flex h-7 w-7 items-center justify-center rounded text-base text-gray-400 hover:bg-red-50 hover:text-red-600" :aria-label="`Delete the attendance point on ${longDate(p.point_date)}`" title="Delete"><span aria-hidden="true">&times;</span></button>
                 </div>
               </div>
             </div>
@@ -310,8 +349,9 @@
                 </button>
               </div>
               <p class="text-xs text-gray-500 mb-3">
-                Rolling {{ data.performance.windowDays }}-day count, sampled weekly. Counts, not a rate —
-                someone working more hours will naturally show more.
+                Rolling {{ data.performance.windowDays }}-day count: each point is the errors logged in the
+                {{ data.performance.windowDays }} days up to it. Counts, not a rate — someone working more
+                hours will naturally show more.
               </p>
 
               <!-- Add form -->
@@ -381,9 +421,11 @@
 
                 <!-- Rolling 30-day trend. Single series, one colour, so no legend.
                      Endpoint is labelled so the current figure reads without hovering. -->
-                <div class="relative" @mouseleave="hoverPoint = null">
+                <div class="relative" @pointerleave="onChartLeave">
+                  <!-- Every value is also in the list under the chart; this names the gist. -->
                   <svg :viewBox="`0 0 ${CHART.w} ${CHART.h}`" preserveAspectRatio="none"
-                       class="w-full block" style="height:180px; overflow:visible">
+                       class="w-full block" style="height:180px; overflow:visible"
+                       role="img" :aria-label="chartSummary">
                     <!-- gridlines + y ticks -->
                     <g>
                       <template v-for="t in chartTicks" :key="t.v">
@@ -426,11 +468,11 @@
                     <rect v-for="(p, i) in chartPoints" :key="'hit' + i"
                           :x="p.x - chartHitWidth / 2" :y="CHART.padT"
                           :width="chartHitWidth" :height="CHART.h - CHART.padT - CHART.padB"
-                          fill="transparent" @mouseenter="hoverPoint = p" />
+                          fill="transparent" @pointerenter="hoverPoint = p" @pointerdown="hoverPoint = p" />
                   </svg>
                   <div v-if="hoverPoint"
                        class="absolute pointer-events-none bg-gray-900 text-white text-[11px] rounded px-2 py-1 whitespace-nowrap"
-                       :style="{ left: `calc(${(hoverPoint.x / CHART.w) * 100}% - 60px)`, top: '-4px' }">
+                       :style="tooltipStyle">
                     {{ longDate(hoverPoint.date) }} — {{ hoverPoint.count }} in prior {{ data.performance.windowDays }} days
                   </div>
                 </div>
@@ -449,7 +491,7 @@
                       <span v-if="e.error_type" class="ml-2 text-gray-500">{{ e.error_type }}</span>
                       <div v-if="e.notes" class="text-gray-400 truncate">{{ e.notes }}</div>
                     </div>
-                    <button @click="deleteError(e)" class="text-gray-400 hover:text-red-600 flex-none" title="Delete">&times;</button>
+                    <button type="button" @click="deleteError(e)" class="flex-none inline-flex h-7 w-7 items-center justify-center rounded text-base text-gray-400 hover:bg-red-50 hover:text-red-600" :aria-label="`Delete the error logged on ${longDate(e.error_date)}`" title="Delete"><span aria-hidden="true">&times;</span></button>
                   </div>
                 </div>
               </template>
@@ -463,7 +505,7 @@
                   {{ showNoteForm ? 'Cancel' : '+ Write a note' }}
                 </button>
               </div>
-              <p class="text-xs text-gray-500 mb-3">Visible to admins only.</p>
+              <p class="text-xs text-gray-500 mb-3">Visible to Team Leads and above.</p>
 
               <!-- Quick add: one click logs it against today. Hidden for now (SHOW_QUICK_ADD). -->
               <div v-if="SHOW_QUICK_ADD" class="bg-gray-50 border border-gray-200 rounded-md p-2.5 mb-3">
@@ -551,7 +593,7 @@
                       </span>
                       <span class="text-[11px] text-gray-500 tabular-nums">{{ shortDate(n.note_date) }}</span>
                     </div>
-                    <button @click="deleteNote(n)" class="text-gray-400 hover:text-red-600 flex-none text-sm" title="Delete">&times;</button>
+                    <button type="button" @click="deleteNote(n)" class="flex-none inline-flex h-7 w-7 items-center justify-center rounded text-base text-gray-400 hover:bg-red-50 hover:text-red-600" :aria-label="`Delete the ${n.category} note from ${longDate(n.note_date)}`" title="Delete"><span aria-hidden="true">&times;</span></button>
                   </div>
                   <p class="text-[13px] text-gray-800 whitespace-pre-wrap break-words">{{ n.body }}</p>
                   <div class="text-[10px] text-gray-400 mt-1">
@@ -571,7 +613,7 @@
               </span>
             </div>
             <div v-if="!data.activity.length" class="text-sm text-gray-500 py-4 text-center">
-              No requests or call-ins in this period.
+              No requests or time off in this period.
             </div>
             <div v-else class="overflow-x-auto">
               <table class="min-w-full text-sm">
@@ -587,8 +629,14 @@
                 <tbody class="divide-y divide-gray-100">
                   <tr v-for="row in activityPage" :key="row.id">
                     <td class="px-3 py-2 whitespace-nowrap">{{ longDate(row.date) }}</td>
-                    <td class="px-3 py-2 whitespace-nowrap">{{ typeLabel(row.type) }}</td>
-                    <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ timeLabel(row) || '—' }}</td>
+                    <td class="px-3 py-2">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="whitespace-nowrap">{{ activityType(row) }}</span>
+                        <span v-if="row.unplanned" class="whitespace-nowrap rounded-full border border-orange-200 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800">Unplanned</span>
+                        <span v-if="row.sick" class="whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2 text-[11px] font-semibold text-blue-800">Protected sick time</span>
+                      </div>
+                    </td>
+                    <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ activityTime(row) || '—' }}</td>
                     <td class="px-3 py-2">
                       <span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="statusClass(row.status)">
                         {{ statusLabel(row.status) }}
@@ -628,110 +676,78 @@
     />
 
     <!-- Add attendance point. Half or full, on a date, optional note. -->
-    <div
-      v-if="showPointModal"
-      class="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-4"
-      @click.self="closePointModal"
-      @keydown.esc="closePointModal"
-    >
-      <form @submit.prevent="submitPoint" class="bg-white rounded-xl shadow-2xl max-w-sm w-full">
-        <div class="p-5">
-          <div class="flex justify-between items-start mb-3">
-            <div>
-              <h3 class="text-base font-bold text-gray-900">Add attendance point</h3>
-              <p class="text-xs text-gray-500 mt-0.5">{{ data?.employee?.name }}</p>
-            </div>
-            <button type="button" @click="closePointModal" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
-          </div>
+    <UiModal v-if="showPointModal" title="Add attendance point" size="sm" :busy="savingPoint" @close="closePointModal">
+      <form id="attendance-point-form" @submit.prevent="submitPoint">
+        <p class="text-xs text-gray-500 mb-3">{{ data?.employee?.name }}</p>
 
-          <!-- The choice, first and large: this is the thing that must not be fumbled. -->
-          <div class="grid grid-cols-2 gap-2 mb-3">
-            <button
-              v-for="opt in POINT_OPTIONS"
-              :key="opt.value"
-              type="button"
-              @click="pointForm.points = opt.value"
-              class="rounded-lg border-2 px-3 py-3 text-center transition"
-              :class="pointForm.points === opt.value
-                ? 'border-amber-500 bg-amber-50 text-amber-900'
-                : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'"
-            >
-              <div class="text-2xl font-bold leading-none tabular-nums">{{ opt.label }}</div>
-              <div class="text-[11px] mt-1">{{ opt.hint }}</div>
-            </button>
-          </div>
-
-          <div class="mb-3">
-            <label class="block text-[11px] font-medium text-gray-600 mb-1">Date</label>
-            <input v-model="pointForm.point_date" type="date" required
-              class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded bg-white" />
-          </div>
-          <div class="mb-3">
-            <label class="block text-[11px] font-medium text-gray-600 mb-1">Note (optional)</label>
-            <textarea v-model="pointForm.notes" rows="2" maxlength="2000"
-              placeholder="What happened…"
-              class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded bg-white"></textarea>
-          </div>
-
-          <div v-if="pointFormError" class="text-xs text-red-600 mb-3">{{ pointFormError }}</div>
-
-          <div class="flex gap-2">
-            <button
-              type="button"
-              @click="closePointModal"
-              class="flex-1 px-3 py-2 text-sm rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 font-medium"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              :disabled="savingPoint"
-              class="flex-1 px-3 py-2 text-sm rounded-md bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 font-medium"
-            >
-              {{ savingPoint ? 'Saving…' : `Add ${fmtPoints(pointForm.points)} point` }}
-            </button>
-          </div>
+        <!-- The choice, first and large: this is the thing that must not be fumbled. -->
+        <div class="grid grid-cols-2 gap-2 mb-3" role="group" aria-label="Points">
+          <button
+            v-for="opt in POINT_OPTIONS"
+            :key="opt.value"
+            type="button"
+            :aria-pressed="pointForm.points === opt.value"
+            :data-autofocus="pointForm.points === opt.value ? '' : undefined"
+            @click="pointForm.points = opt.value"
+            class="rounded-lg border-2 px-3 py-3 text-center transition"
+            :class="pointForm.points === opt.value
+              ? 'border-amber-500 bg-amber-50 text-amber-900'
+              : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'"
+          >
+            <div class="text-2xl font-bold leading-none tabular-nums">{{ opt.label }}</div>
+            <div class="text-[11px] mt-1">{{ opt.hint }}</div>
+          </button>
         </div>
+
+        <div class="mb-3">
+          <label for="attendance-point-date" class="block text-[11px] font-medium text-gray-600 mb-1">Date</label>
+          <input id="attendance-point-date" v-model="pointForm.point_date" type="date" required
+            class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded bg-white" />
+        </div>
+        <div>
+          <label for="attendance-point-note" class="block text-[11px] font-medium text-gray-600 mb-1">Note (optional)</label>
+          <textarea id="attendance-point-note" v-model="pointForm.notes" rows="2" maxlength="2000"
+            placeholder="What happened…"
+            class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded bg-white"></textarea>
+        </div>
+
+        <p v-if="pointFormError" role="alert" class="mt-3 text-xs text-red-600">{{ pointFormError }}</p>
       </form>
-    </div>
+      <template #footer>
+        <button
+          type="button"
+          :disabled="savingPoint"
+          @click="closePointModal"
+          class="px-3 py-2 text-sm rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 font-medium disabled:opacity-50"
+        >Cancel</button>
+        <button
+          type="submit"
+          form="attendance-point-form"
+          :disabled="savingPoint"
+          class="px-3 py-2 text-sm rounded-md bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 font-medium"
+        >{{ savingPoint ? 'Saving…' : `Add ${fmtPoints(pointForm.points)} point` }}</button>
+      </template>
+    </UiModal>
 
-    <!-- Delete confirmation. Sits above the overview modal and names the exact
-         record, so a mis-click can't quietly remove someone's history. -->
-    <div
+    <!-- Delete confirmation: names the exact record, so a mis-click can't quietly
+         remove someone's history. A failed delete stays open and says why. -->
+    <UiConfirmDialog
       v-if="pendingDelete"
-      class="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-4"
-      @click.self="pendingDelete = null"
+      :title="pendingDelete.title"
+      :message="pendingDelete.message"
+      confirm-label="Delete"
+      busy-label="Deleting…"
+      danger
+      :busy="deleting"
+      :error="deleteFailure"
+      @confirm="confirmDelete"
+      @cancel="pendingDelete = null"
     >
-      <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full">
-        <div class="p-5">
-          <h3 class="text-base font-bold text-gray-900 mb-1">{{ pendingDelete.title }}</h3>
-          <p class="text-sm text-gray-600 mb-3">{{ pendingDelete.message }}</p>
-
-          <div class="bg-gray-50 border border-gray-200 rounded-md p-2.5 mb-4">
-            <p class="text-[13px] text-gray-800 whitespace-pre-wrap break-words">{{ pendingDelete.detail }}</p>
-            <p v-if="pendingDelete.sub" class="text-[11px] text-gray-500 mt-1">{{ pendingDelete.sub }}</p>
-          </div>
-
-          <div class="flex gap-2">
-            <button
-              type="button"
-              @click="pendingDelete = null"
-              class="flex-1 px-3 py-2 text-sm rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 font-medium"
-            >
-              Keep it
-            </button>
-            <button
-              type="button"
-              @click="confirmDelete"
-              :disabled="deleting"
-              class="flex-1 px-3 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 font-medium"
-            >
-              {{ deleting ? 'Deleting…' : 'Delete' }}
-            </button>
-          </div>
-        </div>
+      <div class="mt-3 rounded-md border border-gray-200 bg-gray-50 p-2.5">
+        <p class="text-[13px] text-gray-800 whitespace-pre-wrap break-words">{{ pendingDelete.detail }}</p>
+        <p v-if="pendingDelete.sub" class="text-[11px] text-gray-500 mt-1">{{ pendingDelete.sub }}</p>
       </div>
-    </div>
+    </UiConfirmDialog>
   </div>
 </template>
 
@@ -750,6 +766,13 @@ export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number]['key']
 <script setup lang="ts">
 import { canManageTeam } from '~/utils/roles'
 import { leaveBadge, leaveDay, leaveState, leaveToShow, type LeaveDates } from '~/utils/leaveDisplay'
+import { ptoTimeLabel, ptoTypeLabel } from '~/utils/ptoDisplay'
+import { requestTimeLabel, requestTypeLabel } from '~/utils/requestDisplay'
+import { downloadCsv } from '~/utils/csv'
+import { countOf, fmtPct } from '~/utils/siteMetricsDisplay'
+import { personRateHelp } from '~/utils/siteMetricsHelp'
+import { separationReasonLabel } from '~/utils/separations'
+import type { PersonAbsenceRates } from '~/utils/siteMetricsTypes'
 
 // Both are v-models: the page keeps them in the URL so an overview is
 // bookmarkable and Back/Forward work.
@@ -796,36 +819,80 @@ const range = computed(() => {
   return { from: toStr(start), to: toStr(today) }
 })
 
+// Only the newest load may land. Picking a second person before the first one's
+// overview arrived used to show the first person's numbers under the second's name.
+let loadSeq = 0
 const load = async () => {
-  if (!employeeId.value) { data.value = null; return }
+  const mine = ++loadSeq
+  if (!employeeId.value) { data.value = null; loading.value = false; return }
   loading.value = true
   error.value = ''
   try {
-    data.value = await $fetch<any>(`/api/employees/${employeeId.value}/overview`, {
+    const result = await $fetch<any>(`/api/employees/${employeeId.value}/overview`, {
       params: { from: range.value.from, to: range.value.to },
     })
+    if (mine === loadSeq) data.value = result
   } catch (e: any) {
+    if (mine !== loadSeq) return
     error.value = e.data?.message || e.message || 'Failed to load overview'
     data.value = null
   } finally {
-    loading.value = false
+    if (mine === loadSeq) loading.value = false
   }
 }
 
 watch([employeeId, period], load)
 
 const absenceCount = computed(() =>
-  Object.values(data.value?.attendance?.byKind ?? {}).reduce((s: number, v: any) => s + v.count, 0)
+  (data.value?.attendance?.planned?.count ?? 0) + (data.value?.attendance?.unplanned?.count ?? 0)
 )
+
+/** "23h", "1.5h" */
+const fmtHours = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })}h`
+
+// Time off taken, planned then unplanned, in Site Metrics' colours.
+const timeOffGroups = computed(() => {
+  const a = data.value?.attendance
+  if (!a) return []
+  return [
+    { title: 'Planned', swatch: 'bg-[#2a78d6]', ...a.planned },
+    { title: 'Unplanned', swatch: 'bg-[#eb6834]', ...a.unplanned },
+  ]
+})
+
+// --- absence rates (Site Metrics' rule, worked out by the server) ---------------
+const rates = computed<PersonAbsenceRates | null>(() => data.value?.rates ?? null)
+const overUnplannedGoal = computed(() => {
+  const r = rates.value
+  return !!r && r.goalUnplannedPct !== null && r.person.unplannedPct !== null && r.person.unplannedPct > r.goalUnplannedPct
+})
+/** The ⓘ windows: the rule, then this person's sums (utils/siteMetricsHelp.ts). */
+const rateHelp = (kind: 'planned' | 'unplanned') => {
+  const d = data.value
+  const r = rates.value
+  if (!d || !r) return { title: '', how: [] }
+  const taken = d.attendance[kind].hours
+  const inRate = kind === 'planned' ? r.person.plannedHours : r.person.unplannedHours
+  return personRateHelp(kind, r, {
+    shift: d.employee.shift,
+    requestedFrom: d.range.from,
+    notInRate: Math.max(0, taken - inRate),
+  })
+}
+const plannedHelp = computed(() => rateHelp('planned'))
+const unplannedHelp = computed(() => rateHelp('unplanned'))
 
 const maxMixHours = computed(() =>
   Math.max(...(data.value?.workMix ?? []).map((m: any) => m.hours), 0)
 )
 const barWidth = (h: number) => (maxMixHours.value > 0 ? `${(h / maxMixHours.value) * 100}%` : '0%')
 
-// Mon..Fri, reordered from the API's Sun-first array.
+// Unplanned absences, Mon..Fri, reordered from the API's Sun-first array.
+const unplannedCount = computed(() =>
+  (data.value?.attendance?.unplannedByWeekday ?? []).reduce((s: number, n: number) => s + n, 0)
+)
 const weekdayBars = computed(() => {
-  const w = data.value?.attendance?.byWeekday ?? []
+  const w = data.value?.attendance?.unplannedByWeekday ?? []
   const days = [
     { label: 'Mon', n: w[1] ?? 0 }, { label: 'Tue', n: w[2] ?? 0 },
     { label: 'Wed', n: w[3] ?? 0 }, { label: 'Thu', n: w[4] ?? 0 },
@@ -840,7 +907,7 @@ const weekdayBars = computed(() => {
 })
 
 const mondayFridayShare = computed(() => {
-  const w = data.value?.attendance?.byWeekday ?? []
+  const w = data.value?.attendance?.unplannedByWeekday ?? []
   const total = w.reduce((s: number, n: number) => s + n, 0)
   if (!total) return 0
   return Math.round((((w[1] ?? 0) + (w[5] ?? 0)) / total) * 100)
@@ -867,29 +934,16 @@ const activityRange = computed(() => {
 watch(data, () => { activityPageIndex.value = 0 })
 
 // --- labels -------------------------------------------------------------------
-const KIND_LABELS: Record<string, string> = {
-  full_day: 'Full days',
-  partial: 'Partial days',
-  leave_early: 'Leave early',
-  arrive_late: 'Arrive late',
-  call_in: 'Call-ins',
-}
-const kindLabel = (k: string) => KIND_LABELS[k] || k
-
-const TYPE_LABELS: Record<string, string> = {
-  leave_early: 'Leave Early',
-  leave_on_time: 'Leave on Time',
-  arrive_late: 'Arrive Late',
-  pto_full_day: 'Full Day Off',
-  pto_partial: 'Partial Day',
-  shift_swap: 'Shift Change',
-  call_in: 'Call-In',
-  manual_full_day: 'Full Day Off (manual)',
-  manual_partial: 'Partial Day (manual)',
-  manual_leave_early: 'Leave Early (manual)',
-  manual_arrive_late: 'Arrive Late (manual)',
-}
-const typeLabel = (t: string) => TYPE_LABELS[t] || t
+// The shared helpers (utils/requestDisplay.ts, utils/ptoDisplay.ts): a request row and
+// a pto_days row keep their times differently, and each helper knows its own.
+const activityType = (row: any) =>
+  row.source === 'request'
+    ? requestTypeLabel(row.kind)
+    : row.kind === 'call_in' ? ptoTypeLabel(row.kind) : `${ptoTypeLabel(row.kind)} (entered by hand)`
+const activityTime = (row: any) =>
+  row.source === 'request'
+    ? requestTimeLabel({ request_type: row.kind, start_time: row.startTime, end_time: row.endTime })
+    : ptoTimeLabel({ pto_type: row.kind, start_time: row.startTime, end_time: row.endTime })
 
 const statusLabel = (s: string) => (s === 'logged' ? 'call-in' : s)
 const statusClass = (s: string) => ({
@@ -899,21 +953,6 @@ const statusClass = (s: string) => ({
   'bg-amber-100 text-amber-800': s === 'logged',
   'bg-gray-100 text-gray-700': s === 'manual',
 })
-
-const formatT = (t: string | null) => {
-  if (!t) return ''
-  const [hRaw, mRaw] = String(t).split(':')
-  const h = Number(hRaw)
-  if (Number.isNaN(h)) return ''
-  const ampm = h >= 12 ? 'PM' : 'AM'
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(Number(mRaw || 0)).padStart(2, '0')} ${ampm}`
-}
-const timeLabel = (row: any) => {
-  if (row.type === 'arrive_late' || row.type === 'manual_arrive_late') return row.endTime || row.startTime ? `arrives ${formatT(row.endTime || row.startTime)}` : ''
-  if (row.type === 'leave_early' || row.type === 'manual_leave_early') return row.startTime ? `leaves ${formatT(row.startTime)}` : ''
-  if (row.startTime && row.endTime) return `${formatT(row.startTime)} – ${formatT(row.endTime)}`
-  return ''
-}
 
 const shortDate = (d: string | null) => {
   if (!d) return ''
@@ -959,8 +998,8 @@ const submitError = async () => {
   }
 }
 
-// Deletions are confirmed through an in-app dialog rather than window.confirm, so
-// the exact record being removed is shown before it goes.
+// Deletions are confirmed through the shared dialog (UiConfirmDialog), so the exact
+// record being removed is shown before it goes.
 const pendingDelete = ref<{
   title: string
   message: string
@@ -969,6 +1008,8 @@ const pendingDelete = ref<{
   run: () => Promise<any>
 } | null>(null)
 const deleting = ref(false)
+const deleteFailure = ref('')
+watch(pendingDelete, () => { deleteFailure.value = '' })
 
 const confirmDelete = async () => {
   const p = pendingDelete.value
@@ -979,8 +1020,7 @@ const confirmDelete = async () => {
     pendingDelete.value = null
     await load()
   } catch (e: any) {
-    error.value = e.data?.message || e.message || 'Could not delete'
-    pendingDelete.value = null
+    deleteFailure.value = e.data?.message || e.message || 'Could not delete'
   } finally {
     deleting.value = false
   }
@@ -1057,6 +1097,9 @@ const deletePoint = (p: any) => {
 const CHART = { w: 900, h: 180, padL: 32, padR: 16, padT: 14, padB: 26 }
 
 const hoverPoint = ref<any>(null)
+// A finger "leaves" the moment it lifts, so a tapped value would vanish at once: only a
+// mouse or pen leaving clears it; a tap's value stays until the next tap.
+const onChartLeave = (e: PointerEvent) => { if (e.pointerType !== 'touch') hoverPoint.value = null }
 
 const chartMax = computed(() => {
   const t = data.value?.performance?.trend ?? []
@@ -1109,6 +1152,24 @@ const chartXLabels = computed(() => {
       const [y, m, d] = p.date.split('-').map(Number)
       return { x: p.x, label: new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short' }) }
     })
+})
+
+/** What the chart says, for a screen reader (the list under it has every value). */
+const chartSummary = computed(() => {
+  const p = data.value?.performance
+  if (!p) return ''
+  return `Errors logged, rolling ${p.windowDays}-day count: ${p.current30} in the last ${p.windowDays} days, at most ${p.peak30}.`
+})
+
+/** The hover box, pinned to the near side close to either edge so it stays on the card. */
+const EDGE_SHARE = 0.2
+const tooltipStyle = computed(() => {
+  const p = hoverPoint.value
+  if (!p) return {}
+  const share = p.x / CHART.w
+  if (share < EDGE_SHARE) return { left: `${share * 100}%`, top: '-4px' }
+  if (share > 1 - EDGE_SHARE) return { right: `${(1 - share) * 100}%`, top: '-4px' }
+  return { left: `${share * 100}%`, top: '-4px', transform: 'translateX(-50%)' }
 })
 
 const chartHitWidth = computed(() => {
@@ -1249,91 +1310,90 @@ const undoQuick = async () => {
 onBeforeUnmount(() => clearTimeout(quickToastTimer))
 
 // --- export -------------------------------------------------------------------
-const esc = (v: any) => {
-  const s = String(v ?? '')
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
+// One section after another down the sheet; utils/csv.ts quotes and encodes it.
 const exportCsv = () => {
   if (!data.value) return
   const d = data.value
-  const lines: string[] = []
-
-  lines.push(esc(`Employee Overview — ${d.employee.name}`))
-  lines.push(esc(`Period,${d.range.from} to ${d.range.to}`))
-  lines.push('')
-
-  lines.push('SUMMARY')
-  lines.push(['Days scheduled', d.summary.daysScheduled].join(','))
-  lines.push(['Hours scheduled', d.summary.hoursScheduled].join(','))
-  lines.push(['Avg hours per day', d.summary.avgHoursPerDay].join(','))
-  lines.push(['Assignment blocks per day', d.summary.blocksPerDay].join(','))
-  lines.push(['Avg block length (h)', d.summary.avgBlockHours].join(','))
-  lines.push(['Time off taken (h)', d.summary.absenceHours].join(','))
-  lines.push(['Call-ins', d.summary.callIns].join(','))
-  lines.push(['Functions worked', d.summary.functionsWorked].join(','))
-  lines.push(['Functions trained', d.summary.functionsTrained].join(','))
-  lines.push('')
-
-  lines.push('WORK MIX')
-  lines.push('Function,Hours,Days,Share %')
-  for (const m of d.workMix) lines.push([m.name, m.hours, m.days, m.share].map(esc).join(','))
-  lines.push('')
-
-  lines.push('ACTIVITY')
-  lines.push('Date,Type,Time,Status,Notes')
-  for (const r of d.activity) {
-    lines.push([r.date, typeLabel(r.type), timeLabel(r), statusLabel(r.status), r.notes || ''].map(esc).join(','))
+  const emp = d.employee
+  const rows: unknown[][] = [
+    ['Period', `${d.range.from} to ${d.range.to}`],
+    ['Worker type', emp.isContractor ? 'Contractor' : 'Employee'],
+    ['Start date', emp.startDate ?? ''],
+    ['Became an employee on', emp.becameEmployeeOn ?? ''],
+    ['Team', emp.teamName ?? ''],
+    ['Shift', emp.shift ?? ''],
+    ...(emp.left
+      ? [['Last day', emp.left.lastDay], ['Why they left', separationReasonLabel(emp.left.reason)], ['Leaving note', emp.left.notes ?? '']]
+      : []),
+    [],
+    ['SUMMARY'],
+    ['Days scheduled', d.summary.daysScheduled],
+    ['Hours scheduled', d.summary.hoursScheduled],
+    ['Avg hours per day', d.summary.avgHoursPerDay],
+    ['Assignment blocks per day', d.summary.blocksPerDay],
+    ['Avg block length (h)', d.summary.avgBlockHours],
+    ['Time off taken (h)', d.summary.absenceHours],
+    ['Time off booked ahead (h)', d.summary.bookedHours],
+    ['Call-ins', d.summary.callIns],
+    ['Functions worked', d.summary.functionsWorked],
+    ['Functions trained', d.summary.functionsTrained],
+    [],
+    ['TIME OFF TAKEN', 'Kind', 'Occurrences', 'Hours'],
+    ...(['planned', 'unplanned'] as const).flatMap((k) => [
+      ...d.attendance[k].kinds.map((x: any) => [k === 'planned' ? 'Planned' : 'Unplanned', ptoTypeLabel(x.kind), x.count, x.hours]),
+      [k === 'planned' ? 'Planned' : 'Unplanned', 'Total', d.attendance[k].count, d.attendance[k].hours],
+      [k === 'planned' ? 'Planned' : 'Unplanned', 'of which protected sick time', '', d.attendance[k].sickHours],
+    ]),
+  ]
+  // The rates, theirs and the team's, over the days Site Metrics' rule counts.
+  const r = rates.value
+  if (r) {
+    const pct = (n: number | null) => (n == null ? '' : n.toFixed(2))
+    rows.push(
+      [],
+      ['ABSENCE RATES', `${r.from} to ${r.through}`, 'Scheduled hours', 'Planned hours', 'Planned %', 'Unplanned hours', 'Unplanned %', 'Protected sick hours'],
+      ...[['This person', r.person], [r.team.name, r.team]].map(([name, x]: any) => [
+        name, '', x.scheduledHours, x.plannedHours, pct(x.plannedPct), x.unplannedHours, pct(x.unplannedPct), x.sickHours,
+      ]),
+      ["Site's goal, unplanned %", r.goalUnplannedPct ?? 'not set'],
+    )
   }
-
+  rows.push(
+    [],
+    ['WORK MIX'],
+    ['Function', 'Hours', 'Days', 'Share %'],
+    ...d.workMix.map((m: any) => [m.name, m.hours, m.days, m.share]),
+    [],
+    ['ACTIVITY'],
+    ['Date', 'Type', 'Time', 'Status', 'Unplanned', 'Protected sick time', 'Notes'],
+    ...d.activity.map((x: any) => [
+      x.date, activityType(x), activityTime(x), statusLabel(x.status), x.unplanned ? 'yes' : '', x.sick ? 'yes' : '', x.notes || '',
+    ]),
+  )
   if (d.leaves?.length) {
-    lines.push('')
-    lines.push('LEAVE OF ABSENCE')
-    lines.push('First day,Last day,Note')
-    for (const l of d.leaves) lines.push([l.start_date, l.end_date ?? 'not set', l.notes || ''].map(esc).join(','))
+    rows.push([], ['LEAVE OF ABSENCE'], ['First day', 'Last day', 'Note'])
+    for (const l of d.leaves) rows.push([l.start_date, l.end_date ?? 'not set', l.notes || ''])
   }
-
-  // Admin-only sections; null for everyone else.
+  // Review sections; null for anyone below Team Lead.
   if (d.attendancePoints) {
-    lines.push('')
-    lines.push('ATTENDANCE POINTS')
-    lines.push(['Total', d.attendancePoints.total].join(','))
-    lines.push('Date,Points,Note,Logged by')
+    rows.push([], ['ATTENDANCE POINTS'], ['Total', d.attendancePoints.total], ['Date', 'Points', 'Note', 'Logged by'])
     if (d.attendancePoints.entries.length) {
-      for (const p of d.attendancePoints.entries) {
-        lines.push([p.point_date, p.points, p.notes || '', p.logged_by || ''].map(esc).join(','))
-      }
-    } else lines.push('(none)')
+      for (const p of d.attendancePoints.entries) rows.push([p.point_date, p.points, p.notes || '', p.logged_by || ''])
+    } else rows.push(['(none)'])
   }
   if (d.performance) {
-    lines.push('')
-    lines.push('ERRORS LOGGED')
-    lines.push('Date,Function,Count,Type,Notes,Logged by')
+    rows.push([], ['ERRORS LOGGED'], ['Date', 'Function', 'Count', 'Type', 'Notes', 'Logged by'])
     if (d.performance.errors.length) {
       for (const e of d.performance.errors) {
-        lines.push([e.error_date, e.job_function_name || 'Unspecified', e.error_count,
-          e.error_type || '', e.notes || '', e.logged_by || ''].map(esc).join(','))
+        rows.push([e.error_date, e.job_function_name || 'Unspecified', e.error_count, e.error_type || '', e.notes || '', e.logged_by || ''])
       }
-    } else lines.push('(none)')
-
-    lines.push('')
-    lines.push('PERFORMANCE NOTES')
-    lines.push('Date,Category,Note,Author')
+    } else rows.push(['(none)'])
+    rows.push([], ['PERFORMANCE NOTES'], ['Date', 'Category', 'Note', 'Author'])
     if (d.performance.notes.length) {
-      for (const n of d.performance.notes) {
-        lines.push([n.note_date, n.category, n.body, n.author].map(esc).join(','))
-      }
-    } else lines.push('(none)')
+      for (const n of d.performance.notes) rows.push([n.note_date, n.category, n.body, n.author])
+    } else rows.push(['(none)'])
   }
-
-  // UTF-8 BOM so Excel decodes accented names rather than treating them as Windows-1252.
-  const blob = new Blob([String.fromCharCode(0xFEFF) + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `overview-${d.employee.name.replace(/[^a-z0-9]+/gi, '_')}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadCsv(`overview-${d.employee.name.replace(/[^a-z0-9]+/gi, '_')}.csv`, ['Employee Overview', d.employee.name], rows)
 }
 
 onMounted(async () => {

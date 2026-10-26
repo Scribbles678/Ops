@@ -1,10 +1,12 @@
 import { query } from '../../../utils/db'
 import { requireTeamLead, getTeamFilter } from '../../../utils/authorize'
-import { countBusinessDaysBetween, fmtDate } from '../../../utils/ptoHours'
-import { getEmployeeAbsences } from '../../../utils/ptoUsage'
+import { countBusinessDaysBetween, fmtDate, HOUR_CONSUMING_TYPES } from '../../../utils/ptoHours'
+import { getPricedAbsences, isUnplannedAbsence } from '../../../utils/ptoUsage'
 import { canLead } from '../../../../utils/roles'
-import { teamToday, dateOnly } from '../../../utils/teamTime'
+import { teamToday, teamTimeZone, dateOnly } from '../../../utils/teamTime'
 import { LEAVE_COLUMNS } from '../../../utils/leave'
+import { getPersonAbsenceRates } from '../../../utils/siteMetrics'
+import type { PricedAbsenceRow } from '../../../utils/ptoUsage'
 
 /**
  * Employee Overview — every metric behind the dashboard, aggregated in SQL.
@@ -16,7 +18,9 @@ import { LEAVE_COLUMNS } from '../../../utils/leave'
  *
  * Absence hours come from server/utils/ptoUsage.ts, so they are priced by the same
  * code as the approval rule and the availability strip — the numbers here always
- * agree with the PTO calendar.
+ * agree with the PTO calendar. Planned vs unplanned is isUnplannedAbsence(), and the
+ * planned / unplanned rates (and the team's, to compare) are Site Metrics' own
+ * (getPersonAbsenceRates in server/utils/siteMetrics.ts).
  *
  * Query params: from, to (YYYY-MM-DD; default = trailing 12 months)
  *
@@ -49,6 +53,8 @@ export default defineEventHandler(async (event) => {
 
   // The site's today (teams.timezone): the server's clock is UTC.
   const today = dateOnly(await teamToday({ query }, viewerTeam))
+  const todayStr = fmtDate(today)
+  const timeZone = await teamTimeZone({ query }, viewerTeam)
   const defaultFrom = new Date(today)
   defaultFrom.setFullYear(defaultFrom.getFullYear() - 1)
 
@@ -63,10 +69,22 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: '"to" must be on or after "from"' })
   }
 
-  // Employee + team scoping
+  // Employee + team scoping, and the header: employee or contractor, start, and (if
+  // they've left) the open leaving record — the lateral join GET /api/employees uses.
   const empResult = await query<any>(
-    `SELECT e.id, e.first_name, e.last_name, e.is_active, e.team_id, s.name AS shift_name
-     FROM employees e LEFT JOIN shifts s ON s.id = e.shift_id
+    `SELECT e.id, e.first_name, e.last_name, e.is_active, e.team_id, s.name AS shift_name,
+            e.is_contractor, e.start_date::text AS start_date, e.became_employee_on::text AS became_employee_on,
+            t.name AS team_name,
+            sep.last_day::text AS left_on, sep.reason AS left_reason, sep.notes AS left_notes,
+            sep.recorded_by_name AS left_recorded_by
+     FROM employees e
+     LEFT JOIN shifts s ON s.id = e.shift_id
+     LEFT JOIN teams t ON t.id = e.team_id
+     LEFT JOIN LATERAL (
+       SELECT x.last_day, x.reason, x.notes, x.recorded_by_name FROM employee_separations x
+       WHERE x.employee_id = e.id AND x.reactivated_on IS NULL
+       ORDER BY x.last_day DESC, x.created_at DESC LIMIT 1
+     ) sep ON NOT e.is_active
      WHERE e.id = $1`,
     [employeeId]
   )
@@ -86,7 +104,7 @@ export default defineEventHandler(async (event) => {
     [employeeId, employee.team_id]
   )).rows
 
-  const [mixResult, totalsResult, trainingResult, benchResult, requestResult] = await Promise.all([
+  const [mixResult, totalsResult, trainingResult, benchResult, requestResult, rates] = await Promise.all([
     // Work mix: hours + days per job function
     query<any>(
       `SELECT jf.id, jf.name, jf.color_code,
@@ -113,45 +131,38 @@ export default defineEventHandler(async (event) => {
       [employeeId, from, to]
     ),
 
-    // Every trained function, with whether it has ever actually been worked
-    // (ever — not just in-range; "trained but never scheduled" is a lifetime fact)
-    // and when it was last worked.
-    query<any>(
-      `SELECT jf.id, jf.name, jf.color_code,
-              (SELECT MAX(a.schedule_date)::text FROM (${ASSIGNMENTS_UNION}) a
-                WHERE a.employee_id = t.employee_id AND a.job_function_id = t.job_function_id) AS last_worked
-       FROM employee_training t
-       JOIN job_functions jf ON jf.id = t.job_function_id
-       WHERE t.employee_id = $1
-       ORDER BY jf.name`,
-      [employeeId]
-    ),
+    // How many functions they're trained on ("Functions worked … of N trained").
+    query<any>(`SELECT COUNT(*)::int AS trained FROM employee_training WHERE employee_id = $1`, [employeeId]),
 
-    // Team benchmark: average functions worked vs trained across active staff
+    // Team benchmark: the average number of functions active staff worked in the period
     query<any>(
-      `SELECT ROUND(AVG(worked)::numeric, 2) AS avg_worked,
-              ROUND(AVG(trained)::numeric, 2) AS avg_trained
+      `SELECT ROUND(AVG(worked)::numeric, 2) AS avg_worked
        FROM (
          SELECT e.id,
            (SELECT COUNT(DISTINCT a.job_function_id) FROM (${ASSIGNMENTS_UNION}) a
-             WHERE a.employee_id = e.id AND a.schedule_date BETWEEN $1 AND $2) AS worked,
-           (SELECT COUNT(*) FROM employee_training t WHERE t.employee_id = e.id) AS trained
+             WHERE a.employee_id = e.id AND a.schedule_date BETWEEN $1 AND $2) AS worked
          FROM employees e
          WHERE e.is_active AND ($3::uuid IS NULL OR e.team_id = $3::uuid)
        ) x`,
       [from, to, teamId]
     ),
 
-    // Requests: status counts, notice given, and the raw rows for the log
+    // Requests: status counts, notice given, and the raw rows for the log. The day it
+    // was asked for is the SITE's date: on the server's UTC clock an evening request
+    // is already tomorrow, which made the notice a day short.
     query<any>(
       `SELECT id, request_type, status, request_date::text AS request_date,
               start_time::text AS start_time, end_time::text AS end_time,
-              rejection_reason, notes, created_at
+              rejection_reason, notes, created_at, is_protected_sick,
+              (created_at AT TIME ZONE $4)::date::text AS submitted_on
        FROM schedule_requests
        WHERE employee_id = $1 AND request_date BETWEEN $2 AND $3
        ORDER BY request_date DESC`,
-      [employeeId, from, to]
+      [employeeId, from, to, timeZone]
     ),
+
+    // Planned / unplanned absence rates, theirs and their team's (Site Metrics' rule).
+    teamId ? getPersonAbsenceRates({ query }, { teamId, employeeId, from, to, today: todayStr }) : null,
   ])
 
   const totals = totalsResult.rows[0] ?? {}
@@ -166,70 +177,92 @@ export default defineEventHandler(async (event) => {
     share: totalHours > 0 ? Math.round((Number(r.hours) / totalHours) * 1000) / 10 : 0,
   }))
 
-  // --- Skills ---------------------------------------------------------------
-  const STALE_DAYS = 90
-  const staleCutoff = new Date(today)
-  staleCutoff.setDate(staleCutoff.getDate() - STALE_DAYS)
-  const staleCutoffStr = fmtDate(staleCutoff)
-
-  const trained = trainingResult.rows.map((r: any) => ({
-    id: r.id,
-    name: r.name,
-    color: r.color_code,
-    lastWorked: r.last_worked,
-    neverWorked: !r.last_worked,
-    stale: !!r.last_worked && r.last_worked < staleCutoffStr,
-  }))
+  const functionsTrained: number = trainingResult.rows[0]?.trained ?? 0
 
   // --- Absences (priced by the shared PTO helpers) --------------------------
-  const absences = await getEmployeeAbsences({ query }, employeeId, from, to)
+  const absences = await getPricedAbsences({ query }, { employeeId }, from, to)
+  // "Taken" is time off that has happened. "All" reaches into the future (a schedule
+  // already published), so booked vacation used to be counted as taken; it's counted
+  // apart now, as booked ahead.
+  const taken = absences.filter((a) => a.date <= todayStr)
+  const booked = absences.filter((a) => a.date > todayStr)
+  const sumHours = (list: typeof absences) => Math.round(list.reduce((s, a) => s + a.hours, 0) * 100) / 100
 
-  const byKind: Record<string, { count: number; hours: number }> = {}
-  const byWeekday = [0, 0, 0, 0, 0, 0, 0] // Sun..Sat
-  for (const a of absences) {
-    const bucket = (byKind[a.kind] ??= { count: 0, hours: 0 })
-    bucket.count++
-    bucket.hours = Math.round((bucket.hours + a.hours) * 100) / 100
-    const [y, m, d] = a.date.split('-').map(Number)
-    byWeekday[new Date(y, m - 1, d).getDay()]++
+  // Time off taken, planned and unplanned (isUnplannedAbsence — Site Metrics' rule):
+  // each by kind, with the protected sick time among it.
+  const plannedTaken = taken.filter((a) => !isUnplannedAbsence(a))
+  const unplannedTaken = taken.filter(isUnplannedAbsence)
+  const timeOffGroup = (list: PricedAbsenceRow[]) => {
+    const byKind = new Map<string, { kind: string; count: number; hours: number }>()
+    for (const a of list) {
+      const bucket = byKind.get(a.kind) ?? { kind: a.kind, count: 0, hours: 0 }
+      bucket.count++
+      bucket.hours += a.hours
+      byKind.set(a.kind, bucket)
+    }
+    return {
+      count: list.length,
+      hours: sumHours(list),
+      sickHours: sumHours(list.filter((a) => a.isProtectedSick)),
+      kinds: [...byKind.values()]
+        .map((k) => ({ ...k, hours: Math.round(k.hours * 100) / 100 }))
+        .sort((a, b) => b.hours - a.hours || b.count - a.count),
+    }
   }
-  const absenceHours = Math.round(absences.reduce((s, a) => s + a.hours, 0) * 100) / 100
-  const callIns = absences.filter((a) => a.kind === 'call_in').length
+  // Unplanned only: a Friday booked off weeks ahead isn't a pattern worth flagging.
+  const unplannedByWeekday = [0, 0, 0, 0, 0, 0, 0] // Sun..Sat
+  for (const a of unplannedTaken) {
+    const [y, m, d] = a.date.split('-').map(Number)
+    unplannedByWeekday[new Date(y, m - 1, d).getDay()]++
+  }
+  const absenceHours = sumHours(taken)
+  const callIns = taken.filter((a) => a.kind === 'call_in').length
 
   // --- Requests -------------------------------------------------------------
   const requests = requestResult.rows
   const approved = requests.filter((r: any) => r.status === 'approved')
   const noticeDays = approved
-    .map((r: any) => {
-      const [y, m, d] = r.request_date.split('-').map(Number)
-      return countBusinessDaysBetween(new Date(r.created_at), new Date(y, m - 1, d))
-    })
+    .map((r: any) => countBusinessDaysBetween(dateOnly(r.submitted_on), dateOnly(r.request_date)))
     .filter((n: number) => n >= 0)
   const avgNotice = noticeDays.length
     ? Math.round((noticeDays.reduce((s: number, n: number) => s + n, 0) / noticeDays.length) * 10) / 10
     : null
 
-  // --- Activity log: requests + call-ins, newest first -----------------------
+  // --- Activity log: requests + time off entered by hand, newest first --------
+  // `source` says which storage convention the times follow (request rows and pto_days
+  // rows differ — utils/requestDisplay.ts, utils/ptoDisplay.ts), and `kind` is the
+  // request_type or pto_type, so the page labels both with the shared helpers.
+  // `unplanned` and `sick` are the row's tags, by isUnplannedAbsence() — an approved
+  // time-off request made on the day it's for, or after, is unplanned.
   const activity = [
     ...requests.map((r: any) => ({
       id: `req-${r.id}`,
       date: r.request_date,
-      type: r.request_type,
+      source: 'request',
+      kind: r.request_type,
       status: r.status,
       startTime: r.start_time,
       endTime: r.end_time,
       notes: r.rejection_reason || r.notes || null,
+      unplanned:
+        r.status === 'approved' &&
+        HOUR_CONSUMING_TYPES.includes(r.request_type) &&
+        isUnplannedAbsence({ date: r.request_date, kind: r.request_type, source: 'request', isUnplanned: null, askedOn: r.submitted_on }),
+      sick: r.is_protected_sick === true,
     })),
     ...absences
       .filter((a) => a.source === 'pto_day')
       .map((a, i) => ({
         id: `pto-${a.date}-${i}`,
         date: a.date,
-        type: a.kind === 'call_in' ? 'call_in' : `manual_${a.kind}`,
+        source: 'pto_day',
+        kind: a.kind,
         status: a.kind === 'call_in' ? 'logged' : 'manual',
         startTime: a.startTime,
         endTime: a.endTime,
         notes: a.notes,
+        unplanned: isUnplannedAbsence(a),
+        sick: a.isProtectedSick,
       })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
 
@@ -409,12 +442,28 @@ export default defineEventHandler(async (event) => {
     employee: {
       id: employee.id,
       name: `${employee.last_name}, ${employee.first_name}`,
+      firstName: employee.first_name,
+      lastName: employee.last_name,
       shift: employee.shift_name,
       isActive: employee.is_active,
+      isContractor: employee.is_contractor,
+      startDate: employee.start_date,
+      becameEmployeeOn: employee.became_employee_on,
+      teamName: employee.team_name,
+      // Their open leaving record; null while active, or if deactivated before migration 036.
+      left: employee.left_on
+        ? {
+            lastDay: employee.left_on,
+            reason: employee.left_reason,
+            notes: employee.left_notes,
+            recordedBy: employee.left_recorded_by,
+          }
+        : null,
     },
     leaves,
-    today: fmtDate(today),
+    today: todayStr,
     range: { from, to },
+    rates,
     summary: {
       daysScheduled: totals.days_scheduled ?? 0,
       hoursScheduled: totalHours,
@@ -429,22 +478,20 @@ export default defineEventHandler(async (event) => {
       firstDate: totals.first_date,
       lastDate: totals.last_date,
       functionsWorked: workMix.length,
-      functionsTrained: trained.length,
+      functionsTrained,
       absenceHours,
       callIns,
+      bookedHours: sumHours(booked),
+      bookedCount: booked.length,
     },
     workMix,
     skills: {
-      trained,
-      neverWorked: trained.filter((t) => t.neverWorked),
-      stale: trained.filter((t) => t.stale),
       teamAvgWorked: bench.avg_worked != null ? Number(bench.avg_worked) : null,
-      teamAvgTrained: bench.avg_trained != null ? Number(bench.avg_trained) : null,
-      staleDays: STALE_DAYS,
     },
     attendance: {
-      byKind,
-      byWeekday,
+      planned: timeOffGroup(plannedTaken),
+      unplanned: timeOffGroup(unplannedTaken),
+      unplannedByWeekday,
       totalHours: absenceHours,
       requestsSubmitted: requests.length,
       requestsApproved: approved.length,

@@ -13,6 +13,10 @@ future data loss loud, bounded and recoverable.
 | 4 Detection | Partly: `/api/health` says whether the tables exist. `_meta` is not built |
 | 5 Runbook + tests | The runbook and the persistence test are in "For IT" §3; the full `deploy/k8s/` (app, ingress) is not written |
 
+**Update (2026-10-21):** IT is provisioning a managed CloudNativePG database (backups
+and point-in-time recovery built in). On that cluster it replaces Layers 1 and 3 — see
+`RANCHER-DEPLOYMENT.md` → "For IT" §4. Layers 2 and 4 still apply to the app.
+
 Context for why this exists: `DB-DATA-LOSS-INCIDENT.md`.
 
 ---
