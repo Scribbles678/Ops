@@ -106,6 +106,8 @@ async function runBootstrap() {
   const pool = getPool()
   const client = await pool.connect()
   try {
+    // Setting up may wait for another pod and rebuild an index: the time limit for ordinary work isn't for this.
+    await client.query('SET statement_timeout = 0')
     await client.query('SELECT pg_advisory_lock($1)', [BOOTSTRAP_LOCK_ID])
 
     const schemaReady = await hasUserProfilesTable(client)
@@ -140,7 +142,7 @@ async function runBootstrap() {
     await client.query('SELECT pg_advisory_unlock($1)', [BOOTSTRAP_LOCK_ID])
     console.log('[bootstrap] done')
   } finally {
-    client.release()
+    client.release(true) // not back into the pool: this one has no time limit
   }
 }
 

@@ -84,6 +84,7 @@ Environment variables (all go on the **app** workload):
 | `ADMIN_EMAIL` | **first start only** | The first Super Admin's email |
 | `ADMIN_PASSWORD` | **first start only** | Their first password: at least 8 characters, not `admin123`. Changed after the first sign-in |
 | `ADMIN_NAME` | optional | Display name in the UI (default: `Admin User`) |
+| `DB_STATEMENT_TIMEOUT_MS` | optional | How long one database statement may run before it is stopped (default `30000`, 30 seconds; `0` = no limit). Setup and migrations on startup are never limited |
 
 On first startup the app will:
 1. Create the database schema.
