@@ -1,0 +1,202 @@
+/**
+ * The Supplies arithmetic (utils/supplyMath.ts), checked against numbers worked out by
+ * hand. Pure: no database, no server.   npm run test
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { loadTs } from './load-ts.mjs'
+
+const M = await loadTs('utils/supplyMath.ts')
+const eq = assert.equal
+
+// December 2026: the 7th, 14th, 21st and 28th are Mondays.
+const MON = '2026-12-07', TUE = '2026-12-08', WED = '2026-12-09', THU = '2026-12-10', FRI = '2026-12-11'
+const NEXT_MON = '2026-12-14'
+const CHRISTMAS = { weekdays: [1, 2, 3, 4, 5], closed: ['2026-12-24', '2026-12-25'] }
+const at = (h) => 1_000_000 + h * 3600
+const onHand = (count, receipts, dailyUsage, onDate, days) => M.expectedOnHand({ count, receipts, dailyUsage, onDate, days })
+
+test('working days skip weekends and closed days', () => {
+  eq(M.workingDaysBetween(MON, NEXT_MON), 5)
+  eq(M.workingDaysBetween('2026-12-21', '2026-12-28', CHRISTMAS), 3)
+  eq(M.addWorkingDays('2026-12-23', 1, CHRISTMAS), '2026-12-28')
+  eq(M.subtractWorkingDays('2026-12-28', 1, CHRISTMAS), '2026-12-23')
+})
+
+test('a count due on a closed day is on time until the next day the site works', () => {
+  eq(M.countOnTimeUntil('2026-12-28', CHRISTMAS), '2026-12-28')
+  eq(M.countOnTimeUntil('2026-12-25', CHRISTMAS), '2026-12-28')
+  // A count day the site doesn't normally work (a Sunday count) is not moved.
+  eq(M.countOnTimeUntil('2026-12-27', CHRISTMAS), '2026-12-27')
+})
+
+test('on hand: count, less usage on working days', () => {
+  eq(onHand({ date: MON, qty: 1000 }, [], 100, MON), 1000)
+  eq(onHand({ date: MON, qty: 1000 }, [], 100, FRI), 600)
+  eq(onHand({ date: FRI, qty: 1000 }, [], 100, NEXT_MON), 900)
+  eq(onHand(null, [], 100, MON), null)
+  eq(onHand({ date: MON, qty: 1000 }, [], null, FRI), null)
+})
+
+test('a delivery put away before that day\'s count is not added again', () => {
+  const count = { date: MON, qty: 600, at: at(10) }
+  eq(onHand(count, [{ date: MON, qty: 500, at: at(8) }], 100, TUE), 500)
+  eq(onHand(count, [{ date: MON, qty: 500, at: at(13) }], 100, TUE), 1000)
+  // Already recorded today counts as here now.
+  eq(onHand(count, [{ date: TUE, qty: 50, at: at(30) }], 100, TUE), 550)
+})
+
+test('usage never takes stock below zero and then eats a later delivery', () => {
+  const count = { date: MON, qty: 100 }
+  const receipts = [{ date: NEXT_MON, qty: 500 }]
+  eq(onHand(count, receipts, 100, '2026-12-15'), 400)
+  const chart = M.levelHistory({ from: MON, to: '2026-12-15', counts: [count], receipts, dailyUsage: 100 })
+  eq(chart.at(-1).level, 400)
+})
+
+test('the chart ends at on hand now, for any mix of counts and deliveries', () => {
+  const counts = [{ date: MON, qty: 800, at: at(9) }, { date: NEXT_MON, qty: 640, at: at(9) }]
+  const receipts = [{ date: MON, qty: 200, at: at(7) }, { date: WED, qty: 300, at: at(50) }, { date: NEXT_MON, qty: 120, at: at(12) }, { date: '2026-12-16', qty: 75, at: at(99) }]
+  for (const usage of [0, 37.5, 90, 400]) {
+    const tile = onHand(counts[1], receipts, usage, '2026-12-16')
+    const chart = M.levelHistory({ from: MON, to: '2026-12-16', counts, receipts, dailyUsage: usage })
+    eq(chart.at(-1).level, tile)
+  }
+})
+
+test('a closed day uses nothing', () => {
+  eq(onHand({ date: '2026-12-21', qty: 2000 }, [], 100, '2026-12-28', CHRISTMAS), 1700)
+  eq(onHand({ date: '2026-12-21', qty: 2000 }, [], 100, '2026-12-28'), 1500)
+})
+
+test('the chart and the look ahead skip closed days too', () => {
+  const chart = M.levelHistory({ from: '2026-12-21', to: '2026-12-28', counts: [{ date: '2026-12-21', qty: 2000 }], receipts: [], dailyUsage: 100, days: CHRISTMAS })
+  eq(chart.at(-1).level, 1700)
+  const ahead = M.projectSupply({ today: '2026-12-21', onHand: 300, dailyUsage: 100, min: 0, arrivals: [], days: CHRISTMAS })
+  eq(ahead.runsOutOn, '2026-12-23')
+  eq(M.projectSupply({ today: '2026-12-21', onHand: 400, dailyUsage: 100, min: 0, arrivals: [], days: CHRISTMAS }).runsOutOn, '2026-12-28')
+})
+
+test('the chart uses the usage in force each day', () => {
+  const usage = M.valueOn([{ date: WED, from: 100, to: 10 }], 10)
+  const chart = M.levelHistory({ from: MON, to: FRI, counts: [{ date: MON, qty: 1000 }], receipts: [], dailyUsage: usage })
+  assert.deepEqual(chart.map((d) => d.level), [1000, 900, 800, 790, 780])
+})
+
+test('two counts on one day: the later one stands, in any order given', () => {
+  const counts = [{ date: MON, qty: 640, at: at(15) }, { date: MON, qty: 800, at: at(9) }]
+  eq(M.levelHistory({ from: MON, to: TUE, counts, receipts: [], dailyUsage: 100 }).at(-1).level, 540)
+})
+
+test('a delivery recorded at the very moment of the count is in it', () => {
+  eq(M.inCount({ date: MON, qty: 1, at: at(9) }, { date: MON, qty: 1, at: at(9) }), true)
+  eq(M.inCount({ date: MON, qty: 1, at: at(9) }, { date: MON, qty: 1, at: null }), false)
+})
+
+test('which counts need a note', () => {
+  eq(M.needsVarianceNote(100, 90), false)
+  eq(M.needsVarianceNote(100, 89), true)
+  eq(M.needsVarianceNote(null, 50), false)
+  eq(M.needsVarianceNote(0, 5000, 8000), true)
+  eq(M.needsVarianceNote(0, 3, 50), false)
+  eq(M.needsVarianceNote(0, 0, 50), false)
+})
+
+/** Usage 100 a day, 5 days to arrive, min 1,000, max 3,000: the table Michael approved. */
+const assess = (level, { onOrder = 0, arrivals = [], min = 1000, usage = 100, lead = 5, days } = {}) => {
+  const projection = M.projectSupply({ today: MON, onHand: level, dailyUsage: usage, min, arrivals, days })
+  return M.assessSupply({ today: MON, projection, onHand: level, onOrder, min, dailyUsage: usage, leadDays: lead, days })
+}
+const toOrder = (counted, onOrder = 0, p = {}) =>
+  M.suggestOrder({ uom: 'each', case_pack: null, pallet_cases: null, order_unit: 'uom', order_unit_size: null, counted, onOrder, min: 1000, max: 3000, moq: null, ...p })
+
+test('status and To order use one meaning of min', () => {
+  eq(assess(2600).status, 'ok')
+  eq(assess(1900).status, 'ok')
+  eq(assess(1500).status, 'order_soon')
+  eq(assess(1100).status, 'order_soon')
+  eq(assess(1000).status, 'order_now')
+  eq(assess(1000).orderBy, MON)
+  eq(assess(400).status, 'critical')
+  for (let level = 0; level <= 3000; level += 50) {
+    for (const onOrder of [0, 300, 1500]) {
+      const s = assess(level, { onOrder, arrivals: onOrder ? [{ date: FRI, qty: onOrder }] : [] }).status
+      const suggests = !!toOrder(level, onOrder)
+      // Whenever To order would order it, the status says so (or worse); when it says Order now, To order agrees.
+      if (suggests) assert.ok(['order_now', 'critical'].includes(s), `${level}+${onOrder}: ${s}`)
+      if (s === 'order_now') assert.ok(suggests, `${level}+${onOrder}`)
+    }
+  }
+})
+
+test('what is on order covers it, or does not', () => {
+  eq(assess(800, { onOrder: 2000, arrivals: [{ date: FRI, qty: 2000 }] }).status, 'on_order')
+  // It runs out on Wednesday; the delivery is Friday.
+  eq(assess(250, { onOrder: 2000, arrivals: [{ date: FRI, qty: 2000 }] }).status, 'critical')
+  // Overdue: still counted as on order (never ordered twice), but not as arriving.
+  eq(assess(800, { onOrder: 2000 }).status, 'on_order')
+})
+
+test('critical means out before a new order could land', () => {
+  eq(assess(500).status, 'critical')
+  eq(assess(600).status, 'order_now')
+  eq(assess(0).status, 'critical')
+})
+
+test('min 0 still warns before it runs out', () => {
+  eq(assess(601, { min: 0 }).status, 'order_soon')
+  eq(assess(450, { min: 0 }).status, 'critical')
+  assert.ok(assess(601, { min: 0 }).orderBy)
+})
+
+test('a min too low for the vendor suggests a better one', () => {
+  eq(M.suggestedMin({ min: 1000, dailyUsage: 100, leadDays: 5 }), null)
+  eq(M.suggestedMin({ min: 300, dailyUsage: 100, leadDays: 5 }), 1000)
+  eq(M.suggestedMin({ min: 0, dailyUsage: 0, leadDays: 5 }), null)
+})
+
+test('the run-out day is right for decimal usages', () => {
+  for (const usage of [0.1, 0.15, 0.7, 1.1, 2.3, 33.33]) {
+    for (const days of [3, 7, 11]) {
+      const p = M.projectSupply({ today: MON, onHand: Math.round(usage * days * 100) / 100, dailyUsage: usage, min: 0, arrivals: [] })
+      eq(p.runsOutOn, M.addWorkingDays(MON, days - 1), `${usage} x ${days}`)
+    }
+  }
+})
+
+test('usage the counts show', () => {
+  const counts = [{ date: MON, qty: 1000, at: at(9) }, { date: NEXT_MON, qty: 900, at: at(200) }]
+  eq(M.usageSeen(counts, [{ date: WED, qty: 400, at: at(60) }]).perDay, 100)
+  // Delivered on the second count's day, before it was counted: part of what was used from.
+  eq(M.usageSeen(counts, [{ date: NEXT_MON, qty: 400, at: at(190) }]).perDay, 100)
+  eq(M.usageSeen(counts, [{ date: NEXT_MON, qty: 400, at: at(210) }]).perDay, 20)
+  eq(M.usageSeen(counts.slice(0, 1), []), null)
+  // Five counts: only the last three periods, so the first (300 a day) is left out.
+  const five = [3000, 1500, 1400, 1300, 1200].map((qty, i) => ({ date: M.addDaysISO(MON, 7 * i), qty }))
+  assert.deepEqual([M.usageSeen(five, []).perDay, M.usageSeen(five, []).periods.length], [20, 3])
+})
+
+test('a setting as it was on a day', () => {
+  const min = M.valueOn([{ date: WED, from: 400, to: 450 }, { date: FRI, from: 450, to: 100 }], 100)
+  eq(min(TUE), 400); eq(min(WED), 450); eq(min(THU), 450); eq(min(NEXT_MON), 100)
+  eq(M.valueOn([], 75)(MON), 75)
+})
+
+test('To order: whole cases, at least one, at least the minimum order', () => {
+  const cases = { order_unit: 'case', order_unit_size: 4, case_pack: 4, min: 24, max: 72 }
+  assert.deepEqual(toOrder(20, 0, cases), { units: 13, qty: 52, position: 20 })
+  eq(toOrder(20, 100, cases), null)
+  eq(toOrder(25, 0, cases), null)
+  eq(toOrder(10, 0, { ...cases, max: 11, min: 10 }).units, 1)
+  eq(toOrder(20, 0, { ...cases, moq: 20 }).units, 20)
+  eq(toOrder(20, 0, { ...cases, order_unit_size: null }), null)
+})
+
+test('lead time: the slowest of the last three, or the vendor\'s own until there are three', () => {
+  const o = (n) => ({ ordered_on: MON, received_on: M.addWorkingDays(MON, n) })
+  assert.deepEqual(M.planningLeadTime([o(3), o(6), o(4), o(20)], 5), { days: 6, basis: 'recent', recent: [3, 6, 4] })
+  eq(M.planningLeadTime([o(3)], 5).days, 5)
+  eq(M.planningLeadTime([], null).days, M.ASSUMED_LEAD_TIME_DAYS)
+  // Ordered Wed Dec 23, received Mon Dec 28, closed Thursday and Friday: one working day.
+  eq(M.planningLeadTime([{ ordered_on: '2026-12-23', received_on: '2026-12-28' }], null, CHRISTMAS).days, 1)
+})

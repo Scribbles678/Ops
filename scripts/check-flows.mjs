@@ -1,0 +1,224 @@
+/**
+ * The Supplies jobs a mistake would hurt most, done in a real browser: counting through
+ * lost Wi-Fi, ordering exactly what's on screen, a number changed days later. Part of
+ * `npm run check`; on its own against a running app with the mock site:
+ *
+ *   node scripts/check-flows.mjs --base http://localhost:3005
+ *
+ * It changes the mock site's data (npm run seed:supplies builds it again).
+ */
+import { existsSync } from 'node:fs'
+
+const at = process.argv.indexOf('--base')
+const BASE = at > 0 ? process.argv[at + 1] : 'http://localhost:3000'
+const { chromium } = await import('playwright-core').catch(() => { console.error('Run: npm i --no-save playwright-core'); process.exit(1) })
+const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => existsSync(p))
+const browser = await chromium.launch({ executablePath, headless: true })
+
+let failed = 0
+const say = (what, ok, detail = '') => {
+  if (!ok) failed++
+  console.log(`  ${ok ? 'ok      ' : 'NOT OK  '}${what}${detail ? ` (${detail})` : ''}`)
+}
+let people = 0
+const signIn = async (phone, email = 'supplies@mock.dc.example.com') => {
+  const context = await browser.newContext({
+    viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: !!phone, hasTouch: !!phone,
+    extraHTTPHeaders: { 'x-real-ip': `10.70.0.${++people}` },
+  })
+  await context.request.post(`${BASE}/api/auth/login`, { data: { email, password: 'testpass123' } })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => say('no script errors', false, e.message.split('\n')[0]))
+  return { page, context }
+}
+const settle = (page, ms = 900) => page.waitForTimeout(ms)
+const openVendor = async (page, name) => {
+  await page.goto(`${BASE}/supplies?tab=count`, { waitUntil: 'networkidle', timeout: 60000 })
+  await page.getByRole('button', { name: new RegExp(name) }).click()
+  await settle(page, 300)
+}
+const box = (page, i) => page.locator('[data-count-box] input').nth(i)
+const type = async (input, value) => { await input.fill(value); await input.press('Enter') }
+const onDevice = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('kept:')).length)
+
+const countingWithoutWifi = async () => {
+  const { page, context } = await signIn('phone')
+  await openVendor(page, 'CleanSource')
+  await context.setOffline(true)
+  await type(box(page, 0), '31')
+  await settle(page)
+  say('count: Enter moves to the next box', await box(page, 1).evaluate((e) => e === document.activeElement))
+  await type(box(page, 1), '7')
+  await settle(page)
+  say('count: offline, it says what is waiting', await page.getByText('2 waiting to save').isVisible())
+  say('count: and keeps it on the device', (await onDevice(page)) === 1)
+  await context.setOffline(false)
+  await settle(page, 2500)
+  say('count: back online, it sends by itself', !(await page.getByText('waiting to save').isVisible()) && (await onDevice(page)) === 0)
+  const third = await box(page, 2).getAttribute('id')
+  await context.setOffline(true)
+  await type(box(page, 2), '12')
+  await settle(page)
+  await context.setOffline(false)
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: /CleanSource/ }).click()
+  await settle(page)
+  say('count: typed offline, then the page reloaded: still there', (await page.locator(`#${third}`).inputValue()) === '12')
+  await type(box(page, 3), '1.234')
+  await settle(page, 300)
+  say('count: a number that can\'t be saved says why', await page.getByText('At most 2 decimal places').isVisible())
+}
+
+const orderingWhatIsOnScreen = async () => {
+  const { page } = await signIn()
+  await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
+  const card = page.locator('section[aria-label^="To order from"]').first()
+  const input = card.locator('input[type=number]').first()
+  let down = true, sent = null
+  await page.route('**/api/supply-order-suggestions/*', (r) => r.request().method() === 'PUT' && down
+    ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Server trouble"}' }) : r.continue())
+  await page.route('**/place', (r) => {
+    sent = JSON.parse(r.request().postData())
+    return r.fulfill({ status: 409, contentType: 'application/json', body: '{"message":"Refused for the check"}' })
+  })
+  await input.fill('50')
+  await card.getByRole('button', { name: 'Review and place' }).click()
+  await settle(page)
+  say('order: a quantity that didn\'t save stops it', await card.getByText("A quantity hasn't saved").isVisible() && !(await page.locator('[role=dialog]').count()))
+  down = false
+  await card.getByRole('button', { name: 'Retry' }).click()
+  await settle(page)
+  await card.getByRole('button', { name: 'Review and place' }).click()
+  await settle(page, 500)
+  const dialog = page.locator('[role=dialog]')
+  say('order: the window shows the new quantity', /\b50\b/.test(await dialog.innerText()))
+  await dialog.getByRole('button', { name: 'Place order' }).click()
+  await settle(page, 500)
+  say('order: it carries its own id, so a repeat makes one order', /^[0-9a-f-]{36}$/.test(sent?.request_id ?? ''))
+  say('order: a refusal shows in the window', await dialog.getByText('Refused for the check').isVisible())
+}
+
+const tabsAgree = async () => {
+  const { page } = await signIn()
+  const toOrder = async () => Number(/(\d+)/.exec(await page.getByRole('button', { name: /^To order/ }).first().innerText())?.[1])
+  await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
+  const before = await toOrder()
+  await page.getByRole('button', { name: 'Count', exact: true }).click()
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: /Summit Industrial/ }).click()
+  await settle(page, 300)
+  await type(box(page, 0), '0')
+  await settle(page)
+  await page.getByRole('button', { name: 'Orders', exact: true }).click()
+  await settle(page, 1200)
+  const after = await toOrder()
+  say('tabs: what was just counted low is on Orders, no reload', after === before + 1, `${before}, then ${after}`)
+  await page.goBack()
+  await settle(page, 400)
+  say('tabs: Back goes to the tab before', /tab=count/.test(page.url()))
+}
+
+const changedDaysLater = async () => {
+  const { page } = await signIn()
+  await openVendor(page, 'Great Lakes')
+  const was = await box(page, 1).inputValue()
+  await type(box(page, 1), '9')
+  await settle(page, 500)
+  say('count: a change on a later day asks "typo, or counted again?"', /counted again/i.test(await page.locator('[role=dialog]').innerText()))
+  await page.keyboard.press('Escape')
+  await settle(page, 300)
+  say('count: Escape puts the old number back', (await box(page, 1).inputValue()) === was)
+}
+
+/** Press and hold as long as a finger does: something that moves in between loses the press. */
+const press = async (page, button) => {
+  const b = await button.boundingBox()
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+}
+
+const buttonsStayPut = async () => {
+  const { page } = await signIn('phone')
+  let taken = 0
+  await openVendor(page, 'OfficeLine')
+  for (let i = 0; i < 4; i++) {
+    const before = await page.getByLabel('Vendor', { exact: true }).inputValue()
+    const boxes = page.locator('[data-count-box] input')
+    await boxes.nth((await boxes.count()) - 1).fill(String(20 + i))
+    await press(page, page.getByRole('button', { name: 'Next vendor' }))
+    await settle(page, 500)
+    if ((await page.getByLabel('Vendor', { exact: true }).inputValue()) !== before) taken++
+    if (await page.locator('[role=dialog]').count()) await page.keyboard.press('Escape')
+  }
+  say('count: Next vendor right after typing works every time', taken === 4, `${taken} of 4`)
+}
+
+const datesTypedByHand = async () => {
+  const { page } = await signIn()
+  await page.goto(`${BASE}/supplies?tab=orders&view=on-the-way`, { waitUntil: 'networkidle', timeout: 60000 })
+  const saved = []
+  page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/supply-orders/')) saved.push(JSON.parse(r.postData()).confirmed_arrival) })
+  const input = page.locator('input[type=date]').nth(2)
+  const year = new Date().getFullYear() + 1
+  await input.click({ position: { x: 14, y: 12 } })
+  await page.keyboard.type(`1228${year}`, { delay: 120 })
+  await settle(page, 1300)
+  say('orders: a date typed by hand waits until it is finished', saved.length === 0, saved.join(', '))
+  await page.keyboard.press('Enter')
+  await settle(page)
+  say('orders: then exactly that date is saved, once', saved.length === 1 && saved[0] === `${year}-12-28`, saved.join(', '))
+}
+
+const newerNumbersStand = async () => {
+  const [mine, theirs] = [await signIn('phone'), await signIn(false, 'supervisor@mock.dc.example.com')]
+  await openVendor(mine.page, 'SafeHands')
+  const input = box(mine.page, 4)
+  const id = (await input.getAttribute('id')).replace('count-', '')
+  const api = (path) => theirs.context.request.get(`${BASE}${path}`).then((r) => r.json())
+  const count = (await api('/api/supply-counts')).counts[0].id
+  await mine.context.setOffline(true)
+  await type(input, '5')
+  await settle(mine.page)
+  await theirs.context.request.put(`${BASE}/api/supply-counts/${count}/lines/${id}`, { data: { counted_qty: 7 } })
+  await mine.context.setOffline(false)
+  await settle(mine.page, 2500)
+  const now = (await api(`/api/supply-counts/${count}`)).lines.find((l) => l.id === id)
+  say("count: a number typed offline doesn't replace a newer one", now.counted_qty === 7, String(now.counted_qty))
+  say('count: and it says whose is newer', await mine.page.getByText('Counted as 7 by Chris Alvarez').isVisible())
+  await mine.page.getByRole('button', { name: 'Undo' }).click()
+  say('count: Undo shows the newer number', (await input.inputValue()) === '7')
+}
+
+const slowRefresh = async () => {
+  const { page } = await signIn('phone')
+  await openVendor(page, 'Lakeshore')
+  let slow = false
+  await page.route(/\/api\/supply-counts\/[0-9a-f-]{36}$/, async (r) => {
+    if (!slow || r.request().method() !== 'GET') return r.continue()
+    const answer = await r.fetch()
+    await new Promise((ok) => setTimeout(ok, 1500))
+    return r.fulfill({ response: answer })
+  })
+  slow = true
+  const was = await box(page, 3).inputValue()
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await settle(page, 200)
+  const value = String(Number(was || 0) + 1)
+  await box(page, 3).fill(value)
+  await box(page, 3).press('Enter')
+  await settle(page, 400)
+  // Counted on an earlier day: it asks first.
+  const fix = page.getByRole('button', { name: /^Fixing/ })
+  if (await fix.count()) await fix.click()
+  await settle(page, 2500)
+  say('count: a slow refresh doesn\'t undo what was just saved', (await box(page, 3).inputValue()) === value)
+}
+
+await Promise.all([countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh].map((flow) =>
+  flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
+// By itself: it walks through the vendors the others are counting.
+await buttonsStayPut().catch((e) => say('buttonsStayPut', false, e.message.split('\n')[0]))
+await browser.close()
+process.exit(failed ? 1 : 0)

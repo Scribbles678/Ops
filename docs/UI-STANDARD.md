@@ -1,0 +1,87 @@
+# The UI standard
+
+How every screen in this app looks and behaves. Short on purpose: when a screen needs
+something this page doesn't answer, decide it once, here. The method for bringing a page up
+to it is in [UI-CLEANUP.md](./UI-CLEANUP.md). Adapted in December 2026 from what worked in
+Michael's Signal Studio project; this app keeps its light look.
+
+**The aim:** clean, simple, obvious to someone standing in an aisle with a phone. The next
+thing to do is on screen without scrolling; everything else waits behind a click.
+
+## The rules
+
+1. **No sideways scrolling, ever** — not the page, not a box inside it, from 320 px to a
+   wide monitor. `npm run check:screens` fails if anything scrolls sideways. No `min-w-[…]`,
+   no `overflow-x-auto`, no `whitespace-nowrap` on text that can be long.
+2. **One layout for every width.** Not a desktop table beside a phone card list. Fold it.
+3. **What needs doing comes first.** Late and critical at the top. History, settings and
+   explanations are a click away.
+4. **One main button per screen or window** (`btn-main`). Everything else is `btn-line`.
+   Red (`btn-danger`) only destroys or writes off. A link reads as a link (`link`).
+5. **Fingers:** 44 px tall on a phone, 36 px from 640 px. Text in boxes is 16 px on a phone
+   (iPhones zoom in on less). The classes do both.
+6. **Few words.** One short line under a title at most. How something is worked out goes
+   behind the ⓘ (`UiHelpButton`). No sentence that repeats what the screen already shows.
+7. **Plain words.** "Minimum order", not MoQ. "Counted in", not UofM. "Expected", not ETA.
+   "Late", not overdue. Say what happens: "Cancel the rest", not "Close".
+8. **Color never says something alone.** Green done or fine, orange someone should act, red
+   late or out, blue under way, gray a fact — and always with the word.
+9. **Say why.** A disabled button has its reason as text beside it, never only in a `title`.
+   Something that failed says so in the server's words, with Try again.
+10. **Nothing typed is ever lost silently.** Boxes that save on their own use `useBoxSave`
+    and show Saved or the reason. Windows close only by a button or Escape.
+11. **The number on screen is the number that's used.** A button that sends quantities waits
+    for their boxes, and the server checks what was seen.
+12. **Accessible:** every box has a label, text is at least 4.5 : 1 (gray-600 or darker on
+    white), focus is visible and comes back where it was, status is announced.
+
+## The pieces
+
+| Piece | Use | Where |
+|---|---|---|
+| Page | `min-h-screen bg-gray-50` › `mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8` | `pages/supplies/index.vue` |
+| `UiPageHeader` | title, one line, Back, actions (a Menu on a phone) | every page |
+| `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`) | Supplies |
+| `UiSegments` | views inside a tab (`?view=`), or an either/or choice | Orders |
+| `UiStatTile` | a headline number; with `action` the whole tile opens what it counts | Overview |
+| `UiBadge` | a status in a word: `good` `act` `bad` `info` `none` | Orders |
+| `UiLoadState` | Loading… / why it failed + Try again | every read |
+| `UiModal`, `UiConfirmDialog` | windows. Never `alert()` or `confirm()` | |
+| `UiNumberBox` | a number that saves on its own | Count, Setup |
+| `UiHelpButton` | the ⓘ | Count |
+| `.panel` | white box, gray border, no shadow | |
+| `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
+| `.field` `.field-label` `.form-error` | boxes, their labels, a window's error | |
+| `.table-std` | the one table (below) | Past counts |
+
+**The table.** `<table class="table-std">` in a `.panel overflow-hidden`. Give each header
+cell a width in % (they add up to 100). Numbers take `num`. A second line in a cell is
+`<span class="sub">`. The name is `<th scope="row">`. Below 768 px a row folds by itself: the
+name first, then the other cells, each with its `data-label`; `fold-main` gives a cell a line
+of its own, `fold-side` puts it at the right. 25 rows, then "Show more". No row stripes, no
+capitals, no pills except a status.
+
+**Sizes.** Text 13, 14, 15 (names in a list), 16 (section titles), 20–24 (page title, headline
+numbers). Nothing under 12. Space 4, 8, 12, 16, 24.
+
+**Dates** read "Mon, Dec 21" (`dayLabel`). **Money** is `money()` for totals and `unitPrice()`
+for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
+
+## Before a page is done
+
+- [ ] 320, 390, 768, 1024 and 1440 px looked at with lifelike data; nothing scrolls sideways
+- [ ] The main job takes the fewest clicks it can, on a phone too
+- [ ] One `btn-main`; the rest `btn-line` or `link`; red only destroys
+- [ ] Header, tabs, tables, badges and tiles are the shared pieces
+- [ ] No paragraph on the page; the ⓘ says how
+- [ ] Loading, empty, failed and offline each say what they are
+- [ ] Keyboard: Tab order makes sense, Enter does the obvious thing, Escape closes
+- [ ] No console errors; `npm run check` passes
+- [ ] Its doc says what is now true
+
+## Pages that have passed
+
+| Page | When |
+|---|---|
+| Supplies: every tab, a supply's page | Dec 26, 2026 |
+| Purchase requests (Team Leads) | Dec 26, 2026 |

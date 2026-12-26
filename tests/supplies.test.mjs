@@ -1,0 +1,318 @@
+/**
+ * Supplies, through the real API on a throwaway database: the rules a wrong stock number,
+ * a lost record or another site's data would come from. Run by `npm run check`.
+ */
+import test, { before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { ready, db, sql, one, as, makeSite } from './helpers.mjs'
+
+const eq = assert.equal
+const ok = (r, status = 200) => { eq(r.status, status, JSON.stringify(r.body)); return r.body }
+const skip = ready ? false : 'needs a running app: npm run check'
+
+let site, other, coord, boss, lead, stranger, vendor, today
+const supply = {} // name -> id
+
+const count = async () => ok(await coord('GET', `/api/supply-counts/${(await coord('GET', '/api/supply-counts')).body.counts[0].id}`))
+const line = async (name) => { const c = await count(); return { ...c.lines.find((l) => l.supply_id === supply[name]), count_id: c.id } }
+const enter = async (name, body) => { const l = await line(name); return coord('PUT', `/api/supply-counts/${l.count_id}/lines/${l.id}`, body) }
+const outlook = async (name) => ok(await coord('GET', '/api/supply-outlook')).supplies.find((s) => s.id === supply[name])
+const toOrder = async () => ok(await coord('GET', '/api/supply-order-suggestions'))
+const order = async (name, qty, extra = {}) => ok(await coord('POST', '/api/supply-orders', { vendor_id: vendor, ordered_on: today, lines: [{ supply_id: supply[name], qty_ordered: qty }], ...extra }))
+const receive = (o, qty, extra = {}) => coord('POST', `/api/supply-orders/${o.id}/receive`, { received_on: today, lines: [{ line_id: o.lines[0].id, qty }], ...extra })
+const lastLog = async () => (await one('SELECT summary FROM supply_log WHERE site_id = $1 ORDER BY created_at DESC LIMIT 1', [site.siteId])).summary
+/** Move a counted line's days back, as if it had been counted `days` ago. */
+const age = (id, days) => db.query(
+  `UPDATE supply_count_lines SET first_counted_on = first_counted_on - $2::int, stock_on = stock_on - $2::int,
+     stock_at = stock_at - make_interval(days => $2), counted_at = counted_at - make_interval(days => $2) WHERE id = $1`, [id, days])
+
+before(async () => {
+  if (!ready) return
+  await db.connect()
+  site = await makeSite('Check DC', ['supervisor', 'coordinator', 'lead', 'kiosk'])
+  other = await makeSite('Other DC', ['supervisor'])
+  ;[coord, boss, lead, stranger] = await Promise.all([as(site.coordinator), as(site.supervisor), as(site.lead), as(other.supervisor)])
+  vendor = ok(await coord('POST', '/api/supply-vendors', { name: 'Boxes Inc', lead_time_days: 5 })).id
+  for (const [name, more] of Object.entries({
+    Shipper: { min_qty: 1000, max_qty: 3000, daily_usage: 100, price: 0.5 },
+    Tape: { uom: 'roll', min_qty: 24, max_qty: 72, daily_usage: 2, price: 3, case_pack: 4, order_unit: 'case', order_unit_size: 4 },
+    Label: { uom: 'roll', min_qty: 10, max_qty: 200, daily_usage: 5, price: 10 },
+    Glove: { uom: 'box', min_qty: 20, max_qty: 100, daily_usage: 4, price: 9 },
+  })) supply[name] = ok(await coord('POST', '/api/supplies', { name, vendor_id: vendor, uom: 'each', ...more })).id
+  today = ok(await coord('GET', '/api/supply-counts')).today
+})
+after(() => db?.end())
+
+test('a delivery put away before the count is not added on top; one after it is', { skip }, async () => {
+  const o = await order('Label', 80)
+  ok(await receive(o, 30))
+  ok(await coord('POST', '/api/supply-counts'))
+  ok(await enter('Label', { counted_qty: 100 }))
+  eq((await outlook('Label')).on_hand, 100)
+  ok(await receive(o, 50))
+  eq((await outlook('Label')).on_hand, 150)
+})
+
+test('the count puts what is at or below min on To order, and the status agrees', { skip }, async () => {
+  eq(ok(await enter('Shipper', { counted_qty: 1000 })).to_order_qty, 2000)
+  eq(ok(await enter('Tape', { counted_qty: 20 })).to_order_qty, 52)
+  eq(ok(await enter('Glove', { counted_qty: 60 })).to_order_qty, null)
+  eq((await outlook('Shipper')).status, 'order_now')
+  eq((await outlook('Glove')).status, 'ok')
+  const c = await count()
+  assert.ok(c.finished_at)
+  eq(c.finished_by_name, 'Check DC coordinator')
+})
+
+test('an order goes only with the quantities that were on screen, and once', { skip }, async () => {
+  const { lines } = await toOrder()
+  const seen = Object.fromEntries(lines.map((l) => [l.id, l.qty]))
+  const wrong = await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor, expected: { ...seen, [lines[0].id]: 5 } })
+  eq(wrong.status, 409)
+  eq((await toOrder()).lines.length, 2)
+  const placed = ok(await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor, expected: seen, request_id: randomUUID() }))
+  eq(placed.order.lines.length, 2)
+  eq((await toOrder()).lines.length, 0)
+  // The reply was lost and the button pressed again: the same order, not an error.
+  const { request_id } = await one('SELECT request_id FROM supply_orders WHERE id = $1', [placed.order.id])
+  eq(ok(await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor, expected: seen, request_id })).order.id, placed.order.id)
+  eq((await outlook('Shipper')).status, 'on_order')
+})
+
+test('the same press sent twice makes one order and one delivery', { skip }, async () => {
+  const request_id = randomUUID()
+  const a = await order('Glove', 40, { request_id })
+  const b = await order('Glove', 40, { request_id })
+  eq(a.id, b.id)
+  const again = { request_id: randomUUID() }
+  ok(await receive(a, 15, again))
+  eq(ok(await receive(a, 15, again)).lines[0].qty_received, 15)
+  // Someone else recorded one since this page was opened.
+  const stale = await coord('POST', `/api/supply-orders/${a.id}/receive`, { received_on: today, lines: [{ line_id: a.lines[0].id, qty: 15, received: 0 }] })
+  eq(stale.status, 409)
+  assert.match(stale.body.message, /15 box so far/)
+})
+
+test('a delivery typed wrong is corrected: stock, order and record all follow', { skip }, async () => {
+  const before = (await outlook('Glove')).on_hand
+  const o = await order('Glove', 50)
+  const full = ok(await receive(o, 500))
+  eq(full.status, 'received')
+  eq((await outlook('Glove')).on_hand, before + 500)
+  const d = full.deliveries[0]
+  eq((await coord('PUT', `/api/supply-orders/${o.id}/deliveries/${d.id}`, { qty: 40 })).status, 400, 'a reason is required')
+  const fixed = ok(await coord('PUT', `/api/supply-orders/${o.id}/deliveries/${d.id}`, { qty: 40, reason: 'Extra zero' }))
+  eq(fixed.status, 'partial')
+  eq(fixed.lines[0].qty_received, 40)
+  eq((await outlook('Glove')).on_hand, before + 40)
+  assert.match(await lastLog(), /Glove 500 → 40 box — "Extra zero"\. The order is open again/)
+  const kept = await one('SELECT voided_by_name, void_reason, qty::float8 FROM supply_receipts WHERE id = $1', [d.id])
+  assert.deepEqual(kept, { voided_by_name: 'Check DC coordinator', void_reason: 'Extra zero', qty: 500 })
+  eq((await coord('PUT', `/api/supply-orders/${o.id}/deliveries/${d.id}`, { qty: 1, reason: 'x' })).status, 409)
+  const year = Number(today.slice(0, 4))
+  const spend = ok(await coord('GET', `/api/supply-reports?year=${year}`)).spend.by_vendor[0].total
+  // 80 labels at 10, 15 + 40 gloves at 9.
+  eq(spend, 80 * 10 + 55 * 9)
+})
+
+test('canceling an order puts what is still needed back on To order', { skip }, async () => {
+  const open = ok(await coord('GET', '/api/supply-orders')).orders.find((o) => o.lines.length === 2)
+  eq((await coord('POST', `/api/supply-orders/${open.id}/close`, {})).status, 400)
+  ok(await coord('POST', `/api/supply-orders/${open.id}/close`, { reason: 'Vendor is out' }))
+  const { lines } = await toOrder()
+  assert.deepEqual(lines.map((l) => [l.supply_name, l.qty, l.estimated]), [['Shipper', 2000, true], ['Tape', 52, true]])
+})
+
+test('a number changed days later: a typo keeps its day, a recount is today\'s', { skip }, async () => {
+  const l = await line('Label')
+  await age(l.id, 2)
+  const typo = ok(await enter('Label', { counted_qty: 101 }))
+  assert.notEqual(typo.stock_on, today)
+  const again = ok(await enter('Label', { counted_qty: 90, recount: true }))
+  eq(again.stock_on, today)
+  eq(again.first_counted_on, typo.first_counted_on, 'the On time badge does not move')
+  eq((await outlook('Label')).on_hand, 90)
+  assert.match(await lastLog(), /again on .*90 roll, was 101/)
+})
+
+test('correcting an on-time count days later leaves it on time, with who finished it', { skip }, async () => {
+  const c = await count()
+  await db.query('UPDATE supply_counts SET due_date = due_date - 7, count_date = count_date - 7 WHERE id = $1', [c.id])
+  const { due } = await one('SELECT due_date::text AS due FROM supply_counts WHERE id = $1', [c.id])
+  await db.query('UPDATE supply_count_lines SET first_counted_on = $2, stock_on = $2 WHERE count_id = $1', [c.id, due])
+  await db.query('UPDATE supply_count_lines SET expected_qty = 60 WHERE count_id = $1 AND supply_id = $2', [c.id, supply.Glove])
+  const l = c.lines.find((x) => x.supply_id === supply.Glove)
+  const put = (body) => boss('PUT', `/api/supply-counts/${c.id}/lines/${l.id}`, body)
+  eq(ok(await put({ counted_qty: 40 })).count.finished_at, null, 'needs a note now')
+  const done = ok(await put({ note: 'Miscounted the top shelf' })).count
+  assert.ok(done.finished_at)
+  eq(done.finished_on, due)
+  eq(done.finished_by_name, 'Check DC coordinator')
+  assert.match(await lastLog(), /complete — .* on time/)
+})
+
+test('a number kept on the device through lost Wi-Fi is dated when it was typed', { skip }, async () => {
+  ok(await coord('POST', '/api/supply-counts'))
+  const c = await count()
+  await db.query('UPDATE supply_counts SET count_date = count_date - 3 WHERE id = $1', [c.id])
+  const typed = new Date(Date.now() - 26 * 3_600_000)
+  const r = ok(await enter('Glove', { counted_qty: 44, typed_ago: 26 * 3600 }))
+  const { d } = await one(`SELECT ($1::timestamptz AT TIME ZONE 'America/Chicago')::date::text AS d`, [typed.toISOString()])
+  eq(r.first_counted_on, d)
+  // Too old to trust: it counts as entered now.
+  eq(ok(await enter('Label', { counted_qty: 95, typed_ago: 90 * 3600 })).first_counted_on, today)
+})
+
+test('a number typed over one the page had not seen is refused, however long ago', { skip }, async () => {
+  const l = await line('Label')
+  ok(await boss('PUT', `/api/supply-counts/${l.count_id}/lines/${l.id}`, { counted_qty: 88, note: 'Top shelf' }))
+  for (const typed_ago of [2, 3600]) {
+    const late = await enter('Label', { counted_qty: 40, was: l.counted_qty, typed_ago })
+    eq(late.status, 409)
+    assert.match(late.body.message, /Counted as 88 by Check DC supervisor/)
+  }
+  eq((await enter('Label', { note: 'Mine', was: null })).status, 409)
+  eq((await line('Label')).counted_qty, 88)
+  eq((await line('Label')).note, 'Top shelf')
+  ok(await enter('Label', { counted_qty: 87, was: 88 }))
+})
+
+test('fixing a typo after the delivery came does not order it all again', { skip }, async () => {
+  ok(await enter('Tape', { counted_qty: 20 }))
+  eq((await toOrder()).lines.find((l) => l.supply_name === 'Tape').qty, 52)
+  const { order: o } = ok(await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor }))
+  ok(await coord('POST', `/api/supply-orders/${o.id}/receive`, { received_on: today, lines: o.lines.map((l) => ({ line_id: l.id, qty: l.qty_ordered })) }))
+  eq((await line('Tape')).delivered_since, true, 'the page asks: typo, or counted again?')
+  eq(ok(await enter('Tape', { counted_qty: 22 })).to_order_qty, null)
+  eq((await outlook('Tape')).on_hand, 74)
+  // Counted again with the delivery on the shelf: that is all there is.
+  ok(await enter('Tape', { counted_qty: 73, recount: true }))
+  eq((await outlook('Tape')).on_hand, 73)
+})
+
+test('a correction to an old number leaves what was added since from the estimate', { skip }, async () => {
+  const l = await line('Tape')
+  ok(await enter('Tape', { counted_qty: 30, recount: true }))
+  // As if counted a week ago, with nothing delivered since.
+  await db.query("UPDATE supply_receipts SET voided_at = now(), void_reason = 'check' WHERE supply_id = $1 AND voided_at IS NULL", [supply.Tape])
+  await db.query('UPDATE supply_count_lines SET stock_on = stock_on - 7, stock_at = stock_at - interval \'7 days\' WHERE id = $1', [l.id])
+  eq((await outlook('Tape')).on_hand, 20)
+  const added = ok(await coord('POST', '/api/supply-order-suggestions', { supply_ids: [supply.Tape] })).lines.find((x) => x.supply_name === 'Tape')
+  eq(added.estimated, true)
+  ok(await enter('Tape', { counted_qty: 29 }))
+  assert.ok((await toOrder()).lines.some((x) => x.supply_name === 'Tape'))
+})
+
+test('a delivery moved to a later day still counts', { skip }, async () => {
+  const o = await order('Label', 40)
+  const { d: before } = await one('SELECT ($1::date - 3)::text AS d', [today])
+  await db.query('UPDATE supply_orders SET ordered_on = $2 WHERE id = $1', [o.id, before])
+  const got = ok(await receive(o, 40, { received_on: before })).deliveries[0]
+  await db.query("UPDATE supply_receipts SET created_at = created_at - interval '3 days' WHERE id = $1", [got.id])
+  ok(await enter('Label', { counted_qty: 30, recount: true }))
+  eq((await outlook('Label')).on_hand, 30)
+  ok(await coord('PUT', `/api/supply-orders/${o.id}/deliveries/${got.id}`, { qty: 40, received_on: today, reason: 'Wrong day' }))
+  eq((await outlook('Label')).on_hand, 70)
+})
+
+test('a counted supply keeps its unit', { skip }, async () => {
+  const r = await boss('PUT', `/api/supplies/${supply.Shipper}`, { uom: 'box' })
+  eq(r.status, 409)
+  assert.match(r.body.message, /Add a new supply/)
+  ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { description: 'Still editable' }))
+})
+
+test('order dates: no typos in the year, and a wrong one can be fixed', { skip }, async () => {
+  const lastYear = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`
+  eq((await coord('POST', '/api/supply-orders', { vendor_id: vendor, ordered_on: lastYear, lines: [{ supply_id: supply.Label, qty_ordered: 1 }] })).status, 400)
+  const o = await order('Label', 5)
+  const { d } = await one('SELECT ($1::date - 3)::text AS d', [today])
+  eq(ok(await coord('PUT', `/api/supply-orders/${o.id}`, { ordered_on: d })).ordered_on, d)
+  assert.match(await lastLog(), /order date .* → /)
+})
+
+test('closed days: a Supervisor sets them, usage skips them', { skip }, async () => {
+  eq((await coord('PUT', '/api/supply-settings', { add_closed_day: { day: today, name: 'Snow' } })).status, 403)
+  eq((await boss('PUT', '/api/supply-settings', { add_closed_day: { day: today } })).status, 400)
+  eq(ok(await boss('PUT', '/api/supply-settings', { add_closed_day: { day: today, name: 'Snow' } })).closed_days[0].name, 'Snow')
+  eq((await boss('PUT', '/api/supply-settings', { add_closed_day: { day: today, name: 'Snow' } })).status, 409)
+  assert.ok(ok(await coord('GET', '/api/supply-outlook')).closed_days.includes(today))
+  eq(ok(await boss('PUT', '/api/supply-settings', { remove_closed_day: today })).closed_days.length, 0)
+  // A supply counted eight days ago has five or six working days' use taken off; one fewer for a closed one.
+  const l = await line('Glove')
+  await db.query('UPDATE supply_count_lines SET counted_qty = 100, stock_on = $2::date - 8, stock_at = NULL WHERE id = $1', [l.id, today])
+  await db.query('UPDATE supply_receipts SET voided_at = now(), void_reason = \'check\' WHERE supply_id = $1 AND voided_at IS NULL', [supply.Glove])
+  const before = (await outlook('Glove')).on_hand
+  const { d } = await one("SELECT to_char(d, 'YYYY-MM-DD') AS d FROM generate_series($1::date - 7, $1::date - 1, '1 day') d WHERE extract(isodow FROM d) < 6 LIMIT 1", [today])
+  ok(await boss('PUT', '/api/supply-settings', { add_closed_day: { day: d, name: 'Holiday' } }))
+  eq((await outlook('Glove')).on_hand, before + 4)
+  ok(await boss('PUT', '/api/supply-settings', { remove_closed_day: d }))
+})
+
+test('a min too low for the vendor suggests a better one', { skip }, async () => {
+  ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 100 }))
+  // Enough for the vendor's lead time plus the five working days between counts, at 100 a day.
+  const s = await outlook('Shipper')
+  eq(s.min_suggested, 100 * (s.lead_time.days + 5))
+  ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 1000 }))
+  eq((await outlook('Shipper')).min_suggested, null)
+})
+
+test('Reports use the min in force that day, and stop when a supply is switched off', { skip }, async () => {
+  const now = new Date(`${today}T12:00:00Z`)
+  const year = now.getUTCFullYear() - 1
+  // Last June: counted at 50 on Mon the first full week, min 100 all month, usage 0, switched off after nine days.
+  const first = new Date(Date.UTC(year, 5, 1 + ((8 - new Date(Date.UTC(year, 5, 1)).getUTCDay()) % 7)))
+  const iso = (days) => new Date(first.getTime() + days * 86_400_000).toISOString().slice(0, 10)
+  const s = ok(await boss('POST', '/api/supplies', { name: 'Old tape', vendor_id: vendor, uom: 'roll', min_qty: 0, max_qty: 200, daily_usage: 0 }))
+  const c = await one('INSERT INTO supply_counts (site_id, due_date, count_date, finished_at, finished_on) VALUES ($1, $2, $2, now(), $2) RETURNING id', [site.siteId, iso(0)])
+  await db.query('INSERT INTO supply_count_lines (site_id, count_id, supply_id, counted_qty, first_counted_on, stock_on) VALUES ($1, $2, $3, 50, $4, $4)', [site.siteId, c.id, s.id, iso(0)])
+  const change = (field, from, to, day) => db.query("INSERT INTO supply_changes (site_id, supply_id, field, old_value, new_value, changed_at) VALUES ($1, $2, $3, $4, $5, $6::date + interval '18 hours')", [site.siteId, s.id, field, from, to, day])
+  await change('is_active', 'true', 'false', iso(9))
+  await change('min_qty', '100', '0', iso(40))
+  await db.query('UPDATE supplies SET is_active = false WHERE id = $1', [s.id])
+  const june = ok(await coord('GET', `/api/supply-reports?year=${year}`)).stock.find((m) => m.month === `${year}-06`)
+  // Monday to the Tuesday of the week after: seven working days below the 100 it was then.
+  assert.deepEqual(june.below_min.find((x) => x.name === 'Old tape'), { name: 'Old tape', days: 7 })
+})
+
+test('the upgrade dates old counts, and leaves out a time it cannot know', { skip }, async () => {
+  const c = await count()
+  const [plain, corrected] = c.lines
+  await db.query("UPDATE supply_count_lines SET stock_on = NULL, stock_at = NULL, counted_qty = 5, first_counted_on = (counted_at AT TIME ZONE 'America/Chicago')::date WHERE id = ANY($1)", [[plain.id, corrected.id]])
+  await db.query('UPDATE supply_count_lines SET counted_at = COALESCE(counted_at, now()), first_counted_on = COALESCE(first_counted_on, $2) WHERE id = ANY($1)', [[plain.id, corrected.id], today])
+  await db.query("DELETE FROM supply_log WHERE entity_id = $1 AND summary LIKE 'Changed the count of%'", [c.id])
+  await db.query("INSERT INTO supply_log (site_id, actor_name, area, action, entity_id, summary) VALUES ($1, 'Check DC coordinator', 'count', 'edit', $2, $3)", [site.siteId, c.id, `Changed the count of "${corrected.supply_name}" (count due) from 4 to 5 roll`])
+  await db.query("DELETE FROM _data_backfills WHERE key = '045-stock-on'")
+  await db.query(readFileSync(new URL('../sql-schema/migrations/045-supply-corrections.sql', import.meta.url), 'utf8'))
+  const rows = await sql('SELECT id, stock_on IS NOT NULL AS day, stock_at IS NOT NULL AS time FROM supply_count_lines WHERE id = ANY($1)', [[plain.id, corrected.id]])
+  assert.deepEqual(rows.find((r) => r.id === plain.id), { id: plain.id, day: true, time: true })
+  assert.deepEqual(rows.find((r) => r.id === corrected.id), { id: corrected.id, day: true, time: false })
+})
+
+test('nobody else gets in: other sites, team leads, the kiosk', { skip }, async () => {
+  const o = await order('Label', 5)
+  const d = ok(await receive(o, 1)).deliveries[0]
+  const c = await count()
+  for (const [method, path, body] of [
+    ['PUT', `/api/supply-orders/${o.id}`, { notes: 'x' }], ['POST', `/api/supply-orders/${o.id}/receive`, { received_on: today, lines: [] }],
+    ['POST', `/api/supply-orders/${o.id}/close`, { reason: 'x' }], ['PUT', `/api/supply-orders/${o.id}/deliveries/${d.id}`, { qty: 9, reason: 'x' }],
+    ['GET', `/api/supply-counts/${c.id}`], ['PUT', `/api/supply-counts/${c.id}/lines/${c.lines[0].id}`, { counted_qty: 1 }],
+    ['PUT', `/api/supplies/${supply.Label}`, { min_qty: 0 }], ['GET', `/api/supplies/${supply.Label}/outlook`],
+  ]) {
+    eq((await stranger(method, path, body)).status, 404, `${method} ${path}`)
+    eq((await lead(method, path, body)).status, 403, `${method} ${path}`)
+  }
+  eq(ok(await stranger('GET', '/api/supply-orders')).orders.length, 0)
+  const kiosk = await as(site.kiosk)
+  for (const path of ['supply-outlook', 'supply-orders', 'supply-counts', 'supplies', 'supply-log', 'supply-order-suggestions']) eq((await kiosk('GET', `/api/${path}`)).status, 403, path)
+  eq((await coord('GET', '/api/supply-log')).status, 403)
+})
+
+test('every write says who did what in the change log', { skip }, async () => {
+  const rows = await sql('SELECT DISTINCT actor_name FROM supply_log WHERE site_id = $1 ORDER BY 1', [site.siteId])
+  assert.deepEqual(rows.map((r) => r.actor_name), ['Check DC coordinator', 'Check DC supervisor'])
+  eq((await one('SELECT count(*)::int AS n FROM supply_log WHERE site_id = $1', [other.siteId])).n, 0)
+})

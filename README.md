@@ -22,7 +22,7 @@ A web-based scheduling application for distribution center operations. Built wit
 - **Display Mode** - Wall-mounted iPad/TV board of today's schedule, auto-refreshing every 2 min, sized for reading at a distance
 - **Multi-Tenant Teams** - Data isolation by team enforced on every request and by same-team foreign keys in the database; an account with no team is refused all data. Each team has its own time zone, rules and weekend days. A Supervisor or Team Lead can be given extra teams and switches between them (home page, or the bar at the top of every page)
 - **Sites** - A Super Admin groups teams into sites (Settings → Teams). Site-wide data — so far only Supplies Management — is shared by every team at the site
-- **Supplies Management** *(being built, Oct 2026)* - Each site's weekly supply counts, orders, vendor-confirmed deliveries and purchase requests, run by a Supplies Coordinator and watched by supervisors. Built so far: sites, the role, the site's vendors and supplies entered by hand (min, max, daily usage, MoQ, case pack, price, part numbers; every change to min, max, usage, price or active kept with who made it; estimated annual cost; a master CSV), the **weekly count** (expected vs counted, a note when >10% off, a reason when late, locked when finished) and **orders** (price paid, vendor-confirmed arrival dates and every change to them, partial deliveries, closing with a reason — never deleting) ([docs/SUPPLIES.md](docs/SUPPLIES.md))
+- **Supplies Management** - Each site's operating supplies, run by a Supplies Coordinator and watched by supervisors: the **weekly count** on a phone (expected against counted, safe through lost Wi-Fi), **orders** the count builds by itself, deliveries and vendors' dates, **purchase requests**, a run-out projection and chart for every supply, monthly reports and a full change log ([docs/SUPPLIES.md](docs/SUPPLIES.md))
 - **Authentication** - JWT-based auth with HttpOnly cookies; five exclusive roles (Super Admin, Supervisor, Team Lead / Coordinator, Supplies Coordinator, Kiosk) — an account with no role can do nothing. A password change or reset signs the account out everywhere and is recorded in the change log
 
 ## Tech Stack
@@ -162,13 +162,16 @@ scheduling-app-v2/
 │   └── scheduleEngineV2/     # The schedule engine (types, slots, prepare, engine)
 ├── sql-schema/
 │   ├── setup.sql             # Full database schema (applied once on empty DB)
-│   ├── migrations/           # 001–044 incremental migrations (applied on boot; no 009)
+│   ├── migrations/           # 001–045 incremental migrations (applied on boot; no 009)
 │   └── ...                   # Individual table schemas for reference
 ├── scripts/
 │   ├── seed-first-user.js    # Create initial admin account
 │   ├── seed-test-data.js     # 50-person demo team (local only; --reset is destructive)
 │   ├── sim-builder.mjs       # Engine harness (real engine, real data, quality metrics)
 │   ├── seed-pto-mock.mjs     # Mock PTO data for the calendar (local dev; --clear removes it)
+│   ├── seed-supplies-mock.mjs # A mock Supplies site with 26 weeks of work (local only)
+│   ├── check.mjs             # npm run check: every automatic check, in one command
+│   ├── check-screens.mjs     # Every screen at eight widths: nothing scrolls sideways
 │   └── ui-smoke.mjs          # Browser smoke test (screenshots + JS-error check)
 ├── docker-compose.yml        # Local development stack
 ├── Dockerfile                # Multi-stage production build

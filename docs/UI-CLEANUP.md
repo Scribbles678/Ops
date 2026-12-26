@@ -1,0 +1,52 @@
+# Cleaning up the app, page by page
+
+How a page is brought up to [UI-STANDARD.md](./UI-STANDARD.md), what has been done, and what
+was learned. Adapted from the method Michael uses in Signal Studio. One page at a time;
+never an app-wide restyle.
+
+## How a page is done
+
+1. **Look.** Open it with lifelike data (`npm run seed:supplies`, `npm run seed:test-data`) as
+   each role that uses it, at 390 and 1280 px. Open every window. Use it to do its real job.
+2. **Measure.** `node scripts/check-screens.mjs --only "<page>" --shots <folder>`: what scrolls
+   sideways, page heights, errors. Real numbers, not impressions.
+3. **List.** A numbered list, each item with what is wrong and one recommendation.
+4. **Show.** Before beside after, real rows, each change carrying its number.
+5. **Michael decides**, in the chat. Write his answer down word for word. Nothing is built before.
+6. **Build only the list**, from the shared pieces, plus real bugs found on the way.
+7. **Check.** `npm run check`, then look at the screens again with your own eyes.
+8. **Record.** The page's row below, the page's own doc, and the "Pages that have passed" table.
+
+## Pages
+
+| Page | When | What changed |
+|---|---|---|
+| Supplies (all of it) | Dec 26, 2026 | Eight tabs to five. The weekly count built for a phone: its box started at 359 of 390 px, off the screen. Orders 17,210 to 1,313 px tall on a phone. No sideways scrolling at any width, from almost every screen before. The Overview keeps the full month (Michael). Canvas: <https://claude.ai/artifact/3UWqcyRbW8rYBDCp9A6BUi> |
+
+**Next**, in this order: View/Edit Schedule (unreadable on a phone), Settings › Users and
+Teams, Training Matrix, Staffing Targets, PTO Calendar and the display board on the smallest
+phones, Staffing Outlook at tablet width. They are the `NOT_YET` list in
+`scripts/check-screens.mjs`; a page comes off it when it passes.
+
+## What Michael wants
+
+- Clean, simple, very easy to use. No horizontal scroll bars at any size.
+- To see it before it's built, and to decide himself. "Approve all, except…" is written down
+  exactly.
+- Lifelike data to look at, as if someone had been entering it for weeks.
+- No risk added for the sake of tidiness: anything that could affect production is its own
+  release.
+
+## Lessons
+
+- **Fill it before judging it.** With three supplies Orders looked fine. With a hundred it was
+  17,000 px tall on a phone.
+- **Two screens can each be right and still disagree.** The Supplies tab and To order used two
+  meanings of "min", and nobody saw it until both were full of data. Compare the numbers
+  between screens, not only within one.
+- **A check that didn't load looks like a pass.** The app allows 200 calls a minute per address;
+  parallel browser checks hit that and "passed" empty pages. Give each its own `x-real-ip`,
+  and fail on any browser error.
+- **Compare like with like.** Date answers differ between a laptop on Central time and a
+  container on UTC. Run both sides in containers before blaming the change.
+- **`crypto.randomUUID()` only exists over HTTPS.** On a plain http address it is undefined.

@@ -1,0 +1,129 @@
+/**
+ * Everything that can be checked without a person, in one command:  npm run check
+ *
+ *   1. the stock math, against numbers worked out by hand (tests/supply-math.test.mjs)
+ *   2. types: no more errors than there already are
+ *   3. the real build
+ *   4. on an empty throwaway Postgres (Docker): every migration, twice, by starting the
+ *      built app twice — then Supplies' rules and who can read what, through the API
+ *   5. in a browser: every screen at eight widths (nothing scrolls sideways, no errors), then
+ *      the Supplies jobs a mistake would hurt most, lost Wi-Fi included
+ *
+ * Touches nothing of yours: its own container and port, its own build folder (not
+ * .output), its own data — all removed at the end. Takes two to three minutes.
+ *   --skip-screens   without step 5 (no browser needed)
+ */
+import { spawn, execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '')
+// Under the real node_modules (it may be a link): the build resolves packages from its folder.
+const WORK = `${realpathSync(`${ROOT}/node_modules`).replace(/\\/g, '/')}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
+/** The errors vue-tsc already reports. Lower it when you fix some; never raise it. */
+const TYPE_ERRORS = 194
+const SCREENS = !process.argv.includes('--skip-screens')
+
+const run = (cmd, args, env = {}) => new Promise((resolve) => {
+  const p = spawn(cmd, args, { cwd: ROOT, env: { ...process.env, ...env }, shell: process.platform === 'win32' })
+  let out = ''
+  p.stdout.on('data', (d) => { out += d })
+  p.stderr.on('data', (d) => { out += d })
+  p.on('close', (code) => resolve({ code, out }))
+})
+const freePort = () => new Promise((resolve) => { const s = createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)) }) })
+const until = async (what, seconds, ok) => {
+  for (let i = 0; i < seconds * 2; i++) { if (await ok().catch(() => false)) return; await new Promise((r) => setTimeout(r, 500)) }
+  throw new Error(`${what} didn't start in ${seconds} s`)
+}
+const started = Date.now()
+let failures = 0
+let log = '' // what the app printed
+const report = (name, ok, detail = '') => {
+  if (!ok) failures++
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  (${Math.round((Date.now() - started) / 1000)} s)${detail ? `\n${detail.trim().replace(/^/gm, '      ')}` : ''}`)
+}
+const tests = (out) => out.split('\n').filter((l) => /^not ok|^\s+(error|expected|actual):|^# (pass|fail)/.test(l)).join('\n')
+
+const container = `ops-check-${process.pid}`
+let app = null
+let docker = null
+const stopApp = () => new Promise((resolve) => {
+  if (!app || app.exitCode !== null || app.signalCode) return resolve()
+  app.on('exit', resolve)
+  app.kill()
+})
+const cleanUp = async () => {
+  await stopApp()
+  await docker // still pulling the image: wait, or its container outlives us
+  try { execFileSync('docker', ['rm', '-f', container], { stdio: 'ignore' }) } catch { /* never started */ }
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { await cleanUp(); process.exit(130) })
+
+try {
+  // The generated types; a fresh clone hasn't got them, and without them nothing would be checked.
+  if (!existsSync(`${ROOT}/.nuxt/tsconfig.app.json`)) await run('npx', ['nuxi', 'prepare'])
+  // 1-3 don't depend on each other.
+  mkdirSync(`${WORK}/layer`, { recursive: true })
+  writeFileSync(`${WORK}/layer/nuxt.config.ts`, `export default defineNuxtConfig({ buildDir: '${WORK}/.nuxt', nitro: { output: { dir: '${WORK}/.output' } } })\n`)
+  const vueTsc = (config) => run('npx', ['--yes', '-p', 'typescript@5.9', '-p', 'vue-tsc@3', 'vue-tsc', '--noEmit', '-p', `.nuxt/${config}`])
+  docker = run('docker', ['run', '-d', '--name', container, '-e', 'POSTGRES_PASSWORD=postgres', '-e', 'POSTGRES_DB=scheduling', '-p', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql/data', 'postgres:16-alpine',
+    // Thrown away in a minute: in memory, and no waiting for a disk.
+    '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
+  const [math, appTypes, serverTypes, build] = await Promise.all([
+    run('node', ['--test', 'tests/supply-math.test.mjs']),
+    vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
+    run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
+  ])
+  report('stock math', math.code === 0, tests(math.out))
+  const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
+  const total = errors[0] + errors[1]
+  report(`types: ${total} errors, ${TYPE_ERRORS} allowed`, total > 0 ? total <= TYPE_ERRORS : appTypes.code === 0 && serverTypes.code === 0, total < TYPE_ERRORS && total > 0 ? `${TYPE_ERRORS - total} fewer: lower TYPE_ERRORS in scripts/check.mjs` : '')
+  report('build', build.code === 0, build.code ? build.out.slice(-1500) : '')
+  if (build.code) throw new Error('nothing to run without a build')
+
+  const up = await docker
+  if (up.code) throw new Error(`Docker: ${up.out.trim()}`)
+  const dbPort = execFileSync('docker', ['port', container, '5432']).toString().match(/:(\d+)/)[1]
+  const DB = `postgresql://postgres:postgres@127.0.0.1:${dbPort}/scheduling`
+  await until('Postgres', 60, async () => !(await run('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'])).code)
+  const port = await freePort()
+  const url = `http://localhost:${port}`
+  const startApp = async () => {
+    app = spawn(process.execPath, [`${WORK}/.output/server/index.mjs`], { cwd: ROOT, env: { ...process.env, PORT: String(port), DATABASE_URL: DB, DATABASE_SSL: 'false', JWT_SECRET: 'check-only-secret-at-least-32-characters', BOOTSTRAP_ALLOW_INIT: 'true', ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: 'admin123' } })
+    app.stdout.on('data', (d) => { log += d })
+    app.stderr.on('data', (d) => { log += d })
+    await until('The app', 180, async () => (await fetch(`${url}/api/health`)).ok)
+  }
+  await startApp()
+  await stopApp()
+  await startApp()
+  report('every migration, twice, from nothing', !/✗|FAILED/.test(log), /✗|FAILED/.test(log) ? log.slice(-1500) : '')
+
+  const seeded = await Promise.all([
+    run('node', ['scripts/seed-supplies-mock.mjs', '--db', DB]),
+    run('node', ['scripts/seed-test-data.js'], { DATABASE_URL: DB, DATABASE_SSL: 'false' }),
+  ])
+  if (seeded.some((s) => s.code)) report('mock data', false, seeded.map((s) => s.out).join('\n').slice(-1500))
+  // Site Metrics needs the team to be in a site, which only a Super Admin decides.
+  await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH s AS (INSERT INTO sites (name) VALUES (\'Demo site\') RETURNING id) UPDATE teams SET site_id = s.id FROM s WHERE site_id IS NULL"'])
+  const env = { CHECK_URL: url, CHECK_DB: DB }
+  const [supplies, access] = await Promise.all([run('node', ['--test', 'tests/supplies.test.mjs'], env), run('node', ['--test', 'tests/access.test.mjs'], env)])
+  report("Supplies' rules", supplies.code === 0, tests(supplies.out))
+  report('who can read what', access.code === 0, tests(access.out))
+  if (SCREENS) {
+    const screens = await run('node', ['scripts/check-screens.mjs', '--base', url])
+    report('every screen, eight widths', screens.code === 0, screens.out)
+    // After, not beside: it changes the data the screens show.
+    const flows = await run('node', ['scripts/check-flows.mjs', '--base', url])
+    report('counting and ordering in a browser', flows.code === 0, flows.code ? flows.out : '')
+  }
+} catch (e) {
+  report('check', false, `${e.message}\n${log.slice(-1500)}`)
+} finally {
+  await cleanUp()
+}
+console.log(failures ? `\n${failures} failed.` : '\nAll passed.')
+process.exit(failures ? 1 : 0)

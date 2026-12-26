@@ -1,0 +1,132 @@
+/**
+ * Opens every screen, and the windows people use most, at eight widths and fails when
+ * anything scrolls sideways — the page or a box inside it — or the browser logs an error.
+ * docs/UI-STANDARD.md, rule 1. Run by `npm run check`; on its own against a running app:
+ *
+ *   node scripts/check-screens.mjs --base http://localhost:3005 [--only orders] [--shots <folder>]
+ *
+ * Needs the mock Supplies site (npm run seed:supplies) and playwright-core, which is
+ * deliberately not in package.json:  npm i --no-save playwright-core
+ */
+import { existsSync, mkdirSync } from 'node:fs'
+
+const argv = process.argv.slice(2)
+const flag = (n, d = null) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d }
+const BASE = flag('base', 'http://localhost:3000')
+const ONLY = flag('only') && new RegExp(flag('only'))
+const SHOTS = flag('shots')
+const WIDTHS = [1440, 1280, 1024, 768, 430, 390, 360, 320]
+const AT_ONCE = 8
+
+const { chromium } = await import('playwright-core').catch(() => {
+  console.error('playwright-core is not installed. Run:\n  npm i --no-save playwright-core'); process.exit(1)
+})
+const executablePath = [
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+].find((p) => existsSync(p))
+if (!executablePath) { console.error('No Edge or Chrome found.'); process.exit(1) }
+if (SHOTS) mkdirSync(SHOTS, { recursive: true })
+
+const PEOPLE = {
+  supervisor: ['supervisor@mock.dc.example.com', 'testpass123'],
+  coordinator: ['supplies@mock.dc.example.com', 'testpass123'],
+  lead: ['lead@mock.dc.example.com', 'testpass123'],
+  admin: [flag('email', 'admin@example.com'), flag('password', 'admin123')],
+}
+const press = (name) => (p) => p.getByRole('button', { name }).locator('visible=true').first().click({ timeout: 5000 })
+const DATE = flag('date', new Date().toISOString().slice(0, 10))
+
+/** [name, who, address, what to press]. */
+const SCREENS = [
+  ['supplies overview', 'supervisor', '/supplies'],
+  ['supplies count', 'coordinator', '/supplies?tab=count'],
+  ['supplies count, a vendor', 'coordinator', '/supplies?tab=count', press(/Midwest Packaging/)],
+  ['supplies count, a past one', 'coordinator', '/supplies?tab=count', press(/^Open the count/)],
+  ['supplies to order', 'coordinator', '/supplies?tab=orders&view=to-order'],
+  ['supplies on the way', 'coordinator', '/supplies?tab=orders&view=on-the-way'],
+  ['supplies an order', 'coordinator', '/supplies?tab=orders&view=on-the-way', (p) => p.locator('table button').first().click()],
+  ['supplies receive', 'coordinator', '/supplies?tab=orders&view=on-the-way', press(/^Receive the/)],
+  ['supplies new order', 'coordinator', '/supplies?tab=orders&view=on-the-way', press(/^New order/)],
+  ['supplies requests', 'supervisor', '/supplies?tab=orders&view=requests'],
+  ['supplies order history', 'supervisor', '/supplies?tab=orders&view=history'],
+  ['supplies stock', 'supervisor', '/supplies?tab=supplies'],
+  ['supplies setup', 'supervisor', '/supplies?tab=supplies&view=setup'],
+  ['supplies edit a supply', 'supervisor', '/supplies?tab=supplies&view=setup', press(/^Edit /)],
+  ['supplies vendors', 'supervisor', '/supplies?tab=supplies&view=vendors'],
+  ['supplies one supply', 'supervisor', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
+  ['supplies reports', 'supervisor', '/supplies?tab=reports'],
+  ['supplies change log', 'supervisor', '/supplies?tab=reports&view=log'],
+  ['supplies settings', 'supervisor', '/supplies', async (p) => { const menu = p.getByRole('button', { name: 'Menu', exact: true }); if (await menu.isVisible()) await menu.click(); await press(/^Settings$/)(p) }],
+  ['purchase requests', 'lead', '/purchase-requests'],
+  ['home', 'admin', '/'], ['sign in', null, '/login'],
+  ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
+  ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
+  ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['create schedule', 'admin', '/schedule/tomorrow'], ['schedule day', 'admin', `/schedule/${DATE}`],
+  ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['staffing outlook', 'admin', '/staffing-outlook'], ['staffing targets', 'admin', '/admin/business-rules'],
+].filter(([name]) => !ONLY || ONLY.test(name))
+
+/**
+ * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
+ * reported, not failed. One that no longer scrolls must come off this list.
+ */
+const NOT_YET = ['settings users', 'settings teams', 'team training matrix', 'schedule day', 'staffing targets', 'pto calendar', 'display board', 'staffing outlook']
+
+const browser = await chromium.launch({ executablePath, headless: true })
+const signedIn = {}
+for (const [who, [email, password]] of Object.entries(PEOPLE)) {
+  const c = await browser.newContext({ extraHTTPHeaders: { 'x-real-ip': `10.90.0.${Object.keys(signedIn).length + 1}` } })
+  const r = await c.request.post(`${BASE}/api/auth/login`, { data: { email, password } })
+  if (!r.ok()) { console.error(`${email} can't sign in to ${BASE} (${r.status()}). Is the mock site there? npm run seed:supplies`); process.exit(1) }
+  signedIn[who] = await c.storageState()
+  await c.close()
+}
+
+/** What is wider than the room it has. */
+const tooWide = (width) => {
+  const out = []
+  const page = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
+  if (page > width + 1) out.push(`the page is ${page} px`)
+  for (const e of document.querySelectorAll('*')) {
+    if (e.scrollWidth <= e.clientWidth + 1 || !/auto|scroll/.test(getComputedStyle(e).overflowX) || !e.getBoundingClientRect().height) continue
+    out.push(`a ${e.scrollWidth} px ${e.tagName.toLowerCase()} in ${e.clientWidth} px`)
+  }
+  return out
+}
+
+const jobs = WIDTHS.flatMap((width) => SCREENS.map((s) => ({ width, s })))
+const wide = new Map(), broken = []
+let done = 0
+const worker = async (n) => {
+  for (let job; (job = jobs.shift());) {
+    const { width, s: [name, who, path, act] } = job, phone = width < 600
+    // Its own address each: the app allows 200 calls a minute per address.
+    const ctx = await browser.newContext({
+      viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: width < 900, storageState: who ? signedIn[who] : undefined,
+      extraHTTPHeaders: { 'x-real-ip': `10.9${n % 10}.${Math.floor(done / 250)}.${(done++ % 250) + 1}` },
+    })
+    const page = await ctx.newPage()
+    page.on('pageerror', (e) => broken.push(`${name} at ${width}: ${e.message.split('\n')[0]}`))
+    page.on('console', (m) => { if (m.type() === 'error') broken.push(`${name} at ${width}: ${m.text().split('\n')[0].slice(0, 200)}`) })
+    try {
+      await page.goto(BASE + path, { waitUntil: 'networkidle', timeout: 30000 })
+      if (act) { await act(page); await page.waitForLoadState('networkidle') }
+      await page.waitForTimeout(250)
+      const found = await page.evaluate(tooWide, width)
+      if (found.length) wide.set(name, [...(wide.get(name) ?? []), `${width}: ${found[0]}`])
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(/\W+/g, '-')}-${width}.png`, fullPage: !act })
+    } catch (e) { broken.push(`${name} at ${width}: ${e.message.split('\n')[0]}`) }
+    await ctx.close()
+  }
+}
+await Promise.all(Array.from({ length: AT_ONCE }, (_, n) => worker(n)))
+await browser.close()
+
+const failed = [...wide].filter(([name]) => !NOT_YET.includes(name))
+const fixed = NOT_YET.filter((n) => SCREENS.some(([name]) => name === n) && !wide.has(n))
+console.log(`${done} screens opened (${SCREENS.length} at ${WIDTHS.length} widths)`)
+for (const [name, at] of wide) if (NOT_YET.includes(name)) console.log(`  not yet    ${name}: ${at.length} widths, first ${at[0]}`)
+for (const [name, at] of failed) console.log(`  SIDEWAYS   ${name}\n             ${at.join('\n             ')}`)
+for (const b of new Set(broken)) console.log(`  ERROR      ${b}`)
+for (const n of fixed) console.log(`  FIXED      ${n} didn't scroll sideways with this data. If that holds with real data, take it off NOT_YET in this file`)
+process.exit(failed.length || broken.length ? 1 : 0)
