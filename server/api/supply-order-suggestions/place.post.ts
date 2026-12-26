@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const id = await transaction((client) => placeSuggestions(client, siteId, user, today, body))
   return {
-    order: (await listOrders({ query }, siteId, today, id))[0],
+    order: (await listOrders({ query }, siteId, today, { ids: [id] }))[0],
     suggestions: await listSuggestions({ query }, siteId),
   }
 })

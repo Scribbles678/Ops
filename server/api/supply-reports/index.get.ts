@@ -1,6 +1,6 @@
 import { query } from '../../utils/db'
 import { requireSupplies, getSiteFilter } from '../../utils/authorize'
-import { teamToday } from '../../utils/teamTime'
+import { teamToday, teamTimeZone } from '../../utils/teamTime'
 import { supplyReports } from '../../utils/supplyReports'
 
 /** Supplies → Reports: the four approved metrics, month by month. ?year=YYYY (default: this year). */
@@ -11,5 +11,5 @@ export default defineEventHandler(async (event) => {
   const raw = getQuery(event).year
   const year = raw === undefined ? Number(today.slice(0, 4)) : Number(raw)
   if (!Number.isInteger(year) || year < 2020 || year > 2100) throw createError({ statusCode: 400, message: 'year must be a year.' })
-  return supplyReports({ query }, siteId, today, year)
+  return supplyReports({ query }, siteId, today, await teamTimeZone({ query }, user.team_id!), year)
 })

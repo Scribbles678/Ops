@@ -3,12 +3,14 @@
  * vendor; each line keeps the price paid. Deliveries are recorded as receipts, line by
  * line and dated, so a partial delivery leaves the rest open. Every change to the
  * ETA the vendor confirmed is kept. An order is never deleted: one that won't arrive (or
- * not in full) is CLOSED with a reason. Every action goes into the Supplies change log.
+ * not in full) is CLOSED with a reason, and a delivery typed wrong is CORRECTED with a
+ * reason — the wrong entry stays on record, voided, and nothing counts it (every read of
+ * supply_receipts must say `voided_at IS NULL`). Every action goes into the change log.
  */
 import type { AuthUser } from './authorize'
 import { readNumberField, readTextField, badRequest, MAX_QTY, MAX_PRICE, UUID } from './supplies'
 import { isCalendarDate } from '../../utils/localDate'
-import { dayLabel } from '../../utils/supplyMath'
+import { dayLabel, addDaysISO } from '../../utils/supplyMath'
 import { logSupplyActivity, orderName, dateText, qtyText, moneyText, listText } from './supplyLog'
 
 interface Queryable {
@@ -17,6 +19,19 @@ interface Queryable {
 
 const actorName = (u: AuthUser) => u.full_name || u.email
 type Body = Record<string, unknown>
+
+/** An order can be dated this far back: a typo in the year would otherwise read as a year-long lead time. */
+const ORDER_BACKDATE_DAYS = 90
+
+/** The page's own id for one press of a button, so a save repeated after a lost reply is recorded once. */
+const requestId = (b: Body): string | null => (typeof b.request_id === 'string' && UUID.test(b.request_id) ? b.request_id : null)
+
+/** The order this press of the button already made, if it did. */
+export async function orderOfRequest(db: Queryable, siteId: string, b: Body): Promise<string | null> {
+  const request = requestId(b)
+  if (!request) return null
+  return (await db.query('SELECT id FROM supply_orders WHERE site_id = $1 AND request_id = $2', [siteId, request])).rows[0]?.id ?? null
+}
 
 /** A calendar date field: 'YYYY-MM-DD', or null when it may be empty. */
 function dateField(b: Body, key: string, label: string, required = false): string | null {
@@ -33,39 +48,55 @@ function dateField(b: Body, key: string, label: string, required = false): strin
 export type OrderStatus = 'open' | 'partial' | 'received' | 'closed'
 
 /**
- * The site's orders: every one still open, plus those received or closed in the last
- * year, newest first — each with its lines (ordered, received, price paid), its
- * arrival-date changes, and whether it's overdue (confirmed date passed, not all here).
+ * The site's orders, newest first — each with its lines (ordered, received, price paid),
+ * its deliveries, its arrival-date changes, and whether it's overdue (confirmed date
+ * passed, not all here). `open`: every one still open; `past`: those received or closed,
+ * ordered in the last year; or the given `ids`, whatever their state.
  */
-export async function listOrders(db: Queryable, siteId: string, today: string, id?: string, onlyIds?: string[]) {
-  // One order by id, the given ids (the calendar's month), or the usual list.
+export async function listOrders(db: Queryable, siteId: string, today: string, which: 'open' | 'past' | { ids: string[] }) {
+  const ids_ = typeof which === 'object' ? which.ids : null
   const orders = (await db.query(
     `SELECT o.id, o.vendor_id, v.name AS vendor_name, o.ordered_on::text, o.po_number,
             o.confirmed_arrival::text, o.notes, o.received_on::text, o.closed_on::text, o.closed_reason,
             o.closed_by_name, o.created_by_name, o.created_at
      FROM supply_orders o JOIN supply_vendors v ON v.id = o.vendor_id
-     WHERE o.site_id = $1 AND ($2::uuid IS NULL OR o.id = $2::uuid) AND ($4::uuid[] IS NULL OR o.id = ANY($4::uuid[]))
-       AND (($2::uuid IS NOT NULL) OR ($4::uuid[] IS NOT NULL) OR (o.received_on IS NULL AND o.closed_on IS NULL) OR o.ordered_on >= ($3::date - 365))
+     WHERE o.site_id = $1 AND CASE
+       WHEN $2::uuid[] IS NOT NULL THEN o.id = ANY($2::uuid[])
+       WHEN $3 THEN o.received_on IS NULL AND o.closed_on IS NULL
+       ELSE (o.received_on IS NOT NULL OR o.closed_on IS NOT NULL) AND o.ordered_on >= ($4::date - 365) END
      ORDER BY o.ordered_on DESC, o.created_at DESC`,
-    [siteId, id ?? null, today, onlyIds ?? null]
+    [siteId, ids_, which === 'open', today]
   )).rows
   if (!orders.length) return []
   const ids = orders.map((o) => o.id)
   const lines = (await db.query(
-    `SELECT l.id, l.order_id, l.supply_id, s.name AS supply_name, s.uom,
+    `SELECT l.id, l.order_id, l.supply_id, s.name AS supply_name, s.uom, s.case_pack::float8 AS case_pack, s.pallet_cases,
+            s.order_unit, s.order_unit_size::float8 AS order_unit_size,
             l.qty_ordered::float8 AS qty_ordered, l.price_paid::float8 AS price_paid,
-            COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id), 0)::float8 AS qty_received
+            COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL), 0)::float8 AS qty_received
      FROM supply_order_lines l JOIN supplies s ON s.id = l.supply_id
      WHERE l.order_id = ANY($1::uuid[]) ORDER BY lower(s.name)`,
     [ids]
   )).rows
+  const receipts = (await db.query(
+    `SELECT r.id, l.order_id, r.line_id, r.qty::float8 AS qty, r.received_on::text, r.received_by_name
+     FROM supply_receipts r JOIN supply_order_lines l ON l.id = r.line_id
+     WHERE l.order_id = ANY($1::uuid[]) AND r.voided_at IS NULL ORDER BY r.received_on, r.created_at`,
+    [ids]
+  )).rows
+  const by = (rows: any[]) => {
+    const m = new Map<string, any[]>()
+    for (const r of rows) m.set(r.order_id, [...(m.get(r.order_id) ?? []), r])
+    return m
+  }
   const changes = (await db.query(
     `SELECT order_id, old_date::text, new_date::text, changed_by_name, changed_at
      FROM supply_order_date_changes WHERE order_id = ANY($1::uuid[]) ORDER BY changed_at`,
     [ids]
   )).rows
+  const [linesOf, receiptsOf, changesOf] = [by(lines), by(receipts), by(changes)]
   return orders.map((o) => {
-    const mine = lines.filter((l) => l.order_id === o.id)
+    const mine = linesOf.get(o.id) ?? []
     const anyReceived = mine.some((l) => l.qty_received > 0)
     const status: OrderStatus = o.closed_on ? 'closed' : o.received_on ? 'received' : anyReceived ? 'partial' : 'open'
     const isOpen = status === 'open' || status === 'partial'
@@ -74,7 +105,8 @@ export async function listOrders(db: Queryable, siteId: string, today: string, i
       status,
       overdue: isOpen && o.confirmed_arrival != null && o.confirmed_arrival < today,
       lines: mine,
-      date_changes: changes.filter((c) => c.order_id === o.id),
+      deliveries: receiptsOf.get(o.id) ?? [],
+      date_changes: changesOf.get(o.id) ?? [],
       // Ordered value at the prices paid; lines without a price aren't guessed at.
       total: mine.reduce((t, l) => t + (l.price_paid == null ? 0 : l.qty_ordered * l.price_paid), 0),
       unpriced_lines: mine.filter((l) => l.price_paid == null).length,
@@ -86,7 +118,7 @@ export async function listOrders(db: Queryable, siteId: string, today: string, i
 async function lockOrder(db: Queryable, siteId: string, orderId: string) {
   if (!UUID.test(orderId)) throw createError({ statusCode: 404, message: 'Order not found' })
   const o = (await db.query(
-    `SELECT o.id, o.ordered_on::text, o.confirmed_arrival::text, o.received_on, o.closed_on, o.po_number, o.notes,
+    `SELECT o.id, o.ordered_on::text, o.confirmed_arrival::text, o.received_on, o.closed_on, o.po_number, o.notes, o.created_at::date::text AS entered_on,
             v.name AS vendor_name
      FROM supply_orders o JOIN supply_vendors v ON v.id = o.vendor_id
      WHERE o.id = $1 AND o.site_id = $2 FOR UPDATE OF o`,
@@ -106,23 +138,29 @@ async function logDateChange(db: Queryable, siteId: string, orderId: string, use
 }
 
 /**
- * Mark the order received once every line has arrived in full: on `on` (the delivery
- * that completed it), or, with null, the date of its last delivery.
+ * Mark the order received once every line has arrived in full, on the day of its latest
+ * delivery — deliveries can be entered out of order.
  */
-async function completeIfReceived(db: Queryable, orderId: string, on: string | null): Promise<boolean> {
+async function completeIfReceived(db: Queryable, orderId: string): Promise<boolean> {
   const r = await db.query(
     `UPDATE supply_orders o
-     SET received_on = COALESCE($2::date, (SELECT max(r.received_on) FROM supply_receipts r
-                                            JOIN supply_order_lines l ON l.id = r.line_id WHERE l.order_id = o.id)),
+     SET received_on = (SELECT max(r.received_on) FROM supply_receipts r JOIN supply_order_lines l ON l.id = r.line_id
+                        WHERE l.order_id = o.id AND r.voided_at IS NULL),
          updated_at = now()
      WHERE o.id = $1 AND o.received_on IS NULL AND o.closed_on IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM supply_order_lines l
          WHERE l.order_id = o.id
-           AND COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id), 0) < l.qty_ordered)`,
-    [orderId, on]
+           AND COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL), 0) < l.qty_ordered)`,
+    [orderId]
   )
   return !!r.rowCount
+}
+
+/** `from`: the day it's being recorded — today, or for an order already here the day it was entered. */
+function checkOrderDate(orderedOn: string, today: string, from = today) {
+  if (orderedOn > today) throw badRequest("The order date can't be after today.")
+  if (orderedOn < addDaysISO(from, -ORDER_BACKDATE_DAYS)) throw badRequest(`The order date can't be more than ${ORDER_BACKDATE_DAYS} days before it was entered here. Check the year.`)
 }
 
 /**
@@ -131,12 +169,16 @@ async function completeIfReceived(db: Queryable, orderId: string, on: string | n
  * quantity and the price paid (the supply's current price unless one is given). A
  * confirmed ETA given now is the first entry in the order's date history. Its supplies
  * come off To order (supplySuggestions.ts), so nothing is ordered twice; `fromToOrder`
- * when this is To order being placed.
+ * when this is To order being placed. The same `request_id` again returns the order it
+ * already made.
  */
 export async function createOrder(
   db: Queryable, siteId: string, user: AuthUser, today: string, body: unknown, opts: { fromToOrder?: boolean } = {}
 ): Promise<string> {
   const b = (body ?? {}) as Body
+  const request = requestId(b)
+  const made = await orderOfRequest(db, siteId, b)
+  if (made) return made
   if (typeof b.vendor_id !== 'string' || !UUID.test(b.vendor_id)) throw badRequest('Pick a vendor.')
   const vendor = (await db.query(
     'SELECT name, is_active FROM supply_vendors WHERE id = $1 AND site_id = $2', [b.vendor_id, siteId]
@@ -145,7 +187,7 @@ export async function createOrder(
   if (!vendor.is_active) throw badRequest('That vendor is inactive. Reactivate it to order from it.')
 
   const orderedOn = dateField(b, 'ordered_on', 'the order date', true)!
-  if (orderedOn > today) throw badRequest("The order date can't be after today.")
+  checkOrderDate(orderedOn, today)
   const arrival = dateField(b, 'confirmed_arrival', 'the confirmed ETA')
   if (arrival && arrival < orderedOn) throw badRequest("The ETA can't be before the order date.")
   const po = readTextField(b, 'po_number', 'the PO number', 80)
@@ -175,10 +217,14 @@ export async function createOrder(
   })
 
   const id = (await db.query(
-    `INSERT INTO supply_orders (site_id, vendor_id, ordered_on, po_number, confirmed_arrival, notes, created_by, created_by_name)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [siteId, b.vendor_id, orderedOn, po, arrival, notes, user.id, actorName(user)]
-  )).rows[0].id
+    `INSERT INTO supply_orders (site_id, vendor_id, ordered_on, po_number, confirmed_arrival, notes, created_by, created_by_name, request_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [siteId, b.vendor_id, orderedOn, po, arrival, notes, user.id, actorName(user), request]
+  ).catch((e: any) => {
+    // The same press, twice at once: the other one is recording it.
+    if (e?.constraint === 'supply_orders_request_key') throw createError({ statusCode: 409, message: 'This order was already placed. Reload to see it.' })
+    throw e
+  })).rows[0].id
   await db.query(
     `INSERT INTO supply_order_lines (site_id, order_id, supply_id, qty_ordered, price_paid)
      SELECT $1, $2, unnest($3::uuid[]), unnest($4::numeric[]), unnest($5::numeric[])`,
@@ -211,11 +257,11 @@ export async function createOrder(
 }
 
 /**
- * Change an order: PO number, confirmed ETA (each change kept), notes, and a line's
- * quantity or price paid. A received order can still have its prices corrected
+ * Change an order: its date, PO number, confirmed ETA (each change kept), notes, and a
+ * line's quantity or price paid. A received order can still have its prices corrected
  * to the invoice; a closed one is locked.
  */
-export async function updateOrder(db: Queryable, siteId: string, user: AuthUser, orderId: string, body: unknown) {
+export async function updateOrder(db: Queryable, siteId: string, user: AuthUser, orderId: string, today: string, body: unknown) {
   const o = await lockOrder(db, siteId, orderId)
   if (o.closed_on) throw createError({ statusCode: 409, message: 'This order is closed, so it can no longer be changed.' })
   const b = (body ?? {}) as Body
@@ -225,6 +271,20 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
   // What changed, for the change log.
   const changed: string[] = []
 
+  if ('ordered_on' in b) {
+    const on = dateField(b, 'ordered_on', 'the order date', true)!
+    if (on !== o.ordered_on) {
+      checkOrderDate(on, today, o.entered_on)
+      const first = (await db.query(
+        `SELECT min(r.received_on)::text AS d FROM supply_receipts r JOIN supply_order_lines l ON l.id = r.line_id
+         WHERE l.order_id = $1 AND r.voided_at IS NULL`, [orderId]
+      )).rows[0]?.d as string | null
+      if (first && on > first) throw badRequest(`Part of it arrived on ${dayLabel(first)}, so it can't have been ordered after that.`)
+      set('ordered_on', on)
+      changed.push(`order date ${dayLabel(o.ordered_on)} → ${dayLabel(on)}`)
+      o.ordered_on = on
+    }
+  }
   if ('po_number' in b) {
     const po = readTextField(b, 'po_number', 'the PO number', 80)
     set('po_number', po)
@@ -254,7 +314,7 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
       if (typeof l.id !== 'string' || !UUID.test(l.id)) throw badRequest('Each line needs its id.')
       const line = (await db.query(
         `SELECT l.qty_ordered::float8 AS qty_ordered, l.price_paid::float8 AS price_paid, s.name,
-                COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id), 0)::float8 AS received
+                COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL), 0)::float8 AS received
          FROM supply_order_lines l JOIN supplies s ON s.id = l.supply_id
          WHERE l.id = $1 AND l.order_id = $2`,
         [l.id, orderId]
@@ -279,7 +339,7 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
       if (lineSets.length) await db.query(`UPDATE supply_order_lines SET ${lineSets.join(', ')} WHERE id = $1`, lp)
     }
     // Lowering an open line to what has already arrived can complete the order.
-    if (o.open && await completeIfReceived(db, orderId, null)) changed.push('now received in full')
+    if (o.open && await completeIfReceived(db, orderId)) changed.push('now received in full')
   }
   if (changed.length) {
     await logSupplyActivity(db, { siteId, actor: user, area: 'order', action: 'edit', entityId: orderId, summary: `Edited ${orderName(o)}: ${changed.join('; ')}` })
@@ -289,10 +349,16 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
 /**
  * Record a delivery: the day it came (not after today, not before the order) and how much
  * of each line. More than the rest of a line is allowed (vendors over-ship); the order is
- * marked received when every line has arrived in full.
+ * marked received when every line has arrived in full. The same `request_id` again changes
+ * nothing. Each line may say what the page showed as already `received`: if someone else
+ * has recorded a delivery since, nothing is saved and the message says so.
  */
 export async function receiveOrder(db: Queryable, siteId: string, user: AuthUser, orderId: string, today: string, body: unknown) {
   const o = await lockOrder(db, siteId, orderId)
+  const request = requestId((body ?? {}) as Body)
+  if (request && (await db.query(
+    'SELECT 1 FROM supply_receipts r JOIN supply_order_lines l ON l.id = r.line_id WHERE l.order_id = $1 AND r.request_id = $2 LIMIT 1', [orderId, request]
+  )).rows[0]) return
   if (!o.open) throw createError({ statusCode: 409, message: o.closed_on ? 'This order is closed.' : 'This order has already arrived in full.' })
   const b = (body ?? {}) as Body
   const on = dateField(b, 'received_on', 'the date it arrived', true)!
@@ -300,36 +366,88 @@ export async function receiveOrder(db: Queryable, siteId: string, user: AuthUser
   if (on < o.ordered_on) throw badRequest("It can't have arrived before it was ordered.")
   if (!Array.isArray(b.lines) || !b.lines.length) throw badRequest('Enter how much of each supply arrived.')
 
-  const lineRows = new Map<string, { supply_id: string; name: string; uom: string }>(
+  const lineRows = new Map<string, { supply_id: string; name: string; uom: string; received: number }>(
     (await db.query(
-      `SELECT l.id, l.supply_id, s.name, s.uom FROM supply_order_lines l JOIN supplies s ON s.id = l.supply_id WHERE l.order_id = $1`,
+      `SELECT l.id, l.supply_id, s.name, s.uom,
+              COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL), 0)::float8 AS received
+       FROM supply_order_lines l JOIN supplies s ON s.id = l.supply_id WHERE l.order_id = $1`,
       [orderId]
-    )).rows.map((r) => [r.id, { supply_id: r.supply_id, name: r.name, uom: r.uom }])
+    )).rows.map((r) => [r.id, r])
   )
   const arrived: string[] = []
   for (const raw of b.lines) {
     const l = (raw ?? {}) as Body
     const line = typeof l.line_id === 'string' ? lineRows.get(l.line_id) : undefined
     if (!line) throw badRequest("That line isn't on this order.")
+    if (typeof l.received === 'number' && Math.abs(l.received - line.received) > 0.005) {
+      throw createError({ statusCode: 409, message: `Someone else recorded a delivery on this order a moment ago (${line.name}: ${qtyText(line.received)} ${line.uom} so far). Check it, then record yours if it's a different one.` })
+    }
     const qty = readNumberField(l, 'qty', `the amount of ${line.name}`, { min: 0, max: MAX_QTY, decimals: 2 })
     if (!qty) continue // 0 or empty: none of this one in this delivery
     arrived.push(`${line.name} ${qtyText(qty)} ${line.uom}`)
     await db.query(
-      `INSERT INTO supply_receipts (site_id, line_id, supply_id, qty, received_on, received_by, received_by_name)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [siteId, l.line_id, line.supply_id, qty, on, user.id, actorName(user)]
+      `INSERT INTO supply_receipts (site_id, line_id, supply_id, qty, received_on, received_by, received_by_name, request_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [siteId, l.line_id, line.supply_id, qty, on, user.id, actorName(user), request]
     )
   }
   if (!arrived.length) throw badRequest('Enter how much of at least one supply arrived.')
-  const full = await completeIfReceived(db, orderId, on)
+  const full = await completeIfReceived(db, orderId)
   await logSupplyActivity(db, {
     siteId, actor: user, area: 'order', action: 'receive', entityId: orderId,
     summary: `Recorded a delivery on ${dayLabel(on)} for ${orderName(o)}: ${listText(arrived)} — ${full ? 'received in full' : 'the rest stays open'}`,
   })
 }
 
-/** Close an open order — cancelled, or the rest won't come — with a reason. Locked after. */
-export async function closeOrder(db: Queryable, siteId: string, user: AuthUser, orderId: string, today: string, body: unknown) {
+/**
+ * Correct one line of a delivery that was typed wrong: a new amount (0 = it never came)
+ * and/or day, with a reason. The wrong entry is voided, not erased, and the right one
+ * takes its place — recorded at the same moment as the first, so the stock still knows
+ * whether it came before or after that day's count (moved to a later day, it's recorded
+ * now: the old moment would put it before that day's count). A received order opens again if it no
+ * longer has everything; a closed one stays closed.
+ */
+export async function correctDelivery(db: Queryable, siteId: string, user: AuthUser, orderId: string, receiptId: string, today: string, body: unknown) {
+  const o = await lockOrder(db, siteId, orderId)
+  if (!UUID.test(receiptId)) throw createError({ statusCode: 404, message: 'Delivery not found' })
+  const r = (await db.query(
+    `SELECT r.id, r.line_id, r.supply_id, r.qty::float8 AS qty, r.received_on::text, r.received_by, r.received_by_name, r.created_at, r.voided_at, s.name, s.uom
+     FROM supply_receipts r JOIN supply_order_lines l ON l.id = r.line_id JOIN supplies s ON s.id = r.supply_id
+     WHERE r.id = $1 AND l.order_id = $2 AND r.site_id = $3`,
+    [receiptId, orderId, siteId]
+  )).rows[0]
+  if (!r) throw createError({ statusCode: 404, message: 'Delivery not found' })
+  if (r.voided_at) throw createError({ statusCode: 409, message: 'This delivery was already corrected. Reload to see it.' })
+  const b = (body ?? {}) as Body
+  const qty = readNumberField(b, 'qty', `the amount of ${r.name}`, { min: 0, max: MAX_QTY, decimals: 2, required: true })!
+  const on = 'received_on' in b ? dateField(b, 'received_on', 'the date it arrived', true)! : r.received_on as string
+  if (on > today) throw badRequest("The arrival date can't be after today.")
+  if (on < o.ordered_on) throw badRequest("It can't have arrived before it was ordered.")
+  if (qty === r.qty && on === r.received_on) throw badRequest('Nothing to change: enter the right amount or day.')
+  const reason = readTextField(b, 'reason', 'what was wrong', 500, true)
+
+  await db.query(
+    'UPDATE supply_receipts SET voided_at = now(), voided_by = $2, voided_by_name = $3, void_reason = $4 WHERE id = $1',
+    [r.id, user.id, actorName(user), reason]
+  )
+  if (qty) {
+    await db.query(
+      `INSERT INTO supply_receipts (site_id, line_id, supply_id, qty, received_on, received_by, received_by_name, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [siteId, r.line_id, r.supply_id, qty, on, r.received_by, r.received_by_name, on > r.received_on ? new Date() : r.created_at]
+    )
+  }
+  await db.query('UPDATE supply_orders SET received_on = NULL, updated_at = now() WHERE id = $1', [orderId])
+  const full = await completeIfReceived(db, orderId)
+  const days = on === r.received_on ? '' : `, arrived ${dayLabel(on)} not ${dayLabel(r.received_on)}`
+  await logSupplyActivity(db, {
+    siteId, actor: user, area: 'order', action: 'edit', entityId: orderId,
+    summary: `Corrected the ${dayLabel(r.received_on)} delivery on ${orderName(o)}: ${r.name} ${qtyText(r.qty)} → ${qtyText(qty)} ${r.uom}${days} — "${reason}"${o.received_on && !full ? '. The order is open again' : ''}`,
+  })
+}
+
+/** Close an open order — cancelled, or the rest won't come — with a reason. Locked after. Returns the supplies that were still to come. */
+export async function closeOrder(db: Queryable, siteId: string, user: AuthUser, orderId: string, today: string, body: unknown): Promise<string[]> {
   const o = await lockOrder(db, siteId, orderId)
   if (!o.open) throw createError({ statusCode: 409, message: o.closed_on ? 'This order is already closed.' : 'This order has already arrived in full.' })
   const reason = readTextField((body ?? {}) as Body, 'reason', 'why it is being closed', 500, true)
@@ -339,4 +457,8 @@ export async function closeOrder(db: Queryable, siteId: string, user: AuthUser, 
     [orderId, siteId, today, reason, user.id, actorName(user)]
   )
   await logSupplyActivity(db, { siteId, actor: user, area: 'order', action: 'close', entityId: orderId, summary: `Closed ${orderName(o)}: "${reason}"` })
+  return (await db.query(
+    `SELECT l.supply_id FROM supply_order_lines l WHERE l.order_id = $1
+       AND COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL), 0) < l.qty_ordered`, [orderId]
+  )).rows.map((r) => r.supply_id as string)
 }

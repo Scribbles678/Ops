@@ -6,7 +6,7 @@
  * chart and the home card all read this. The arithmetic is utils/supplyMath.ts; this file
  * gathers the rows it needs.
  *
- *   on hand now   = last counted + received since − planning usage × working days since
+ *   on hand now   = the last count, then day by day what arrived less the planning usage
  *   arrivals      = each open order's not-yet-received quantity, on the vendor's confirmed
  *                   ETA, or (none given) on the order date + the vendor's planning lead time.
  *                   An overdue delivery isn't counted on — it isn't here and has no date.
@@ -14,8 +14,8 @@
 import { listOrders } from './supplyOrders'
 import { countSchedule } from './supplyCounts'
 import {
-  expectedOnHand, projectSupply, assessSupply, planningLeadTime, addWorkingDays, addDaysISO, workingDaysBetween,
-  STATUS_RANK, type Arrival, type Projection,
+  expectedOnHand, inCount, projectSupply, assessSupply, suggestedMin, planningLeadTime, addWorkingDays, addDaysISO, daysBetween,
+  workingDaysBetween, PROJECTION_DAYS, STATUS_RANK, type Arrival, type Projection, type SiteDays, type StockCount, type StockReceipt,
 } from '../../utils/supplyMath'
 
 interface Queryable {
@@ -70,14 +70,17 @@ export interface SupplyOutlook {
   runs_out_no_delivery: string | null
   /** Working days from today through the run-out day. */
   runs_out_working_days: number | null
+  /** The day to order by: when on hand + on order comes down to min (utils/supplyMath.ts assessSupply). */
   order_by: string | null
+  /** A better min when this one is too low for the vendor's lead time; null when it's fine. */
+  min_suggested: number | null
   status: SupplyStatus
   /** Why the status is unknown: never counted, or no daily usage to project with. */
   unknown_reason: 'no_count' | 'no_usage' | null
 }
 
 /** Each vendor's planning lead time (utils/supplyMath.ts planningLeadTime). */
-export async function vendorLeadTimes(db: Queryable, siteId: string, workDays: number[]): Promise<Map<string, LeadTime>> {
+export async function vendorLeadTimes(db: Queryable, siteId: string, days: SiteDays): Promise<Map<string, LeadTime>> {
   const vendors = (await db.query('SELECT id, lead_time_days FROM supply_vendors WHERE site_id = $1', [siteId])).rows
   const received = (await db.query(
     `SELECT vendor_id, ordered_on::text, received_on::text FROM supply_orders
@@ -86,19 +89,19 @@ export async function vendorLeadTimes(db: Queryable, siteId: string, workDays: n
   )).rows
   return new Map(vendors.map((v) => [
     v.id as string,
-    planningLeadTime(received.filter((o) => o.vendor_id === v.id), v.lead_time_days ?? null, workDays),
+    planningLeadTime(received.filter((o) => o.vendor_id === v.id), v.lead_time_days ?? null, days),
   ]))
 }
 
 /** The site's open orders with when each should land (the Coming in panel, the projections). */
 export async function openOrdersOutlook(
-  db: Queryable, siteId: string, today: string, workDays: number[], leads: Map<string, LeadTime>
+  db: Queryable, siteId: string, today: string, days: SiteDays, leads: Map<string, LeadTime>
 ): Promise<OpenOrderOutlook[]> {
-  const orders = (await listOrders(db, siteId, today)).filter((o) => o.status === 'open' || o.status === 'partial')
+  const orders = await listOrders(db, siteId, today, 'open')
   return orders.map((o): OpenOrderOutlook => {
     const confirmed = o.confirmed_arrival as string | null
     const lead = leads.get(o.vendor_id)?.days
-    const eta = confirmed ?? (lead != null ? addWorkingDays(o.ordered_on, lead, workDays) : null)
+    const eta = confirmed ?? (lead != null ? addWorkingDays(o.ordered_on, lead, days) : null)
     const moves = o.date_changes.filter((c: any) => c.old_date && c.new_date)
     const lastMove = moves.at(-1)
     return {
@@ -126,9 +129,9 @@ export async function openOrdersOutlook(
  * projection, for the chart).
  */
 export async function buildOutlook(db: Queryable, siteId: string, today: string, supplyId?: string) {
-  const { workDays } = await countSchedule(db, siteId)
-  const leads = await vendorLeadTimes(db, siteId, workDays)
-  const openOrders = await openOrdersOutlook(db, siteId, today, workDays, leads)
+  const { days } = await countSchedule(db, siteId)
+  const leads = await vendorLeadTimes(db, siteId, days)
+  const openOrders = await openOrdersOutlook(db, siteId, today, days, leads)
 
   const supplies = (await db.query(
     `SELECT s.id, s.name, s.vendor_id, v.name AS vendor_name, s.uom, s.category,
@@ -138,28 +141,32 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
      ORDER BY lower(s.name)`,
     [siteId, supplyId ?? null]
   )).rows
-  // Each supply's latest counted amount and the day it was counted.
-  const lastCounts = new Map<string, { qty: number; date: string }>(
+  // Each supply's latest counted amount and when it was true (migration 045), and what has
+  // arrived since the earliest of those.
+  const lastCounts = new Map<string, StockCount>(
     (await db.query(
-      `SELECT DISTINCT ON (l.supply_id) l.supply_id, l.counted_qty::float8 AS qty, COALESCE(l.first_counted_on, c.count_date)::text AS d
+      `SELECT DISTINCT ON (l.supply_id) l.supply_id, l.counted_qty::float8 AS qty,
+              COALESCE(l.stock_on, l.first_counted_on, c.count_date)::text AS date, extract(epoch FROM l.stock_at)::float8 AS at
        FROM supply_count_lines l JOIN supply_counts c ON c.id = l.count_id
-       WHERE l.site_id = $1 AND l.counted_qty IS NOT NULL
-       ORDER BY l.supply_id, COALESCE(l.first_counted_on, c.count_date) DESC, l.counted_at DESC`,
-      [siteId]
-    )).rows.map((r) => [r.supply_id, { qty: r.qty, date: r.d }])
+       WHERE l.site_id = $1 AND l.counted_qty IS NOT NULL AND ($2::uuid IS NULL OR l.supply_id = $2::uuid)
+       ORDER BY l.supply_id, c.due_date DESC`,
+      [siteId, supplyId ?? null]
+    )).rows.map((r) => [r.supply_id, { qty: r.qty, date: r.date, at: r.at }])
   )
-  const receipts = (await db.query(
-    `SELECT supply_id, received_on::text AS d, qty::float8 AS qty FROM supply_receipts WHERE site_id = $1 AND received_on <= $2`,
-    [siteId, today]
-  )).rows
+  const earliest = [...lastCounts.values()].map((c) => c.date).sort()[0] ?? today
+  const receipts = new Map<string, StockReceipt[]>()
+  for (const r of (await db.query(
+    `SELECT supply_id, received_on::text AS date, qty::float8 AS qty, extract(epoch FROM created_at)::float8 AS at
+     FROM supply_receipts WHERE site_id = $1 AND received_on BETWEEN $2 AND $3 AND voided_at IS NULL`,
+    [siteId, earliest, today]
+  )).rows) receipts.set(r.supply_id, [...(receipts.get(r.supply_id) ?? []), r])
 
   const projections = new Map<string, Projection>()
   const out = supplies.map((s): SupplyOutlook => {
-    const lead = leads.get(s.vendor_id) ?? planningLeadTime([], null, workDays)
+    const lead = leads.get(s.vendor_id) ?? planningLeadTime([], null, days)
     const last = lastCounts.get(s.id) ?? null
-    const receivedSince = last
-      ? receipts.filter((r) => r.supply_id === s.id && r.d >= last.date).reduce((t, r) => t + r.qty, 0)
-      : 0
+    const arrived = receipts.get(s.id) ?? []
+    const receivedSince = last ? arrived.filter((r) => !inCount(r, last)).reduce((t, r) => t + r.qty, 0) : 0
     const mine = openOrders.flatMap((o) => o.lines.filter((l) => l.supply_id === s.id).map((l) => ({ o, qty: l.remaining })))
     const arrivals: (Arrival & { confirmed: boolean; order_id: string })[] = mine
       .filter(({ o }) => o.eta && !o.overdue)
@@ -169,23 +176,23 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
     const base = {
       id: s.id, name: s.name, vendor_id: s.vendor_id, vendor_name: s.vendor_name, uom: s.uom, category: s.category,
       min_qty: s.min_qty, max_qty: s.max_qty, daily_usage: s.daily_usage,
-      last_count: last, received_since: Math.round(receivedSince * 100) / 100,
+      last_count: last && { qty: last.qty, date: last.date }, received_since: Math.round(receivedSince * 100) / 100,
       on_order: Math.round(mine.reduce((t, x) => t + x.qty, 0) * 100) / 100,
       next_arrival: arrivals[0] ? { date: arrivals[0].date, qty: arrivals[0].qty, confirmed: arrivals[0].confirmed, order_id: arrivals[0].order_id } : null,
       overdue_order: overdue ? { order_id: overdue.o.id, date: overdue.o.eta!, qty: overdue.qty, confirmed: overdue.o.eta_kind === 'confirmed' } : null,
       lead_time: lead,
     }
-    const blank = { below_min_on: null, runs_out_on: null, below_min_no_delivery: null, runs_out_no_delivery: null, runs_out_working_days: null, order_by: null }
+    const blank = { below_min_on: null, runs_out_on: null, below_min_no_delivery: null, runs_out_no_delivery: null, runs_out_working_days: null, order_by: null, min_suggested: null }
     if (!last) return { ...base, ...blank, on_hand: null, status: 'unknown', unknown_reason: 'no_count' }
     if (s.daily_usage == null) {
       return { ...base, ...blank, on_hand: Math.round((last.qty + receivedSince) * 100) / 100, status: 'unknown', unknown_reason: 'no_usage' }
     }
-    const onHand = expectedOnHand({
-      lastCounted: last.qty, lastCountDate: last.date, receivedSince, dailyUsage: s.daily_usage, onDate: today, workDays,
-    })!
-    const projection = projectSupply({ today, onHand, dailyUsage: s.daily_usage, min: s.min_qty, arrivals, workDays })
+    const onHand = expectedOnHand({ count: last, receipts: arrived, dailyUsage: s.daily_usage, onDate: today, days })!
+    // Far enough to see past the vendor's lead time, however long.
+    const horizon = Math.max(PROJECTION_DAYS, daysBetween(today, addWorkingDays(today, lead.days, days)) + 8)
+    const projection = projectSupply({ today, onHand, dailyUsage: s.daily_usage, min: s.min_qty, arrivals, horizon, days })
     projections.set(s.id, projection)
-    const a = assessSupply({ today, projection, onHand, min: s.min_qty, leadDays: lead.days, onOrder: arrivals.length > 0, workDays })
+    const a = assessSupply({ today, projection, onHand, onOrder: base.on_order, min: s.min_qty, dailyUsage: s.daily_usage, leadDays: lead.days, days })
     return {
       ...base,
       on_hand: onHand,
@@ -193,8 +200,9 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
       runs_out_on: projection.runsOutOn,
       below_min_no_delivery: projection.belowMinNoDelivery,
       runs_out_no_delivery: projection.runsOutNoDelivery,
-      runs_out_working_days: projection.runsOutOn ? workingDaysBetween(today, addDaysISO(projection.runsOutOn, 1), workDays) : null,
+      runs_out_working_days: projection.runsOutOn ? workingDaysBetween(today, addDaysISO(projection.runsOutOn, 1), days) : null,
       order_by: a.orderBy,
+      min_suggested: suggestedMin({ min: s.min_qty, dailyUsage: s.daily_usage, leadDays: lead.days, days }),
       status: a.status,
       unknown_reason: null,
     }
@@ -208,7 +216,8 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
 
   return {
     today,
-    work_days: workDays,
+    work_days: days.weekdays,
+    closed_days: days.closed,
     supplies: out,
     open_orders: openOrders,
     summary: {

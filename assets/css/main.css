@@ -27,6 +27,55 @@
   .break-cell {
     @apply bg-gray-200 text-gray-600 cursor-not-allowed;
   }
+
+  /* ---- The UI standard's pieces (docs/UI-STANDARD.md). One button per meaning: main (the
+     one thing to do here), line (everything else), danger (destroys or writes off).
+     Finger-sized on a phone, compact from 640 px. */
+  .btn-main, .btn-line, .btn-danger {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-4 text-sm font-medium sm:min-h-[36px];
+    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-main { @apply border-blue-600 bg-blue-600 text-white hover:bg-blue-700; }
+  .btn-line { @apply border-gray-400 bg-white text-gray-900 hover:bg-gray-50; }
+  .btn-danger { @apply border-red-700 bg-red-700 text-white hover:bg-red-800; }
+  /* A button or link that reads as a link; the padding makes it easy to hit without looking big. */
+  .link { @apply -my-2 inline-flex min-h-[44px] items-center font-medium text-blue-700 underline-offset-2 hover:underline sm:my-0 sm:min-h-0; }
+
+  /* 16 px text on a phone: iPhone Safari zooms the page in on anything smaller. */
+  .field {
+    @apply block w-full min-w-0 rounded-lg border border-gray-500 bg-white px-3 py-2 text-base text-gray-900 placeholder:text-gray-500 sm:text-sm;
+    @apply min-h-[44px] focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-gray-100 sm:min-h-[36px] sm:py-1.5;
+  }
+  .field-label { @apply mb-1 block text-sm font-medium text-gray-700; }
+  .panel { @apply rounded-lg border border-gray-200 bg-white; }
+  .form-error { @apply rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800; }
+
+  /* The one table. Fixed layout, so it can never be wider than its box: give the header
+     cells widths in %. Below 768 px each row folds to a block — .fold-main cells take a
+     line of their own, the rest follow on the next one with their data-label — so there is
+     never a sideways scroll. */
+  .table-std { @apply w-full table-fixed text-sm text-gray-900; }
+  .table-std thead { @apply bg-gray-50 text-left text-[13px] text-gray-600; }
+  .table-std th, .table-std td { @apply break-words px-3 py-2.5 align-top; }
+  .table-std th { @apply text-left font-semibold; }
+  .table-std tbody tr { @apply border-t border-gray-200; }
+  .table-std th.num, .table-std .num { @apply text-right tabular-nums; }
+  .table-std .sub { @apply block text-[13px] font-normal text-gray-600; }
+
+  @media (max-width: 767px) {
+    .table-std thead { @apply sr-only; }
+    .table-std, .table-std tbody, .table-std td, .table-std tbody th { display: block; }
+    .table-std tbody tr { @apply flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3; }
+    .table-std tbody td, .table-std tbody th { @apply w-auto p-0 text-left; }
+    .table-std tbody td:empty { display: none; }
+    .table-std .fold-main { flex: 1 1 100%; }
+    /* .fold-2 on the row: cells after .fold-next start a second line together. */
+    .table-std tr.fold-2::after { content: ''; order: 2; flex-basis: 100%; }
+    .table-std tr.fold-2 .fold-next { order: 3; }
+    /* Beside the name instead of under it: a status, a price. */
+    .table-std .fold-side { @apply ml-auto; }
+    .table-std td[data-label]::before { content: attr(data-label) ' '; @apply text-gray-600; }
+  }
 }
 
 .details-page {

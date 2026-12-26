@@ -1,6 +1,6 @@
 /**
  * CSV downloads, in one place: the schedule export (pages/schedule/[date].vue) and the
- * master supplies list (components/supplies/SuppliesListTab.vue) both build their file
+ * master supplies list (components/supplies/SetupList.vue) both build their file
  * here, so they quote and encode the same way.
  */
 

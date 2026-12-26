@@ -110,25 +110,20 @@ scheduling-app-v2/
 │   │                                 #   Flushes pending auto-saves on unmount AND route-leave.
 │   │                                 #   (components/details/*Tab.vue — five unused twins of
 │   │                                 #    the inline editors — were DELETED at the same time.)
-│   ├── supplies/                     # The Supplies page's tabs (docs/SUPPLIES.md), Team Setup's
-│   │   │                             #   saving standard: inline min/max/usage boxes, add/edit
-│   │   │                             #   windows, delete with Deactivate instead
-│   │   ├── SuppliesListTab.vue       #   supplies (+ each one's change history in its edit window)
-│   │   ├── CountTab.vue              #   the weekly count: start, enter (saves as you go, On time /
-│   │   │                             #   Late per line); completes itself — no Finish step
-│   │   ├── OrdersTab.vue             #   orders: place (vendor, then supplies one at a time), ETA
-│   │   │                             #   history, receive, close
-│   │   ├── VendorsTab.vue            #   vendors
-│   │   ├── SettingsWindow.vue        #   Supplies → Settings: count day + working days
-│   │   │                             #   (Supervisors) + UofM / Category lists
-│   │   ├── CalendarTab.vue           #   the month of counts, orders, deliveries, requests + tiles
-│   │   │                             #   and the Needs attention / Coming in / Requests panels
-│   │   ├── StatusList.vue            #   the Supplies tab's "Stock status" view, most urgent first
-│   │   ├── SupplyChart.vue           #   one supply's on-hand chart (pages/supplies/[id].vue)
-│   │   ├── ReportsTab.vue            #   the four approved metrics, month by month
-│   │   ├── RequestsTab.vue           #   purchase requests: mark ordered / received / decline
+│   ├── supplies/                     # The Supplies page (docs/SUPPLIES.md; docs/UI-STANDARD.md)
+│   │   ├── OverviewTab.vue           #   four numbers, the whole month, what needs attention
+│   │   ├── CountTab.vue              #   the weekly count, phone first (CountLine, PastCounts);
+│   │   │                             #   numbers kept on the device until saved; no Finish step
+│   │   ├── OrdersTab.vue             #   ToOrder, OrderList (on the way / history), RequestsTab;
+│   │   │                             #   windows: OrderWindow (change, correct a delivery, cancel),
+│   │   │                             #   NewOrderWindow, ReceiveWindow; SellingQty (cases = rolls)
+│   │   ├── StockTab.vue              #   StatusList (stock), SetupList + SupplyForm, VendorsTab +
+│   │   │                             #   VendorForm; ListFilters
+│   │   ├── SupplyChart.vue           #   one supply's chart; MinMaxWindow (pages/supplies/[id].vue)
+│   │   ├── ReportsTab.vue            #   YearReports (the four metrics), LogTab (Supervisors)
+│   │   ├── SettingsWindow.vue        #   count day, working and closed days, the dropdown lists
 │   │   ├── RequestFormWindow.vue     #   "Request a purchase" (Supervisors, Team Leads)
-│   │   ├── MonthGrid.vue             #   the month grid + details window both calendars draw with
+│   │   ├── MonthGrid.vue             #   the month both calendars draw with; a list of days on a phone
 │   │   ├── IncomingCalendar.vue      #   Team Leads' read-only "What's coming in" (purchase-requests)
 │   │   └── LogTab.vue                #   the Supplies change log (Supervisors and Super Admins)
 │   ├── employee/
@@ -312,7 +307,7 @@ scheduling-app-v2/
 │   └── database.types.ts      # TypeScript DB types (skeleton)
 ├── sql-schema/                # PostgreSQL table definitions + triggers + migrations
 │   ├── setup.sql              # Full schema bootstrap (applied once on empty DB)
-│   └── migrations/            # 001–044 incremental migrations (idempotent; no 009 — deleted)
+│   └── migrations/            # 001–045 incremental migrations (idempotent; no 009 — deleted)
 ├── scripts/
 │   ├── seed-first-user.js     # Creates initial admin user
 │   ├── seed-test-data.js      # Seeds a 50-person demo team. LOCAL ONLY — refuses a
@@ -670,6 +665,7 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 042-supply-packaging | `supplies.pallet_cases` (integer NULL, CHECK 1–100,000), `supplies.order_unit` (text NOT NULL DEFAULT `uom`, CHECK length 1–30; constant default, no rewrite) and `supplies.order_unit_size` (numeric NULL, > 0), plus CHECK `supplies_order_unit_size` (`uom` or a size). Every existing supply sells by its UofM, so its MoQ means what it did. A first dev-only version (units limited to uom/case/pallet) is upgraded in place: its two CHECKs are replaced by name and its case/pallet rows get their size once (marker `042-order-unit-size`). All guarded, re-run safe. Additive; multi-team safe. |
 | 043-order-suggestions | `supply_order_suggestions` (To order: what the weekly count suggests ordering, one row per supply). Starts empty; counts entered before it suggest nothing until saved again. Additive; multi-team safe. |
 | 044-request-for-whom | `purchase_requests.requested_for` (text NULL, CHECK 1–120) — who a requested item is for; required on new requests by the server, none on older ones. Additive; multi-team safe. |
+| 045-supply-corrections | `supply_count_lines.stock_on` / `stock_at` (when the counted amount is true, apart from `first_counted_on`, the On time badge); `supply_receipts.voided_*` + `void_reason` (a corrected delivery is voided, never erased — **every read must say `voided_at IS NULL`**); `request_id` on `supply_orders` and `supply_receipts` (one press, one record); `supply_order_suggestions.estimated`; new `supply_closed_days` (site_id, day, name). Fills `stock_on` / `stock_at` once for lines already counted (marker `045-stock-on`). Additive; multi-team safe. |
 
 ---
 

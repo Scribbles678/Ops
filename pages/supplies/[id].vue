@@ -1,104 +1,26 @@
 <template>
-  <div class="min-h-screen bg-gray-50 py-8">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <NuxtLink to="/supplies?tab=supplies" class="btn-secondary mb-3 inline-block">← All supplies</NuxtLink>
+  <div class="min-h-screen bg-gray-50">
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <UiPageHeader :title="d?.supply.name ?? 'Supply'" :subtitle="subtitle" :back="{ to: '/supplies?tab=supplies', label: 'Supplies' }" />
+      <UiLoadState :state="state" :message="loadError" @retry="load" />
 
-      <div v-if="state === 'loading'" class="py-12 text-center text-gray-500">Loading…</div>
-      <div v-else-if="state === 'error'" role="alert" class="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-        {{ loadError }} <button type="button" class="ml-2 font-medium underline" @click="load()">Retry</button>
-      </div>
+      <template v-if="state === 'ready' && d">
+        <p class="-mt-2 mb-4">
+          <UiBadge v-if="o" :tone="statusBadge(o).tone" class="!text-sm">{{ statusBadge(o).label }}</UiBadge>
+          <UiBadge v-else class="!text-sm">Inactive</UiBadge>
+        </p>
 
-      <template v-else-if="d">
-        <!-- Header -->
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 class="text-2xl font-bold text-gray-900">{{ d.supply.name }}</h1>
-            <p class="mt-1 text-sm text-gray-600">
-              {{ d.supply.vendor_name }}<template v-if="o"> · sold by the {{ o.uom }}</template><template v-if="d.supply.vendor_part_number"> · vendor # {{ d.supply.vendor_part_number }}</template><template v-if="d.supply.sap_part_number"> · SAP # {{ d.supply.sap_part_number }}</template>
-            </p>
-            <p v-if="d.supply.description" class="mt-1 max-w-2xl text-sm text-gray-600">{{ d.supply.description }}</p>
-          </div>
-          <span v-if="o" class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold" :class="statusBadge(o).cls">{{ headline }}</span>
-          <span v-else class="rounded-full bg-gray-100 px-3 py-1 text-[13px] font-semibold text-gray-700">Inactive</span>
+        <!-- A planning number that needs changing, with the better one ready to use -->
+        <div v-for="a in advice" :key="a.text" class="panel mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 !border-orange-300 !bg-orange-50 px-4 py-3">
+          <p class="min-w-0 flex-1 basis-60 text-sm text-orange-900">{{ a.text }}</p>
+          <button type="button" class="btn-line" @click="changing = a.values">{{ a.button }}</button>
         </div>
 
-        <template v-if="o">
-          <div class="mt-3 flex flex-wrap gap-x-7 gap-y-2 text-[13px] text-gray-700">
-            <span><span class="text-gray-600">Min</span> <span class="font-semibold">{{ qtyText(o.min_qty) }}</span></span>
-            <span><span class="text-gray-600">Max</span> <span class="font-semibold">{{ qtyText(o.max_qty) }}</span></span>
-            <span v-if="o.last_count"><span class="text-gray-600">Last counted</span> <span class="font-semibold">{{ qtyText(o.last_count.qty) }}</span> on {{ dayLabel(o.last_count.date) }}</span>
-            <span v-else class="text-gray-600">Not counted yet</span>
-          </div>
-
-          <!-- Usage and lead time -->
-          <div class="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3.5 text-[13px] text-gray-700">
-              <div class="flex items-baseline justify-between gap-2">
-                <span class="text-sm font-semibold text-gray-900">Daily usage</span>
-                <span v-if="d.usage.seen && !d.usage.drifts" class="flex items-center gap-1 text-xs font-semibold text-green-800"><svg aria-hidden="true" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>Counts agree</span>
-                <span v-else-if="d.usage.drifts" class="flex items-center gap-1 text-xs font-semibold text-orange-800">Counts differ by more than 10% — update the planning number?</span>
-              </div>
-              <div class="mt-2 flex flex-wrap gap-7">
-                <div>
-                  <p class="text-xs text-gray-600">Planning with</p>
-                  <p class="text-xl font-semibold">{{ d.usage.planning == null ? 'Not set' : qtyText(d.usage.planning) }} <span v-if="d.usage.planning != null" class="text-[13px] font-normal text-gray-600">a working day</span></p>
-                </div>
-                <div>
-                  <p class="text-xs text-gray-600">The last {{ d.usage.seen ? (d.usage.seen.periods === 1 ? 'two counts' : `${d.usage.seen.periods + 1} counts`) : 'counts' }} show</p>
-                  <template v-if="d.usage.seen">
-                    <p class="text-xl font-semibold">{{ qtyText(d.usage.seen.per_day) }} <span class="text-[13px] font-normal text-gray-600">a working day</span></p>
-                    <p class="text-xs text-gray-600">used {{ qtyText(d.usage.seen.used) }} over {{ d.usage.seen.days }} working days</p>
-                  </template>
-                  <p v-else class="text-sm text-gray-600">Needs two counts</p>
-                </div>
-              </div>
-              <p class="mt-2 text-xs text-gray-600">If the counts drift more than 10% from the planning number, update it on the Supplies tab.</p>
-            </div>
-            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3.5 text-[13px] text-gray-700">
-              <span class="text-sm font-semibold text-gray-900">{{ o.vendor_name }}'s lead times</span>
-              <div class="mt-2 flex flex-wrap gap-7">
-                <div>
-                  <p class="text-xs text-gray-600">Last {{ o.lead_time.recent.length || '' }} order{{ o.lead_time.recent.length === 1 ? '' : 's' }}</p>
-                  <p class="text-xl font-semibold">{{ o.lead_time.recent.length ? o.lead_time.recent.join(', ') : '—' }} <span v-if="o.lead_time.recent.length" class="text-[13px] font-normal text-gray-600">business days</span></p>
-                </div>
-                <div>
-                  <p class="text-xs text-gray-600">{{ o.lead_time.basis === 'recent' ? 'Planning with the slowest' : o.lead_time.basis === 'vendor' ? 'Planning with the vendor\'s lead time' : 'Planning with (none set)' }}</p>
-                  <p class="text-xl font-semibold">{{ o.lead_time.days }} <span class="text-[13px] font-normal text-gray-600">business days</span></p>
-                </div>
-              </div>
-              <p class="mt-2 text-xs text-gray-600">Measured from the day each order was placed to the day it was received.</p>
-            </div>
-          </div>
-
-          <!-- Stat tiles -->
-          <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3.5">
-              <p class="text-[13px] text-gray-600">On hand now (estimated)</p>
-              <p class="mt-0.5 text-[26px] font-semibold">{{ o.on_hand == null ? '—' : qtyText(o.on_hand) }}</p>
-              <p class="text-xs text-gray-600">{{ onHandBasis }}</p>
-            </div>
-            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3.5">
-              <p class="text-[13px] text-gray-600">Runs out</p>
-              <p class="mt-0.5 text-[26px] font-semibold" :class="o.status === 'critical' ? 'text-red-800' : ''">{{ o.runs_out_on ? dayLabel(o.runs_out_on) : o.status === 'unknown' ? '—' : 'Not within 4 months' }}</p>
-              <p class="text-xs text-gray-600">{{ o.runs_out_on ? `${o.runs_out_working_days} working days, counting what's on order` : o.status === 'unknown' ? 'needs a count and a daily usage' : '' }}</p>
-            </div>
-            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3.5">
-              <p class="text-[13px] text-gray-600">Next order needed by</p>
-              <p class="mt-0.5 text-[26px] font-semibold" :class="o.status === 'order_now' || o.status === 'critical' ? 'text-orange-800' : ''">{{ o.order_by ? (o.order_by <= d.today ? 'Now' : dayLabel(o.order_by)) : '—' }}</p>
-              <p class="text-xs text-gray-600">{{ o.order_by && o.below_min_on ? `${o.lead_time.days} business days before it would drop below min` : o.status === 'unknown' ? '' : 'No new order needed for 4 months' }}</p>
-            </div>
-            <div class="rounded-lg border border-gray-200 bg-white px-4 py-3.5">
-              <p class="text-[13px] text-gray-600">On order</p>
-              <p class="mt-0.5 text-[26px] font-semibold">{{ o.on_order ? qtyText(o.on_order) : 'Nothing' }}</p>
-              <p class="text-xs" :class="o.overdue_order ? 'font-medium text-red-800' : 'text-gray-600'">{{ onOrderText }}</p>
-            </div>
-          </div>
-
-          <!-- Chart -->
-          <div class="mt-4 rounded-lg border border-gray-200 bg-white px-4 py-4 shadow-sm">
-            <SupplyChart
+        <div v-if="o" class="grid gap-4 lg:grid-cols-3">
+          <div class="panel min-w-0 p-3 sm:p-4 lg:col-span-2">
+            <SuppliesSupplyChart
               v-if="o.daily_usage != null && o.last_count"
-              :name="d.supply.name"
+              :name="o.name"
               :today="d.today"
               :min="o.min_qty"
               :max="o.max_qty"
@@ -109,63 +31,66 @@
               :receipts="d.receipts"
               :arrivals="arrivals"
               :order-by="o.order_by"
-              :below-min-on="o.below_min_on"
               :runs-out-on="o.runs_out_on"
               :runs-out-no-delivery="o.runs_out_no_delivery"
             />
-            <p v-else class="text-sm text-gray-600">
-              The chart needs {{ o.last_count ? 'a daily usage' : 'a first count' }} to draw the projection.
-              {{ o.last_count ? 'Set it on the Supplies tab.' : 'It appears after the next weekly count.' }}
-            </p>
+            <p v-else class="py-6 text-center text-sm text-gray-700">{{ o.last_count ? 'Set the daily usage to see when this runs out.' : 'The chart starts with its first weekly count.' }}</p>
           </div>
-        </template>
 
-        <!-- History -->
-        <div class="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm">
-          <table class="w-full min-w-[45rem] text-[13px]">
-            <caption class="sr-only">What happened to this supply, newest first</caption>
-            <thead class="bg-gray-50 text-left text-gray-600">
-              <tr>
-                <th scope="col" class="px-4 py-2.5 font-medium">Date</th>
-                <th scope="col" class="px-4 py-2.5 font-medium">What happened</th>
-                <th scope="col" class="px-4 py-2.5 text-right font-medium">Qty</th>
-                <th scope="col" class="px-4 py-2.5 text-right font-medium">On hand</th>
-                <th scope="col" class="px-4 py-2.5 text-right font-medium">Used / day since last count</th>
-                <th scope="col" class="px-4 py-2.5 font-medium">By</th>
-              </tr>
-            </thead>
-            <tbody class="text-gray-700">
-              <tr v-if="!d.events.length"><td colspan="6" class="px-4 py-4 text-center text-gray-600">Nothing yet.</td></tr>
-              <tr v-for="(e, i) in d.events" :key="i" class="border-t border-gray-100" :class="e.late ? 'bg-orange-50' : ''">
-                <td class="whitespace-nowrap px-4 py-2">{{ dayLabel(e.date) }}</td>
-                <td class="px-4 py-2" :class="e.late ? 'text-orange-800' : ''">{{ e.what }}</td>
-                <td class="px-4 py-2 text-right">{{ e.qty == null ? '—' : (e.kind === 'received' ? '+' : '') + qtyText(e.qty) }}</td>
-                <td class="px-4 py-2 text-right">{{ e.on_hand == null ? '—' : qtyText(e.on_hand) }}<span v-if="e.expected != null" class="text-gray-600"> (expected {{ qtyText(e.expected) }})</span></td>
-                <td class="px-4 py-2 text-right">{{ e.used_per_day == null ? '—' : qtyText(e.used_per_day) }}</td>
-                <td class="px-4 py-2">{{ e.by || '—' }}</td>
+          <div class="panel min-w-0 px-4 py-1">
+            <dl class="divide-y divide-gray-200">
+              <div v-for="f in facts" :key="f.name" class="flex items-start justify-between gap-4 py-2.5 text-[15px]">
+                <dt class="flex shrink-0 items-center gap-1 text-gray-600">{{ f.name }}<UiHelpButton v-if="f.how" title="How on hand is worked out" :how="HELP" :numbers="f.how" numbers-title="This supply" /></dt>
+                <dd class="min-w-0 break-words text-right font-medium" :class="f.bad ? 'text-red-800' : 'text-gray-900'">{{ f.value }}<span v-if="f.note" class="block text-[13px] font-normal text-gray-600">{{ f.note }}</span></dd>
+              </div>
+            </dl>
+            <button type="button" class="btn-line my-3 w-full" @click="changing = {}">Change min, max or usage</button>
+          </div>
+        </div>
+
+        <h2 class="mb-2 mt-6 text-base font-semibold text-gray-900">What happened</h2>
+        <div class="panel overflow-hidden">
+          <table v-if="d.events.length" class="table-std">
+            <thead><tr><th class="w-[15%]">Date</th><th class="w-[31%]">What</th><th class="num w-[12%]">Quantity</th><th class="num w-[15%]">On hand</th><th class="num w-[13%]">Used a day</th><th class="w-[14%]">By</th></tr></thead>
+            <tbody>
+              <tr v-for="(e, i) in d.events.slice(0, all ? undefined : SHORT)" :key="i">
+                <th scope="row" class="max-md:grow">{{ dayLabel(e.date) }}</th>
+                <td class="max-md:order-2 max-md:basis-full" :class="e.late ? 'font-medium text-orange-800' : ''">{{ e.what }}</td>
+                <td class="num max-md:order-1"><template v-if="e.qty != null">{{ e.kind === 'received' ? '+' : '' }}{{ qtyText(e.qty) }}</template></td>
+                <td class="num max-md:order-3" :data-label="e.on_hand == null ? undefined : 'On hand'"><template v-if="e.on_hand != null">{{ qtyText(e.on_hand) }}<span v-if="e.expected != null" class="sub max-md:!inline"> expected {{ qtyText(e.expected) }}</span></template></td>
+                <td class="num max-md:order-3" :data-label="e.used_per_day == null ? undefined : 'Used a day'"><template v-if="e.used_per_day != null">{{ qtyText(e.used_per_day) }}</template></td>
+                <td class="max-md:order-3" :data-label="e.by ? 'By' : undefined"><template v-if="e.by">{{ e.by }}</template></td>
               </tr>
             </tbody>
           </table>
+          <p v-else class="px-4 py-6 text-center text-sm text-gray-600">Nothing yet. Counts, orders and deliveries show here.</p>
         </div>
+        <button v-if="d.events.length > SHORT && !all" type="button" class="btn-line mt-3" @click="all = true">Show more ({{ d.events.length - SHORT }} left)</button>
       </template>
+
+      <SuppliesMinMaxWindow v-if="changing && o" :supply="o" :suggested="changing" @close="changing = null" @saved="changing = null; load()" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { SupplyOutlook } from '~/composables/useSupplyData'
-import { dayLabel, daysBetween } from '~/utils/supplyMath'
-import { statusBadge, qtyText } from '~/utils/supplyStatus'
-import SupplyChart from '~/components/supplies/SupplyChart.vue'
+import type { Supply, SupplyOutlook } from '~/composables/useSupplyData'
+import { dayLabel, workingDaysBetween } from '~/utils/supplyMath'
+import { statusBadge, onOrderText, soldByText, qtyText } from '~/utils/supplyStatus'
+import { countText, errorText } from '~/utils/supplyFormat'
 
 /**
- * One supply (docs/SUPPLIES.md phase 5, the picked "chart A"): where it stands, the usage
- * its counts show against the planning number, the vendor's lead times, the run-out
- * chart and what happened to it. Data: GET /api/supplies/:id/outlook.
+ * One supply (docs/SUPPLIES.md): where it stands, the chart, the plain facts, and what
+ * happened to it. Its min, max and daily usage can be changed here, with a better number
+ * offered when the min is too low for the vendor or the counts disagree with the usage.
+ * Data: GET /api/supplies/:id/outlook.
  */
 interface Detail {
   today: string
-  supply: { id: string; name: string; description: string | null; vendor_part_number: string | null; sap_part_number: string | null; vendor_name: string; is_active: boolean }
+  work_days: number[]
+  closed_days: string[]
+  supply: { id: string; name: string; description: string | null; vendor_part_number: string | null; sap_part_number: string | null; vendor_name: string; is_active: boolean } & Pick<Supply, 'uom' | 'order_unit' | 'order_unit_size'>
+  /** null when it's inactive. */
   outlook: SupplyOutlook | null
   projection: { date: string; level: number; levelNoDelivery: number; arriving: number }[]
   history: { date: string; level: number; counted: boolean }[]
@@ -176,53 +101,94 @@ interface Detail {
 }
 
 const route = useRoute()
+const toast = useToast()
 const d = ref<Detail | null>(null)
 const o = computed(() => d.value?.outlook ?? null)
-const state = ref<'loading' | 'error' | 'ready'>('loading')
-const loadError = ref('')
 useHead(() => ({ title: d.value ? `${d.value.supply.name} · Supplies` : 'Supply' }))
 
+const state = ref<'loading' | 'error' | 'ready'>('loading')
+const loadError = ref('')
 const load = async () => {
-  state.value = 'loading'
+  const id = String(route.params.id)
+  if (d.value?.supply.id !== id) state.value = 'loading'
   try {
-    d.value = await $fetch<Detail>(`/api/supplies/${route.params.id}/outlook`)
+    d.value = await $fetch<Detail>(`/api/supplies/${id}/outlook`)
     state.value = 'ready'
   } catch (err: any) {
     if (err?.statusCode === 401) return
-    loadError.value = err?.data?.message || err?.message || "Couldn't load this supply."
+    if (state.value === 'ready') return void toast.error(`Couldn't refresh this supply: ${errorText(err, 'no connection')}`)
+    loadError.value = errorText(err, "Couldn't load this supply.")
     state.value = 'error'
   }
 }
 onMounted(load)
-watch(() => route.params.id, load)
+watch(() => route.params.id, (id) => { if (id) load() })
 
-const headline = computed(() => {
-  const s = o.value
-  if (!s) return ''
-  const badge = statusBadge(s).label
-  if (s.status === 'ok' && s.next_arrival) return `OK · covered by the ${dayLabel(s.next_arrival.date)} delivery`
-  if (s.status === 'critical' && s.runs_out_on) return `Critical · runs out ${dayLabel(s.runs_out_on)}`
-  return badge
+const SHORT = 10
+const all = ref(false)
+
+const subtitle = computed(() => {
+  if (!d.value) return ''
+  return `${d.value.supply.vendor_name} · sold by the ${soldByText(d.value.supply)}`
 })
-const onHandBasis = computed(() => {
-  const s = o.value
-  if (!s?.last_count) return 'not counted yet'
-  const parts = [`${qtyText(s.last_count.qty)} counted ${dayLabel(s.last_count.date)}`]
-  if (s.received_since) parts.push(`+ ${qtyText(s.received_since)} received`)
-  if (s.daily_usage != null) parts.push(`− usage since at ${qtyText(s.daily_usage)} a day`)
-  return parts.join(' ')
-})
-const onOrderText = computed(() => {
-  const s = o.value
-  if (!s) return ''
-  if (s.overdue_order) {
-    const n = daysBetween(s.overdue_order.date, d.value!.today)
-    return `${s.overdue_order.confirmed ? 'confirmed for' : 'expected'} ${dayLabel(s.overdue_order.date)} — ${n} day${n === 1 ? '' : 's'} overdue`
+
+// ---- Change min, max or daily usage ---------------------------------------------------------
+/** The window is open, with these values already typed in. */
+const changing = ref<{ min_qty?: number; daily_usage?: number } | null>(null)
+const advice = computed(() => {
+  const out: { text: string; button: string; values: { min_qty?: number; daily_usage?: number } }[] = []
+  const [s, u] = [o.value, d.value?.usage]
+  if (s?.min_suggested != null) out.push({ text: `Min is too low: it would run out before an order arrives. Try ${qtyText(s.min_suggested)}.`, button: 'Change min', values: { min_qty: s.min_suggested } })
+  if (s && u?.seen && u.seen.per_day > 0 && (u.drifts || u.planning == null)) {
+    out.push({ text: `The counts show ${qtyText(u.seen.per_day)} used a day${u.planning == null ? '' : `, not ${qtyText(u.planning)}`}.`, button: u.planning == null ? 'Set usage' : 'Change usage', values: { daily_usage: u.seen.per_day } })
   }
-  if (s.next_arrival) return `${s.next_arrival.confirmed ? 'vendor confirmed' : 'not confirmed yet, expected'} ${dayLabel(s.next_arrival.date)}`
-  return 'no open orders'
+  return out
 })
-// What's on order, for the chart's labels (the projection already includes it).
-const arrivals = computed(() => (d.value?.projection ?? []).filter((p) => p.arriving > 0)
-  .map((p) => ({ date: p.date, qty: p.arriving, confirmed: o.value?.next_arrival?.date === p.date ? o.value.next_arrival.confirmed : true })))
+
+// ---- The facts -----------------------------------------------------------------------------------
+const HELP = ["It's an estimate: the last count, plus what was delivered since, less the daily usage for each day the site worked."]
+const onHandSums = computed(() => {
+  const s = o.value!
+  if (!s.last_count) return undefined
+  const worked = workingDaysBetween(s.last_count.date, d.value!.today, { weekdays: d.value!.work_days, closed: d.value!.closed_days })
+  return [
+    `${qtyText(s.last_count.qty)} counted ${dayLabel(s.last_count.date)}`,
+    s.received_since ? `+ ${qtyText(s.received_since)} delivered since` : '',
+    s.daily_usage == null ? 'Daily usage not set, so nothing is taken off' : `− ${qtyText(s.daily_usage)} a day for ${countText(worked, 'working day')}`,
+    `= ${qtyText(s.on_hand ?? 0)} ${s.uom}${s.on_hand === 0 ? ' (never below 0)' : ''}`,
+  ].filter(Boolean)
+})
+interface Fact { name: string; value: string; note?: string; bad?: boolean; how?: string[] }
+const facts = computed(() => {
+  const s = o.value!
+  const { supply, today, usage } = d.value!
+  const known = s.status !== 'unknown'
+  const lead = s.lead_time
+  const seen = usage.seen && qtyText(usage.seen.per_day)
+  const parts = [supply.vendor_part_number && `Vendor ${supply.vendor_part_number}`, supply.sap_part_number && `SAP ${supply.sap_part_number}`].filter(Boolean).join(', ')
+  const onOrder = onOrderText(s, today, true)
+  const out: Fact[] = [
+    { name: 'On hand now', value: s.on_hand == null ? 'Not counted yet' : `${qtyText(s.on_hand)} ${s.uom}`, how: onHandSums.value },
+    { name: 'On order', value: onOrder[0]!.toUpperCase() + onOrder.slice(1), bad: !!s.overdue_order },
+    { name: 'Runs out', value: s.on_hand === 0 ? 'Out now' : s.runs_out_on ? dayLabel(s.runs_out_on) : known ? 'Not in the next 4 months' : '—', note: s.on_hand && s.runs_out_working_days ? countText(s.runs_out_working_days, 'working day') : '', bad: s.status === 'critical' },
+    { name: 'Order by', value: !known ? '—' : !s.order_by ? 'Not in the next 4 months' : s.order_by <= today ? 'Now' : dayLabel(s.order_by) },
+    { name: 'Min and max', value: `${qtyText(s.min_qty)} and ${qtyText(s.max_qty)}` },
+    { name: 'Last counted', value: s.last_count ? dayLabel(s.last_count.date) : 'Not yet', note: s.last_count ? `${qtyText(s.last_count.qty)} ${s.uom}` : '' },
+    { name: 'Used a day', value: s.daily_usage == null ? 'Not set' : qtyText(s.daily_usage), note: !seen ? 'Two counts will show what is really used' : s.daily_usage != null && !usage.drifts ? `Counts agree: ${seen}` : `The counts show ${seen}` },
+    {
+      name: 'Takes to arrive',
+      value: countText(lead.days, 'working day'),
+      note: lead.recent.length > 1 ? `Last ${lead.recent.length} orders: ${lead.recent.join(', ')}` : lead.recent.length ? `Last order: ${lead.recent[0]}` : lead.basis === 'vendor' ? "The vendor's usual lead time" : 'A guess: no lead time is set',
+    },
+  ]
+  if (parts) out.push({ name: 'Part numbers', value: parts })
+  if (supply.description) out.push({ name: 'About', value: supply.description })
+  return out
+})
+
+/** What's on order, for the chart. Only the first is known to be confirmed or not. */
+const arrivals = computed(() => (d.value?.projection ?? []).filter((p) => p.arriving > 0).map((p) => {
+  const next = o.value?.next_arrival
+  return { date: p.date, qty: p.arriving, confirmed: !!next?.confirmed && next.date === p.date && next.qty === p.arriving }
+}))
 </script>

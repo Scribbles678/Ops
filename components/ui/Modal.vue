@@ -5,14 +5,15 @@
   - role="dialog", aria-modal, labelled by its title
   - focus moves in on open: an element marked [data-autofocus], else the first field
   - Tab stays inside while open; Escape closes the top window wherever focus is
-    (not while `busy`), and focus comes back inside when it stops being busy
+    (not while `busy`), and focus comes back to the control that was used when it stops
+    being busy
   - focus goes back to whatever opened it when it closes
   - the backdrop does NOT close a form (typing would be lost); pass
     close-on-backdrop for windows with nothing to lose
 -->
 <template>
   <div
-    class="fixed inset-0 flex items-center justify-center bg-black/50 p-4"
+    class="fixed inset-0 flex items-center justify-center bg-black/50 p-2 sm:p-4"
     :class="layer === 'top' ? 'z-[60]' : 'z-50'"
     @click.self="closeOnBackdrop && !busy && emit('close')"
   >
@@ -21,9 +22,10 @@
       role="dialog"
       aria-modal="true"
       :aria-labelledby="titleId"
-      class="flex max-h-full w-full flex-col rounded-xl bg-white shadow-2xl"
+      class="flex max-h-full w-full min-w-0 flex-col rounded-xl bg-white shadow-2xl"
       :class="size === 'lg' ? 'max-w-lg' : size === 'sm' ? 'max-w-sm' : 'max-w-md'"
       @keydown="onKeydown"
+      @focusin="onFocusIn"
     >
       <h3 :id="titleId" class="px-5 pb-2 pt-5 text-lg font-semibold text-gray-900">{{ title }}</h3>
       <div class="min-h-0 overflow-y-auto px-5 pb-4">
@@ -55,9 +57,12 @@ const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
 let opener: HTMLElement | null = null
+let used: HTMLElement | null = null
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const focusables = () => [...(panel.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.offsetParent !== null)
+
+const onFocusIn = (e: FocusEvent) => { used = e.target as HTMLElement }
 
 const me = Symbol('window')
 
@@ -86,7 +91,8 @@ const onDocumentKeydown = (e: KeyboardEvent) => {
 // ...and once it isn't busy any more, focus comes back inside, so Tab and Enter work.
 watch(() => props.busy, (busy) => {
   if (!busy && panel.value && !panel.value.contains(document.activeElement)) {
-    nextTick(() => (focusables().find((el) => el.matches('input, select, textarea')) ?? focusables()[0])?.focus())
+    // Not the first field: an arrow key there would change a dropdown nobody meant to touch.
+    nextTick(() => (used && focusables().includes(used) ? used : focusables().find((el) => el.matches('input, textarea')) ?? focusables()[0])?.focus())
   }
 })
 

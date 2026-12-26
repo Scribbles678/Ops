@@ -12,7 +12,7 @@
 import { listOrders } from './supplyOrders'
 import { countSchedule } from './supplyCounts'
 import { openOrdersOutlook, vendorLeadTimes } from './supplyOutlook'
-import { addDaysISO, monthGrid, weekStart, nextWeekdayAfter, countDueDate } from '../../utils/supplyMath'
+import { addDaysISO, monthGrid, weekStart, nextWeekdayAfter, countDueDate, countOnTimeUntil } from '../../utils/supplyMath'
 
 interface Queryable {
   query(sql: string, params?: unknown[]): Promise<{ rows: any[]; rowCount?: number | null }>
@@ -33,7 +33,7 @@ async function deliveriesBetween(db: Queryable, siteId: string, start: string, e
      JOIN supply_orders o ON o.id = l.order_id
      JOIN supply_vendors v ON v.id = o.vendor_id
      JOIN supplies s ON s.id = r.supply_id
-     WHERE r.site_id = $1 AND r.received_on BETWEEN $2 AND $3
+     WHERE r.site_id = $1 AND r.received_on BETWEEN $2 AND $3 AND r.voided_at IS NULL
      ORDER BY r.received_on, lower(s.name)`,
     [siteId, start, end]
   )).rows
@@ -56,7 +56,7 @@ async function deliveriesBetween(db: Queryable, siteId: string, start: string, e
 
 export async function calendarMonth(db: Queryable, siteId: string, today: string, month: string) {
   const grid = monthGrid(month)
-  const { weekday, from, workDays } = await countSchedule(db, siteId)
+  const { weekday, from, days } = await countSchedule(db, siteId)
 
   // Counts due or completed in (or a week either side of) the grid, with what they found.
   const counts = (await db.query(
@@ -66,7 +66,7 @@ export async function calendarMonth(db: Queryable, siteId: string, today: string
             count(l.counted_qty)::int AS counted,
             count(*) FILTER (WHERE l.counted_qty < s.min_qty)::int AS below_min,
             count(*) FILTER (WHERE l.counted_qty > s.max_qty)::int AS over_max,
-            count(*) FILTER (WHERE l.first_counted_on > c.due_date)::int AS late_lines
+            array_agg(l.first_counted_on::text) FILTER (WHERE l.first_counted_on > c.due_date) AS counted_after
      FROM supply_counts c
      LEFT JOIN supply_count_lines l ON l.count_id = c.id
      LEFT JOIN supplies s ON s.id = l.supply_id
@@ -74,13 +74,17 @@ export async function calendarMonth(db: Queryable, siteId: string, today: string
        AND (c.due_date BETWEEN $2::date - 7 AND $3::date + 7 OR c.finished_on BETWEEN $2 AND $3)
      GROUP BY c.id ORDER BY c.due_date`,
     [siteId, grid.start, grid.end]
-  )).rows
+  )).rows.map(({ counted_after, ...c }) => {
+    const until = countOnTimeUntil(c.due_date, days)
+    return { ...c, on_time_until: until, late_lines: ((counted_after ?? []) as string[]).filter((d) => d > until).length }
+  })
   const firstDue = (await db.query('SELECT min(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
   const latestDue = (await db.query('SELECT max(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
   const activeSupplies = (await db.query('SELECT count(*)::int AS n FROM supplies WHERE site_id = $1 AND is_active', [siteId])).rows[0].n as number
 
-  // The count due each week on the site's count day: missed when it has passed with no
-  // count that week (from the site's first count on), coming up when it's still ahead.
+  // The count due each week on the site's count day: missed once the next one is due with
+  // no count that week (from the site's first count on). Until then it can still be done,
+  // so it stays in `upcoming`, on its own day — the page says it's late.
   const thisDue = countDueDate(today, weekday, from)
   const nextDue = latestDue && latestDue >= thisDue ? nextWeekdayAfter(latestDue, weekday) : thisDue
   const missed: string[] = []
@@ -89,7 +93,7 @@ export async function calendarMonth(db: Queryable, siteId: string, today: string
     const due = addDaysISO(monday, (weekday + 6) % 7)
     const covered = counts.some((c) => weekStart(c.due_date) === monday)
     if (covered) continue
-    if (due < today && firstDue && due >= firstDue) missed.push(due)
+    if (due < thisDue && firstDue && due >= firstDue) missed.push(due)
   }
   for (let d = nextDue; d <= grid.end; d = addDaysISO(d, 7)) {
     if (d >= grid.start && !counts.some((c) => c.due_date === d)) upcoming.push(d)
@@ -102,7 +106,7 @@ export async function calendarMonth(db: Queryable, siteId: string, today: string
   )).rows
   const deliveries = await deliveriesBetween(db, siteId, grid.start, grid.end)
   const ids = [...new Set([...placed.map((p) => p.id as string), ...deliveries.map((d) => d.order_id)])]
-  const orders = ids.length ? await listOrders(db, siteId, today, undefined, ids) : []
+  const orders = ids.length ? await listOrders(db, siteId, today, { ids }) : []
 
   // Open purchase requests, on their needed-by date (phase 6).
   const requests = (await db.query(
@@ -118,7 +122,8 @@ export async function calendarMonth(db: Queryable, siteId: string, today: string
     month,
     today,
     grid,
-    work_days: workDays,
+    work_days: days.weekdays,
+    closed_days: days.closed,
     count_weekday: weekday,
     next_due_date: nextDue,
     active_supplies: activeSupplies,
@@ -139,9 +144,9 @@ export async function calendarMonth(db: Queryable, siteId: string, today: string
  */
 export async function incomingMonth(db: Queryable, siteId: string, today: string, month: string) {
   const grid = monthGrid(month)
-  const { workDays } = await countSchedule(db, siteId)
-  const leads = await vendorLeadTimes(db, siteId, workDays)
-  const openOrders = (await openOrdersOutlook(db, siteId, today, workDays, leads))
+  const { days } = await countSchedule(db, siteId)
+  const leads = await vendorLeadTimes(db, siteId, days)
+  const openOrders = (await openOrdersOutlook(db, siteId, today, days, leads))
     .filter((o) => o.eta && o.eta >= grid.start && o.eta <= grid.end)
   const requests = (await db.query(
     `SELECT id, item, quantity::float8 AS quantity, status, need_by::text, ordered_on::text, expected_on::text,
@@ -156,7 +161,8 @@ export async function incomingMonth(db: Queryable, siteId: string, today: string
     month,
     today,
     grid,
-    work_days: workDays,
+    work_days: days.weekdays,
+    closed_days: days.closed,
     open_orders: openOrders,
     deliveries: await deliveriesBetween(db, siteId, grid.start, grid.end),
     requests,

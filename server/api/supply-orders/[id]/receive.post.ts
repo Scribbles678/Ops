@@ -11,5 +11,5 @@ export default defineEventHandler(async (event) => {
   const today = await teamToday({ query }, user.team_id!)
   const body = await readBody(event)
   await transaction((client) => receiveOrder(client, siteId, user, id, today, body))
-  return (await listOrders({ query }, siteId, today, id))[0]
+  return (await listOrders({ query }, siteId, today, { ids: [id] }))[0]
 })

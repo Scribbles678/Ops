@@ -1,247 +1,257 @@
 <!--
-  One supply's on-hand chart (docs/SUPPLIES.md phase 5, the picked "chart A"): the level
-  inside its min–max band — solid where it comes from counts and deliveries, dashed where
-  it's projected with what's on order, dotted grey "if the delivery doesn't arrive" —
-  with the weekly counts as dots, today, the order-by day, and where it drops below min
-  and runs out. Hover (or tap) any day for its number. The arithmetic is done upstream
-  (utils/supplyMath.ts via /api/supplies/:id/outlook); this only draws it.
+  One supply's on hand, day by day: solid where it comes from counts and deliveries, dashed
+  ahead with what's on order, dotted if the delivery doesn't come, against the min and max.
+  Drawn at the real width of its box, so the text is the same size on a phone as on a
+  monitor; a label takes the first spot where nothing else is. The arithmetic is done
+  upstream (utils/supplyMath.ts via /api/supplies/:id/outlook); this only draws it.
 -->
 <template>
   <div>
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-[15px] font-semibold text-gray-900">On hand, {{ shortDate(win.from) }} – {{ shortDate(win.to) }}</h2>
-      <div class="inline-flex overflow-hidden rounded-md border border-gray-300" role="group" aria-label="How much to show">
-        <button
-          v-for="m in [1, 2, 3]"
-          :key="m"
-          type="button"
-          :aria-pressed="months === m"
-          class="min-h-[2.25rem] border-r border-gray-300 px-3 text-[13px] last:border-r-0"
-          :class="months === m ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'"
-          @click="months = m"
-        >{{ m }} month{{ m === 1 ? '' : 's' }}</button>
-      </div>
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <h2 class="flex items-center gap-1 text-base font-semibold text-gray-900">On hand <UiHelpButton title="How to read the chart" :how="HELP" /></h2>
+      <UiSegments v-model="months" :options="SPANS" label="How much to show" class="max-sm:[&>button]:px-2.5" />
     </div>
+    <p class="mt-2 min-h-[20px] text-sm text-gray-700">{{ reading ?? 'Tap or point at a day to see its number.' }}</p>
 
-    <ul class="mb-1 mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
-      <li class="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" stroke="#2563EB" stroke-width="2" stroke-linecap="round" /></svg>Counted and estimated</li>
-      <li v-if="projectionPath" class="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" stroke="#2563EB" stroke-width="2" stroke-dasharray="6 4" /></svg>Projected{{ hasArrivals ? ', with what\'s on order' : '' }}</li>
-      <li v-if="noDeliveryPath" class="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="3 4" /></svg>If the delivery doesn't arrive</li>
-      <li class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 border-b-2 border-t border-b-orange-600 border-t-gray-500 bg-blue-50"></span>Between min and max</li>
-      <li class="flex items-center gap-1.5"><svg aria-hidden="true" width="10" height="10"><circle cx="5" cy="5" r="4" fill="#2563EB" /></svg>Weekly count</li>
-    </ul>
-
-    <div ref="wrap" class="relative">
+    <div ref="box" class="overflow-hidden">
       <svg
+        v-if="W > 100"
         role="img"
-        :aria-label="ariaLabel"
-        :viewBox="`0 0 ${W} ${H}`"
-        class="block h-auto w-full"
-        @mousemove="onMove"
-        @mouseleave="hover = null"
-        @touchstart.passive="onMove"
-        @touchmove.passive="onMove"
+        :aria-label="summary"
+        :width="W"
+        :height="H"
+        class="block touch-pan-y select-none"
+        @pointermove="read"
+        @pointerdown="read"
+        @pointerleave="(e) => { if (e.pointerType === 'mouse') day = null }"
       >
         <rect :x="L" :y="y(max)" :width="R - L" :height="Math.max(0, y(min) - y(max))" fill="#EFF6FF" />
-        <path :d="gridPath" stroke="#E5E7EB" stroke-width="1" />
-        <line :x1="L" :y1="B" :x2="R" :y2="B" stroke="#D1D5DB" stroke-width="1" />
-        <g font-size="11" fill="#4B5563" text-anchor="end">
-          <text v-for="t in yTicks" :key="t" :x="L - 8" :y="y(t) + 4">{{ qty(t) }}</text>
+        <path :d="ticks.slice(1).map((t) => `M${L} ${y(t)}H${R}`).join('')" stroke="#E5E7EB" />
+        <path :d="`M${L} ${B}H${R}`" stroke="#9CA3AF" />
+        <g font-size="12" fill="#4B5563">
+          <text v-for="t in ticks" :key="t" :x="L - 6" :y="y(t) + 4" text-anchor="end">{{ qtyText(t) }}</text>
+          <text v-for="t in mondays" :key="t" :x="x(t)" :y="B + 18" text-anchor="middle">{{ shortDate(t) }}</text>
         </g>
-        <g font-size="11" fill="#4B5563" text-anchor="middle">
-          <template v-for="t in xTicks" :key="t">
-            <line :x1="x(t)" :y1="B" :x2="x(t)" :y2="B + 4" stroke="#D1D5DB" />
-            <text :x="x(t)" :y="B + 20">{{ shortDate(t) }}</text>
-          </template>
-        </g>
+        <path :d="`M${L} ${y(max)}H${R}`" stroke="#6B7280" />
+        <path :d="`M${L} ${y(min)}H${R}`" stroke="#C2410C" stroke-width="1.5" />
+        <path :d="`M${x(today)} ${T}V${B}`" stroke="#374151" />
+        <path v-if="orderDay" :d="`M${x(orderDay)} ${T}V${B}`" stroke="#C2410C" stroke-dasharray="2 3" />
 
-        <line :x1="L" :y1="y(max)" :x2="R" :y2="y(max)" stroke="#6B7280" stroke-width="1" />
-        <text :x="R - 3" :y="y(max) - 7" font-size="11" fill="#374151" text-anchor="end">Max {{ qty(max) }}</text>
-        <line :x1="L" :y1="y(min)" :x2="R" :y2="y(min)" stroke="#EA580C" stroke-width="1.5" />
-        <text :x="R - 3" :y="y(min) - 7" font-size="11" fill="#374151" text-anchor="end">Min {{ qty(min) }}</text>
+        <path :d="pathOf(withoutLine)" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="2 4" />
+        <path :d="pathOf(past)" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linejoin="round" />
+        <path :d="pathOf(aheadLine)" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-dasharray="5 4" stroke-linejoin="round" />
+        <circle v-for="c in counted" :key="c.date" :cx="x(c.date)" :cy="y(c.qty)" r="4.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="2" />
+        <circle v-if="onHand != null" :cx="x(today)" :cy="y(onHand)" r="4.5" fill="#FFFFFF" stroke="#2563EB" stroke-width="2" />
+        <circle v-if="outDay" :cx="x(outDay)" :cy="B" r="5.5" fill="#B91C1C" stroke="#FFFFFF" stroke-width="2" />
 
-        <line :x1="x(today)" :y1="T" :x2="x(today)" :y2="B" stroke="#374151" stroke-width="1" />
-        <text :x="x(today)" :y="T - 8" font-size="11" font-weight="600" fill="#111827" text-anchor="middle">Today</text>
-        <template v-if="orderBy && inWindow(orderBy) && orderBy !== today">
-          <line :x1="x(orderBy)" :y1="T" :x2="x(orderBy)" :y2="B" stroke="#7C3AED" stroke-width="1" />
-          <text :x="x(orderBy)" :y="T - 8" font-size="11" font-weight="600" fill="#5B21B6" :text-anchor="x(orderBy) > R - 80 ? 'end' : 'middle'">Order by {{ shortDate(orderBy) }}</text>
-        </template>
+        <text v-for="(l, i) in labels" :key="i" :x="l.x" :y="l.y" :text-anchor="l.anchor" :fill="l.color" :font-size="l.size" :font-weight="l.bold ? 600 : 400" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round" paint-order="stroke">{{ l.text }}</text>
 
-        <path v-if="noDeliveryPath" :d="noDeliveryPath" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="3 4" stroke-linejoin="round" />
-        <path v-if="historyPath" :d="historyPath" fill="none" stroke="#2563EB" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-        <path v-if="projectionPath" :d="projectionPath" fill="none" stroke="#2563EB" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" />
-
-        <circle v-for="c in visibleCounts" :key="c.date" :cx="x(c.date)" :cy="y(c.qty)" r="4.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="2" />
-        <template v-if="onHand != null">
-          <circle :cx="x(today)" :cy="y(onHand)" r="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="2" />
-          <text :x="x(today) - 8" :y="y(onHand) + 18" font-size="11" fill="#111827" text-anchor="end" font-weight="600">{{ qty(onHand) }}</text>
-        </template>
-
-        <text v-for="r in visibleReceipts" :key="`r-${r.date}`" :x="x(r.date) + 4" :y="Math.max(T + 12, y(r.top) - 6)" font-size="11" fill="#374151">Received +{{ qty(r.qty) }}</text>
-        <text v-for="a in visibleArrivals" :key="`a-${a.date}`" :x="x(a.date) + 4" :y="Math.max(T + 12, y(a.top) - 6)" font-size="11" fill="#374151">{{ a.confirmed ? 'Confirmed' : 'Expected' }} +{{ qty(a.qty) }}</text>
-
-        <template v-if="belowMinOn && inWindow(belowMinOn) && belowMinOn > today">
-          <circle :cx="x(belowMinOn)" :cy="y(min)" r="5" fill="#EA580C" stroke="#FFFFFF" stroke-width="2" />
-          <text :x="x(belowMinOn) - 8" :y="y(min) + 18" font-size="11" fill="#111827" text-anchor="end">Below min · {{ dayLabel(belowMinOn) }}</text>
-        </template>
-        <template v-if="runsOutOn && inWindow(runsOutOn)">
-          <circle :cx="x(runsOutOn)" :cy="B" r="5" fill="#DC2626" stroke="#FFFFFF" stroke-width="2" />
-          <text :x="Math.min(x(runsOutOn) + 8, R - 70)" :y="B - 24" font-size="11" font-weight="600" fill="#111827">Runs out</text>
-          <text :x="Math.min(x(runsOutOn) + 8, R - 70)" :y="B - 11" font-size="11" fill="#111827">{{ dayLabel(runsOutOn) }}</text>
-        </template>
-        <template v-if="noDeliveryPath && runsOutNoDelivery && inWindow(runsOutNoDelivery) && runsOutNoDelivery !== runsOutOn">
-          <circle :cx="x(runsOutNoDelivery)" :cy="B" r="4" fill="#6B7280" stroke="#FFFFFF" stroke-width="2" />
-          <text :x="x(runsOutNoDelivery) + 8" :y="B - 6" font-size="11" fill="#374151">{{ shortDate(runsOutNoDelivery) }}</text>
-        </template>
-
-        <!-- Hover crosshair -->
-        <template v-if="hover">
-          <line :x1="x(hover.date)" :y1="T" :x2="x(hover.date)" :y2="B" stroke="#9CA3AF" stroke-width="1" stroke-dasharray="2 2" />
-          <circle v-if="hover.level != null" :cx="x(hover.date)" :cy="y(hover.level)" r="4" fill="#2563EB" stroke="#FFFFFF" stroke-width="2" />
+        <template v-if="day">
+          <path :d="`M${x(day)} ${T}V${B}`" stroke="#6B7280" stroke-dasharray="2 2" />
+          <circle v-if="levelOn(day) != null" :cx="x(day)" :cy="y(levelOn(day)!)" r="4.5" fill="#1E3A8A" stroke="#FFFFFF" stroke-width="2" />
         </template>
       </svg>
-      <div
-        v-if="hover"
-        class="pointer-events-none absolute top-2 z-10 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs shadow-md"
-        :style="{ left: `${(x(hover.date) / W) * 100}%`, transform: x(hover.date) > W * 0.7 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)' }"
-      >
-        <p class="font-semibold text-gray-900">{{ dayLabel(hover.date) }}</p>
-        <p v-if="hover.level != null" class="text-gray-700">{{ hover.kind }}: <span class="font-semibold">{{ qty(hover.level) }}</span></p>
-        <p v-if="hover.noDelivery != null" class="text-gray-600">If the delivery doesn't arrive: {{ qty(hover.noDelivery) }}</p>
-        <p v-if="hover.note" class="text-gray-600">{{ hover.note }}</p>
-      </div>
     </div>
-    <p class="mt-1.5 text-xs text-gray-600">
-      Each dot is a weekly count; between counts the line is estimated from the planning usage. It stays flat on the days the site doesn't work. Hover any day for its number.
-    </p>
+
+    <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-gray-700">
+      <li class="flex items-center gap-1.5"><svg aria-hidden="true" width="10" height="10"><circle cx="5" cy="5" r="4.5" fill="#2563EB" /></svg>Weekly count</li>
+      <li v-if="aheadLine.length > 1" class="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="4"><path d="M0 2H22" stroke="#2563EB" stroke-width="2.5" stroke-dasharray="5 4" /></svg>What's ahead</li>
+      <li v-if="withoutLine.length > 1" class="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="4"><path d="M0 2H22" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="2 4" /></svg>If the delivery doesn't come{{ runsOutNoDelivery ? `: out ${dayLabel(runsOutNoDelivery)}` : '' }}</li>
+    </ul>
   </div>
 </template>
 
 <script setup lang="ts">
-import { addDaysISO, dayLabel } from '~/utils/supplyMath'
+import { addDaysISO, dayLabel, daysBetween } from '~/utils/supplyMath'
+import { qtyText } from '~/utils/supplyStatus'
 
 const props = defineProps<{
+  name: string
   today: string
   min: number
   max: number
   onHand: number | null
-  history: { date: string; level: number; counted: boolean }[]
+  /** The level at the start of each day up to today. */
+  history: { date: string; level: number }[]
   /** End-of-day levels from today on (utils/supplyMath.ts projectSupply). */
-  projection: { date: string; level: number; levelNoDelivery: number; arriving: number }[]
+  projection: { date: string; level: number; levelNoDelivery: number }[]
   counts: { date: string; qty: number }[]
   receipts: { date: string; qty: number }[]
+  /** On order; confirmed only when the vendor gave that day. */
   arrivals: { date: string; qty: number; confirmed: boolean }[]
   orderBy: string | null
-  belowMinOn: string | null
   runsOutOn: string | null
   runsOutNoDelivery: string | null
-  name: string
 }>()
 
-const W = 1000
-const H = 360
-const L = 60
-const R = 975
-const T = 28
-const B = 324
-const months = ref(2)
-const hover = ref<{ date: string; level: number | null; noDelivery: number | null; kind: string; note: string } | null>(null)
-const wrap = ref<HTMLElement | null>(null)
+const HELP = [
+  'Each dot is a weekly count. Between counts the line is worked out: less the daily usage on each day the site works, plus what was delivered.',
+  "The dashed line is what to expect from here, with what's on order arriving on its day. A late delivery isn't on it, because nobody knows when it will come.",
+  'The blue band runs from the min, where you order, to the max.',
+]
 
-const qty = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 })
-const shortDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+// ---- The window: about 40% behind today, 60% ahead ----------------------------------------
+const SPANS = [{ key: '1', label: '1 month' }, { key: '2', label: '2 months' }, { key: '3', label: '3 months' }]
+const months = ref('2')
+const span = computed(() => Number(months.value) * 30)
+const from = computed(() => addDaysISO(props.today, -Math.round(span.value * 0.4)))
+const to = computed(() => addDaysISO(from.value, span.value))
+const inWindow = (d: string) => d >= from.value && d <= to.value
 
-/** The window: about 40% behind today and 60% ahead. */
-const win = computed(() => {
-  const span = months.value * 30
-  const back = Math.round(span * 0.4)
-  return { from: addDaysISO(props.today, -back), to: addDaysISO(props.today, span - back) }
+// ---- The real size of the box ----------------------------------------------------------------
+const box = ref<HTMLElement | null>(null)
+const W = ref(0)
+let watching: ResizeObserver | undefined
+onMounted(() => {
+  watching = new ResizeObserver(([e]) => { W.value = Math.floor(e!.contentRect.width) })
+  watching.observe(box.value!)
 })
-const dayIndex = (d: string) => Math.round((new Date(`${d}T12:00:00Z`).getTime() - new Date(`${win.value.from}T12:00:00Z`).getTime()) / 86_400_000)
-const spanDays = computed(() => dayIndex(win.value.to))
-const x = (d: string) => L + (dayIndex(d) / spanDays.value) * (R - L)
-const inWindow = (d: string) => d >= win.value.from && d <= win.value.to
+onBeforeUnmount(() => watching?.disconnect())
+const H = computed(() => (W.value < 480 ? 260 : 400))
+const T = 40 // room for two rows of labels
+const B = computed(() => H.value - 26)
+const R = computed(() => W.value - 10)
+const L = computed(() => Math.max(24, ...ticks.value.map((t) => widthOf(qtyText(t), 12) + 8)))
+const x = (d: string) => L.value + (daysBetween(from.value, d) / span.value) * (R.value - L.value)
+const y = (n: number) => B.value - (Math.max(0, n) / ticks.value.at(-1)!) * (B.value - T)
 
-// Projected points sit at the START of the next day (the projection is end-of-day),
-// so the dashed line continues from today's "on hand now".
-const projected = computed(() => {
-  if (props.onHand == null || !props.projection.length) return []
-  const pts = [{ date: props.today, level: props.onHand, noDelivery: props.onHand }]
-  for (const p of props.projection) pts.push({ date: addDaysISO(p.date, 1), level: p.level, noDelivery: p.levelNoDelivery })
-  return pts.filter((p) => p.date <= win.value.to)
+// ---- The lines ---------------------------------------------------------------------------------
+interface Point { date: string; level: number }
+const past = computed(() => props.history.filter((h) => inWindow(h.date) && h.date <= props.today))
+// The end of one day is the start of the next, so the line goes on from today's dot.
+const onward = (level: (p: (typeof props.projection)[number]) => number): Point[] =>
+  props.onHand == null ? [] : [{ date: props.today, level: props.onHand }, ...props.projection.map((p) => ({ date: addDaysISO(p.date, 1), level: level(p) }))].filter((p) => p.date <= to.value)
+const ahead = computed(() => onward((p) => p.level))
+const without = computed(() => onward((p) => p.levelNoDelivery))
+const arrives = computed(() => props.arrivals.some((a) => inWindow(a.date)))
+/** Up to where it reaches 0 for good: after that there's nothing to draw. */
+const untilOut = (points: Point[]) => points.slice(0, points.findLastIndex((p) => p.level > 0) + 2)
+const aheadLine = computed(() => untilOut(ahead.value))
+const withoutLine = computed(() => (arrives.value ? untilOut(without.value) : []))
+const pathOf = (points: Point[]) => points.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)} ${y(p.level).toFixed(1)}`).join('')
+const counted = computed(() => props.counts.filter((c) => inWindow(c.date)))
+const levelOn = (d: string): number | null => (d <= props.today ? past.value : ahead.value).find((p) => p.date === d)?.level ?? null
+const orderDay = computed(() => (props.orderBy && props.orderBy > props.today && inWindow(props.orderBy) ? props.orderBy : null))
+/** Where the line reaches 0: today when there's none left, else the end of the day it runs out. */
+const outDay = computed(() => {
+  if (!props.runsOutOn) return null
+  const d = props.onHand === 0 ? props.today : addDaysISO(props.runsOutOn, 1)
+  return inWindow(d) ? d : null
 })
-const hasArrivals = computed(() => props.arrivals.some((a) => a.date >= props.today))
 
-const yMax = computed(() => {
-  const top = Math.max(props.max, ...props.history.map((h) => h.level), ...projected.value.map((p) => p.level), ...props.counts.map((c) => c.qty), 1)
-  const raw = top * 1.1
-  const mag = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => raw / s <= 5) ?? mag * 10
-  return Math.ceil(raw / step) * step
+// ---- Round numbers up the side, Mondays along the bottom ------------------------------------------
+const ticks = computed(() => {
+  const top = Math.max(props.max, ...past.value.map((p) => p.level), ...ahead.value.map((p) => p.level), ...counted.value.map((c) => c.qty), 0.1) * 1.05
+  const size = 10 ** Math.floor(Math.log10(top))
+  const step = [0.25, 0.5, 1, 2, 2.5, 5].map((m) => m * size).find((s) => top / s <= 4) ?? size * 5
+  return Array.from({ length: Math.ceil(top / step) + 1 }, (_, i) => Math.round(i * step * 100) / 100)
 })
-const yTicks = computed(() => {
-  const step = yMax.value / 4
-  return [0, 1, 2, 3, 4].map((i) => Math.round(step * i * 100) / 100)
-})
-const y = (v: number) => B - (Math.max(0, v) / yMax.value) * (B - T)
-const gridPath = computed(() => yTicks.value.slice(1).map((t) => `M${L} ${y(t)}H${R}`).join(''))
-
-const xTicks = computed(() => {
-  const out: string[] = []
-  // Mondays, thinned so labels never crowd.
-  const every = months.value === 1 ? 7 : months.value === 2 ? 7 : 14
-  let d = win.value.from
+const shortDate = (d: string) => dayLabel(d).split(', ')[1]!
+const mondays = computed(() => {
+  const every = [7, 14, 21, 28].find((n) => (n / span.value) * (R.value - L.value) >= 58) ?? 28
+  let d = from.value
   while (new Date(`${d}T12:00:00Z`).getUTCDay() !== 1) d = addDaysISO(d, 1)
-  for (; d <= win.value.to; d = addDaysISO(d, every)) out.push(d)
+  const out: string[] = []
+  for (; d <= to.value; d = addDaysISO(d, every)) if (x(d) + 22 <= W.value) out.push(d)
   return out
 })
 
-const path = (pts: { date: string; v: number }[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ')
-const historyPath = computed(() => {
-  const pts = props.history.filter((h) => inWindow(h.date) && h.date <= props.today).map((h) => ({ date: h.date, v: h.level }))
-  return pts.length > 1 ? path(pts) : ''
-})
-const projectionPath = computed(() => projected.value.length > 1 ? path(projected.value.map((p) => ({ date: p.date, v: p.level }))) : '')
-const noDeliveryPath = computed(() => hasArrivals.value && projected.value.length > 1 ? path(projected.value.map((p) => ({ date: p.date, v: p.noDelivery }))) : '')
-
-const visibleCounts = computed(() => props.counts.filter((c) => inWindow(c.date)))
-const levelOn = (d: string) => props.history.find((h) => h.date === d)?.level ?? projected.value.find((p) => p.date === d)?.level ?? 0
-const visibleReceipts = computed(() => {
-  const by = new Map<string, number>()
-  for (const r of props.receipts) if (inWindow(r.date)) by.set(r.date, (by.get(r.date) ?? 0) + r.qty)
-  return [...by].map(([date, q]) => ({ date: addDaysISO(date, 1), qty: q, top: levelOn(addDaysISO(date, 1)) })).filter((r) => inWindow(r.date))
-})
-const visibleArrivals = computed(() =>
-  props.arrivals.filter((a) => a.date >= props.today && inWindow(a.date))
-    .map((a) => ({ ...a, date: addDaysISO(a.date, 1), top: levelOn(addDaysISO(a.date, 1)) })))
-
-const onMove = (e: MouseEvent | TouchEvent) => {
-  const svg = e.currentTarget as SVGSVGElement
-  const rect = svg.getBoundingClientRect()
-  const clientX = 'touches' in e ? e.touches[0]?.clientX ?? 0 : e.clientX
-  const px = ((clientX - rect.left) / rect.width) * W
-  if (px < L || px > R) { hover.value = null; return }
-  const d = addDaysISO(win.value.from, Math.round(((px - L) / (R - L)) * spanDays.value))
-  const h = props.history.find((p) => p.date === d)
-  const pr = projected.value.find((p) => p.date === d)
-  const counted = props.counts.find((c) => c.date === d)
-  const recv = props.receipts.filter((r) => r.date === d).reduce((t, r) => t + r.qty, 0)
-  hover.value = {
-    date: d,
-    level: d <= props.today ? h?.level ?? null : pr?.level ?? null,
-    noDelivery: d > props.today && hasArrivals.value && pr && pr.noDelivery !== pr.level ? pr.noDelivery : null,
-    kind: counted ? 'Counted' : d < props.today ? 'Estimated' : d === props.today ? 'On hand now (est.)' : 'Projected',
-    note: [counted ? `count: ${qty(counted.qty)}` : '', recv ? `received +${qty(recv)}` : ''].filter(Boolean).join(' · '),
-  }
+// ---- Labels: each takes its first spot clear of the others, of the lines too when it can ----------------
+type Spot = [x: number, y: number, anchor: 'start' | 'middle' | 'end']
+interface Label { text: string; x: number; y: number; anchor: Spot[2]; color: string; size: number; bold: boolean }
+interface Area { l: number; r: number; t: number; b: number }
+/** A little more than the text needs, in any of the fonts a device may use. */
+const widthOf = (text: string, size: number) => text.length * size * 0.57
+const areaOf = (text: string, size: number, [sx, sy, anchor]: Spot): Area => {
+  const w = widthOf(text, size)
+  const l = anchor === 'start' ? sx : anchor === 'end' ? sx - w : sx - w / 2
+  return { l, r: l + w, t: sy - size, b: sy + 4 }
 }
-
-const ariaLabel = computed(() => {
-  const parts = [`On hand for ${props.name} from ${dayLabel(win.value.from)} to ${dayLabel(win.value.to)}.`]
-  if (props.onHand != null) parts.push(`About ${qty(props.onHand)} now; min ${qty(props.min)}, max ${qty(props.max)}.`)
-  if (props.belowMinOn) parts.push(`Projected below min ${dayLabel(props.belowMinOn)}.`)
-  if (props.runsOutOn) parts.push(`Projected to run out ${dayLabel(props.runsOutOn)}.`)
-  if (props.orderBy) parts.push(`Next order needed by ${dayLabel(props.orderBy)}.`)
-  if (hasArrivals.value && props.runsOutNoDelivery) parts.push(`Without the delivery it runs out ${dayLabel(props.runsOutNoDelivery)}.`)
-  return parts.join(' ')
+const crosses = (points: Point[], a: Area) => points.some((p, i) => {
+  const q = points[i + 1]
+  if (!q) return false
+  const [x1, y1, x2, y2] = [x(p.date), y(p.level), x(q.date), y(q.level)]
+  if (x2 < a.l || x1 > a.r) return false
+  const at = (px: number) => y1 + ((Math.min(x2, Math.max(x1, px)) - x1) / (x2 - x1)) * (y2 - y1)
+  return Math.min(at(a.l), at(a.r)) < a.b && Math.max(at(a.l), at(a.r)) > a.t
 })
+const labels = computed(() => {
+  const out: Label[] = []
+  const taken: Area[] = []
+  const posts = [props.today, orderDay.value].filter((d): d is string => !!d).map(x)
+  /** `needed`: shown even with no clear spot. The rest are left out then; they can be read off the day. */
+  const put = (text: string, spots: Spot[], o: { color?: string; size?: number; bold?: boolean; needed?: boolean } = {}) => {
+    const size = o.size ?? 13
+    const free = spots.filter((s) => {
+      const a = areaOf(text, size, s)
+      return a.l >= (a.b < T ? 0 : L.value) && a.r <= W.value && a.b <= B.value && !taken.some((t) => a.l < t.r + 4 && a.r > t.l - 4 && a.t < t.b && a.b > t.t)
+    })
+    const spot = free.find((s) => {
+      const a = areaOf(text, size, s)
+      return ![past.value, aheadLine.value, withoutLine.value].some((line) => crosses(line, a))
+        && ![props.min, props.max].some((n) => y(n) > a.t && y(n) < a.b)
+        && (a.b < T || !posts.some((p) => p > a.l && p < a.r))
+    }) ?? (o.needed ? free[0] ?? spots[0] : null)
+    if (!spot) return
+    taken.push(areaOf(text, size, spot))
+    out.push({ text, x: spot[0], y: spot[1], anchor: spot[2], color: o.color ?? '#374151', size, bold: !!o.bold })
+  }
+  /** Over its post, moved in from the edge, on the lower row or the one above. */
+  const over = (d: string, text: string): Spot[] => {
+    const half = widthOf(text, 13) / 2
+    const at = Math.min(W.value - half, Math.max(half, x(d)))
+    return [[at, T - 7, 'middle'], [at, T - 25, 'middle']]
+  }
+  const beside = (px: number, py: number): Spot[] => [[px + 9, py - 8, 'start'], [px - 9, py - 8, 'end'], [px + 9, py + 17, 'start'], [px - 9, py + 17, 'end']]
+
+  put('Today', over(props.today, 'Today'), { bold: true, needed: true })
+  if (orderDay.value) put(`Order by ${dayLabel(orderDay.value)}`, over(orderDay.value, `Order by ${dayLabel(orderDay.value)}`), { color: '#9A3412', bold: true, needed: true })
+  if (outDay.value) {
+    const [px, text] = [x(outDay.value), props.onHand === 0 ? 'Out now' : `Out ${dayLabel(props.runsOutOn!)}`]
+    put(text, [-9, -26, -43, -60].flatMap((dy): Spot[] => [[px + 10, B.value + dy, 'start'], [px - 10, B.value + dy, 'end'], [R.value, B.value + dy, 'end']]), { color: '#B91C1C', bold: true, needed: true })
+  }
+  const along = (n: number): Spot[] => [[R.value - 2, y(n) - 6, 'end'], [R.value - 2, y(n) + 16, 'end'], [L.value + 4, y(n) - 6, 'start'], [L.value + 4, y(n) + 16, 'start']]
+  put(`Max ${qtyText(props.max)}`, along(props.max), { needed: true })
+  put(`Min ${qtyText(props.min)}`, along(props.min), { color: '#9A3412', needed: true })
+  if (props.onHand) put(qtyText(props.onHand), beside(x(props.today), y(props.onHand)), { bold: true })
+  for (const a of props.arrivals) {
+    const d = addDaysISO(a.date, 1)
+    if (inWindow(d)) put(`+${qtyText(a.qty)} ${a.confirmed ? 'due' : 'expected'}`, beside(x(d), y(levelOn(d) ?? 0)), { size: 12 })
+  }
+  for (const r of props.receipts) {
+    const d = r.date < props.today ? addDaysISO(r.date, 1) : r.date
+    if (inWindow(d)) put(`+${qtyText(r.qty)}`, beside(x(d), y(levelOn(d) ?? 0)), { size: 12 })
+  }
+  return out
+})
+
+// ---- One day's number, on tap or hover -----------------------------------------------------------------
+const day = ref<string | null>(null)
+watch(months, () => { day.value = null })
+const read = (e: PointerEvent) => {
+  const px = e.clientX - (e.currentTarget as SVGElement).getBoundingClientRect().left
+  const n = Math.round(((px - L.value) / (R.value - L.value)) * span.value)
+  day.value = addDaysISO(from.value, Math.min(span.value, Math.max(0, n)))
+}
+const reading = computed(() => {
+  const d = day.value
+  if (!d) return null
+  const level = levelOn(d)
+  if (level == null) return `${dayLabel(d)}: not counted yet`
+  const came = props.receipts.filter((r) => r.date === d).reduce((t, r) => t + r.qty, 0)
+  const bare = d > props.today && arrives.value ? without.value.find((p) => p.date === d)?.level : undefined
+  return [
+    `${dayLabel(d)}: ${counted.value.some((c) => c.date === d) ? `${qtyText(level)} counted` : `about ${qtyText(level)}`}`,
+    came ? `${qtyText(came)} delivered` : '',
+    bare != null && bare !== level ? `${qtyText(bare)} if the delivery doesn't come` : '',
+  ].filter(Boolean).join(', ')
+})
+
+const summary = computed(() => [
+  `On hand for ${props.name}, ${dayLabel(from.value)} to ${dayLabel(to.value)}.`,
+  props.onHand != null ? `About ${qtyText(props.onHand)} now; min ${qtyText(props.min)}, max ${qtyText(props.max)}.` : '',
+  props.orderBy ? `Order by ${props.orderBy <= props.today ? 'today' : dayLabel(props.orderBy)}.` : '',
+  props.runsOutOn ? (props.onHand === 0 ? 'Out now.' : `Runs out ${dayLabel(props.runsOutOn)}.`) : '',
+  arrives.value && props.runsOutNoDelivery ? `Without the delivery it runs out ${dayLabel(props.runsOutNoDelivery)}.` : '',
+].filter(Boolean).join(' '))
 </script>

@@ -1,13 +1,14 @@
 /**
  * The Supplies calendars' entries, in one place (docs/SUPPLIES.md): the coordinator's
- * and supervisors' Calendar tab (components/supplies/CalendarTab.vue) and the Team
- * Leads' "What's coming in" (pages/purchase-requests.vue) draw the same deliveries the
- * same way, through components/supplies/MonthGrid.vue. Each entry carries what its
+ * and supervisors' Overview (components/supplies/OverviewTab.vue) and the Team Leads'
+ * "What's coming in" (pages/purchase-requests.vue) draw the same deliveries the same way,
+ * through components/supplies/MonthGrid.vue. Each entry carries what its
  * details window shows.
  */
-import { dayLabel } from './supplyMath'
+import { dayLabel, daysBetween, orderQtyText } from './supplyMath'
 import { qtyText } from './supplyStatus'
-import type { OpenOrderOutlook } from '../composables/useSupplyData'
+import { countText, money } from './supplyFormat'
+import type { OpenOrderOutlook, SupplyOrder } from '../composables/useSupplyData'
 
 export type Tone = 'count' | 'late' | 'due_count' | 'order' | 'received' | 'due' | 'overdue' | 'request'
 
@@ -32,18 +33,6 @@ export const ICON = {
   clipboard: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
 }
 export type IconKey = keyof typeof ICON
-
-export type LegendKey = 'count_done' | 'count_late' | 'order' | 'received' | 'due' | 'overdue' | 'request_need' | 'request_due'
-export const LEGEND: Record<LegendKey, { label: string; cls: string }> = {
-  count_done: { label: 'Weekly count done', cls: 'border-blue-600 bg-blue-600' },
-  count_late: { label: 'Count late or missed', cls: 'border-orange-600 bg-orange-100' },
-  order: { label: 'Order placed', cls: 'border-violet-600 bg-violet-100' },
-  received: { label: 'Delivery received', cls: 'border-green-600 bg-green-100' },
-  due: { label: 'Delivery due (ETA)', cls: 'border-gray-500 bg-white' },
-  overdue: { label: 'Delivery overdue', cls: 'border-red-600 bg-red-100' },
-  request_need: { label: 'Purchase request needed by', cls: 'border-gray-400 bg-gray-100' },
-  request_due: { label: 'Purchase request due', cls: 'border-gray-400 bg-gray-100' },
-}
 
 export interface CalEvent {
   key: string
@@ -73,39 +62,38 @@ export const localDay = (instant: string) => new Date(instant).toLocaleDateStrin
 export const monthLabel = (month: string) =>
   new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-/** Where an open order stands: overdue, not confirmed yet, moved, or confirmed. */
+const byline = (name: string | null) => (name ? ` by ${name}` : '')
+
+/** Where an open order stands: late, no date from the vendor yet, moved, or on its date. */
 export function orderStatusText(o: OpenOrderOutlook): string {
-  if (o.overdue) return o.eta_kind === 'confirmed' ? `Confirmed for ${dayLabel(o.eta!)} · not here yet` : `Expected by ${dayLabel(o.eta!)} (lead time) · no ETA from the vendor`
-  if (o.eta_kind === 'estimated') return o.eta ? `Not confirmed yet · ordered ${dayLabel(o.ordered_on)}` : `No ETA · ordered ${dayLabel(o.ordered_on)}`
-  if (o.moved_from) return `Confirmed · moved from ${dayLabel(o.moved_from)}${o.moved_at ? ` on ${localDay(o.moved_at)}` : ''}`
-  return 'Confirmed'
+  if (o.overdue) return o.eta_kind === 'confirmed' ? `Expected ${dayLabel(o.eta!)}, not here yet` : `No date from the vendor; it usually takes until ${dayLabel(o.eta!)}`
+  if (o.eta_kind === 'estimated') return o.eta ? `No date yet, probably ${dayLabel(o.eta)}` : 'No date yet'
+  if (o.moved_from) return `Moved from ${dayLabel(o.moved_from)}`
+  return 'Confirmed by the vendor'
 }
 
-/** A delivery still due (or overdue), on its ETA. */
+/** A delivery still due (or late), on the day it's expected. */
 export function dueEvent(o: OpenOrderOutlook, link?: [string, string]): CalEvent {
-  const what = o.lines.length === 1 ? o.lines[0]!.supply_name : `${o.lines.length} supplies`
   return {
     key: `due-${o.id}`, date: o.eta!, tone: o.overdue ? 'overdue' : 'due', dashed: !o.overdue && o.eta_kind === 'estimated', icon: o.overdue ? 'warn' : 'truck',
-    title: `${o.overdue ? 'Overdue' : 'Due'} · ${o.vendor_name}`,
-    detail: o.overdue ? (o.eta_kind === 'confirmed' ? 'ETA was today, not here' : 'Expected by now, no ETA') : o.eta_kind === 'estimated' ? 'Not confirmed yet' : o.moved_from ? `Moved from ${shortDayLabel(o.moved_from)}` : what,
+    title: o.overdue ? 'Late' : 'Expected', detail: o.vendor_name,
     dialogTitle: `${o.vendor_name} order`,
     status: orderStatusText(o), statusCls: o.overdue ? 'text-red-800' : o.eta_kind === 'estimated' ? 'text-orange-800' : 'text-gray-700',
     facts: [
-      ['Ordered', `${dayLabel(o.ordered_on)}${o.created_by_name ? ` by ${o.created_by_name}` : ''}`],
+      ['Ordered', `${dayLabel(o.ordered_on)}${byline(o.created_by_name)}`],
       ...(o.po_number ? [['PO', o.po_number] as [string, string]] : []),
-      ['ETA', `${dayLabel(o.eta!)}${o.eta_kind === 'estimated' ? ' (estimated from the vendor\'s lead time)' : ' (confirmed)'}`],
     ],
     lines: o.lines.map((l) => `${l.supply_name}: ${qtyText(l.remaining)} ${l.uom} still due`),
     link,
   }
 }
 
-/** A delivery that came: on the day it arrived, against the order's ETA. */
+/** A delivery that came, on the day it arrived. */
 export interface Delivery {
   date: string
   order_id: string
   vendor_name: string
-  /** The order's confirmed ETA, if one was given. */
+  /** The day the vendor gave for it, if any. */
   eta: string | null
   /** Only part of the order had arrived by then. */
   part: boolean
@@ -113,15 +101,100 @@ export interface Delivery {
   lines: { supply_name: string; uom: string; qty: number }[]
 }
 export function receivedEvent(d: Delivery, link?: [string, string]): CalEvent {
-  const late = !!d.eta && d.date > d.eta
+  const late = d.eta && d.date > d.eta ? daysBetween(d.eta, d.date) : 0
   return {
     key: `recv-${d.date}-${d.order_id}`, date: d.date, tone: 'received', icon: 'truck',
-    title: d.part ? 'Received (part)' : 'Received', detail: d.vendor_name,
+    title: 'Received', detail: d.vendor_name,
     dialogTitle: `Received ${dayLabel(d.date)}`,
-    status: d.eta ? (late ? `After the ETA of ${dayLabel(d.eta)}` : 'By the ETA') : undefined,
-    statusCls: late ? 'text-orange-800' : 'text-emerald-700',
-    facts: [['Vendor', d.vendor_name], ...(d.by ? [['Recorded by', d.by] as [string, string]] : []), ['Order', d.part ? 'part of it — the rest stays open' : 'complete']],
+    status: d.eta ? (late ? `${countText(late, 'day')} late` : 'On time') : undefined,
+    statusCls: late ? 'text-orange-800' : 'text-green-800',
+    facts: [['Vendor', d.vendor_name], ...(d.by ? [['Recorded by', d.by] as [string, string]] : []), ['Order', d.part ? 'Part of it; the rest is still due' : 'Complete']],
     lines: d.lines.map((l) => `${l.supply_name}: ${qtyText(l.qty)} ${l.uom}`),
     link,
   }
+}
+
+// ---- The Overview's month (GET /api/supply-calendar) -------------------------------------------
+
+export interface CalendarCount {
+  id: string; due_date: string; on_time_until: string; count_date: string; started_at: string; started_by_name: string | null
+  finished_at: string | null; finished_on: string | null; finished_by_name: string | null; late_reason: string | null
+  lines: number; counted: number; below_min: number; over_max: number; late_lines: number
+}
+export interface CalendarMonth {
+  month: string; today: string; grid: { first: string; last: string; start: string; end: string }
+  work_days: number[]; closed_days: string[]; count_weekday: number; next_due_date: string; active_supplies: number
+  counts: CalendarCount[]; missed: string[]; upcoming: string[]
+  placed: { date: string; order_id: string }[]
+  deliveries: Delivery[]
+  orders: SupplyOrder[]
+  requests: { id: string; item: string; quantity: number; need_by: string; status: string; requested_by_name: string; requested_for: string | null; team_name: string | null; ordered_on: string | null; expected_on: string | null }[]
+}
+
+const TO_ORDERS: [string, string] = ['Open Orders', '/supplies?tab=orders&view=on-the-way']
+const TO_HISTORY: [string, string] = ['Open History', '/supplies?tab=orders&view=history']
+const TO_COUNT: [string, string] = ['Open the count', '/supplies?tab=count']
+
+function countEvent(k: CalendarCount, today: string): CalEvent {
+  const facts: [string, string][] = [
+    ['Due', dayLabel(k.due_date)],
+    ['Counted', `${k.counted} of ${k.lines}${k.late_lines ? `, ${k.late_lines} late` : ''}`],
+    ['Found', `${k.below_min} below min, ${k.over_max} over max`],
+    [k.finished_at ? 'Finished' : 'Started', k.finished_at ? `${dayLabel(k.finished_on!)}${byline(k.finished_by_name)}` : `${dayLabel(k.count_date)}${byline(k.started_by_name)}`],
+  ]
+  const base = { key: `count-${k.id}`, dialogTitle: `Weekly count due ${dayLabel(k.due_date)}`, facts, lines: [], link: ['Open this count', `/supplies?tab=count&count=${k.id}`] as [string, string] }
+  if (!k.finished_at) {
+    const late = today > k.on_time_until
+    return { ...base, date: k.due_date, tone: late ? 'late' : 'due_count', icon: 'clock', title: `Count: ${k.counted} of ${k.lines}`, detail: '', status: late ? 'Under way, past its due day' : 'Under way', statusCls: late ? 'text-orange-800' : 'text-blue-800' }
+  }
+  const late = k.finished_on! > k.on_time_until ? daysBetween(k.on_time_until, k.finished_on!) : 0
+  return {
+    ...base, date: k.finished_on!, tone: late ? 'late' : 'count', icon: late ? 'clock' : 'check', title: late ? 'Count done late' : 'Count done', detail: '',
+    status: late ? `${countText(late, 'day')} late` : 'On time', statusCls: late ? 'text-orange-800' : 'text-green-800',
+    note: k.late_reason ? ['Reason given:', k.late_reason] : undefined,
+  }
+}
+
+const orderFacts = (o: SupplyOrder): [string, string][] => [
+  ['Ordered', `${dayLabel(o.ordered_on)}${byline(o.created_by_name)}`],
+  ...(o.po_number ? [['PO', o.po_number] as [string, string]] : []),
+  ['Total', money(o.total)],
+  ['Now', o.status === 'received' ? `Received ${dayLabel(o.received_on!)}` : o.status === 'closed' ? `Canceled ${dayLabel(o.closed_on!)}` : o.confirmed_arrival ? `Expected ${dayLabel(o.confirmed_arrival)}` : 'No date yet'],
+]
+
+/** Everything on the Overview's calendar: counts, orders placed, deliveries come and due, requests needed. */
+export function monthEvents(c: CalendarMonth, openOrders: OpenOrderOutlook[]): CalEvent[] {
+  const out: CalEvent[] = c.counts.map((k) => countEvent(k, c.today))
+  for (const d of c.missed) {
+    out.push({ key: `missed-${d}`, date: d, tone: 'late', icon: 'warn', title: 'Count missed', detail: '', dialogTitle: `Weekly count due ${dayLabel(d)}`, status: 'No count was taken that week.', statusCls: 'text-orange-800', facts: [], lines: [] })
+  }
+  for (const d of c.upcoming) {
+    const late = d < c.today
+    out.push({ key: `upcoming-${d}`, date: d, tone: late ? 'late' : 'due_count', dashed: true, icon: 'clipboard', title: late ? 'Count not started' : 'Count due', detail: '', dialogTitle: `Weekly count due ${dayLabel(d)}`, facts: [['Supplies to count', String(c.active_supplies)]], lines: [], link: TO_COUNT })
+  }
+  // Orders placed: one entry a day.
+  const byId = new Map(c.orders.map((o) => [o.id, o]))
+  for (const d of new Set(c.placed.map((p) => p.date))) {
+    const orders = c.placed.filter((p) => p.date === d).map((p) => byId.get(p.order_id)).filter((o): o is SupplyOrder => !!o)
+    if (!orders.length) continue
+    out.push({
+      key: `placed-${d}`, date: d, tone: 'order', icon: 'doc', title: countText(orders.length, 'order placed', 'orders placed'), detail: '',
+      dialogTitle: orders.length === 1 ? `${orders[0]!.vendor_name} order` : `Ordered ${dayLabel(d)}`,
+      facts: orders.length === 1 ? orderFacts(orders[0]!) : [],
+      lines: orders.length === 1 ? orders[0]!.lines.map((l) => `${l.supply_name}: ${orderQtyText(l.qty_ordered, l)}`) : orders.map((o) => `${o.vendor_name}${o.po_number ? ` (PO ${o.po_number})` : ''}: ${countText(o.lines.length, 'supply', 'supplies')}, ${money(o.total)}`),
+      link: TO_ORDERS,
+    })
+  }
+  for (const d of c.deliveries) out.push(receivedEvent(d, byId.get(d.order_id)?.status === 'received' || byId.get(d.order_id)?.status === 'closed' ? TO_HISTORY : TO_ORDERS))
+  for (const o of openOrders) if (o.eta && o.eta >= c.grid.start && o.eta <= c.grid.end) out.push(dueEvent(o, TO_ORDERS))
+  for (const r of c.requests) {
+    out.push({
+      key: `req-${r.id}`, date: r.need_by, tone: 'request', icon: 'tag', title: 'Needed', detail: r.item, dialogTitle: r.item,
+      status: r.status === 'ordered' ? `Ordered ${dayLabel(r.ordered_on!)}${r.expected_on ? `, expected ${dayLabel(r.expected_on)}` : ''}` : 'New, not ordered yet',
+      statusCls: r.status === 'ordered' ? 'text-gray-800' : 'text-blue-800',
+      facts: [['How many', qtyText(r.quantity)], ['Needed by', dayLabel(r.need_by)], ...(r.requested_for ? [['For', r.requested_for] as [string, string]] : []), ['Asked by', `${r.requested_by_name}${r.team_name ? ` (${r.team_name})` : ''}`]],
+      lines: [], link: ['Open Requests', '/supplies?tab=orders&view=requests'],
+    })
+  }
+  return out
 }

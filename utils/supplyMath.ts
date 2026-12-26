@@ -14,6 +14,17 @@
 export const DEFAULT_WORK_DAYS: readonly number[] = [1, 2, 3, 4, 5]
 
 /**
+ * The days a site works: its weekdays, less the dates it is closed (holidays, shutdowns —
+ * supply_closed_days, migration 045). Usage, lead times and order-by dates all skip a
+ * closed day, so a holiday week no longer makes every count look wrong.
+ */
+export interface SiteDays {
+  weekdays: readonly number[]
+  closed: readonly string[]
+}
+export const DEFAULT_SITE_DAYS: SiteDays = { weekdays: DEFAULT_WORK_DAYS, closed: [] }
+
+/**
  * Working days in a year for the cost estimate: 52 weeks of the site's working days,
  * less about ten holidays. 250 for Monday–Friday.
  */
@@ -70,32 +81,32 @@ export const dayLabel = (iso: string): string =>
   toDay(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 /** Is this a day the site works? */
-export const isSupplyWorkingDay = (iso: string, workDays: readonly number[] = DEFAULT_WORK_DAYS): boolean =>
-  workDays.includes(weekday(iso))
+export const isSupplyWorkingDay = (iso: string, days: SiteDays = DEFAULT_SITE_DAYS): boolean =>
+  days.weekdays.includes(weekday(iso)) && !days.closed.includes(iso)
 
 /** Working days in [from, to): the days whose usage has happened between a count on `from` and one on `to`. */
-export function workingDaysBetween(from: string, to: string, workDays: readonly number[] = DEFAULT_WORK_DAYS): number {
+export function workingDaysBetween(from: string, to: string, days: SiteDays = DEFAULT_SITE_DAYS): number {
   let n = 0
-  for (let d = from; d < to; d = addDaysISO(d, 1)) if (isSupplyWorkingDay(d, workDays)) n++
+  for (let d = from; d < to; d = addDaysISO(d, 1)) if (isSupplyWorkingDay(d, days)) n++
   return n
 }
 
 /** The working day `n` working days after `iso` (n = 0 gives `iso` itself). */
-export function addWorkingDays(iso: string, n: number, workDays: readonly number[] = DEFAULT_WORK_DAYS): string {
+export function addWorkingDays(iso: string, n: number, days: SiteDays = DEFAULT_SITE_DAYS): string {
   let d = iso
   for (let left = n; left > 0;) {
     d = addDaysISO(d, 1)
-    if (isSupplyWorkingDay(d, workDays)) left--
+    if (isSupplyWorkingDay(d, days)) left--
   }
   return d
 }
 
 /** The working day `n` working days before `iso` (n = 0 gives `iso` itself). */
-export function subtractWorkingDays(iso: string, n: number, workDays: readonly number[] = DEFAULT_WORK_DAYS): string {
+export function subtractWorkingDays(iso: string, n: number, days: SiteDays = DEFAULT_SITE_DAYS): string {
   let d = iso
   for (let left = n; left > 0;) {
     d = addDaysISO(d, -1)
-    if (isSupplyWorkingDay(d, workDays)) left--
+    if (isSupplyWorkingDay(d, days)) left--
   }
   return d
 }
@@ -128,27 +139,72 @@ export const countDueDate = (today: string, day: number = COUNT_WEEKDAY, from: s
   from && today < from ? from : addDaysISO(today, -((weekday(today) - day + 7) % 7))
 
 /**
- * What a count on `onDate` should find: the last count, plus what was received since,
- * less the planning usage for the working days in between. null when there's no earlier
- * count or no planning usage to go on. Never below 0; rounded to the cent like the counts.
- * Also "on hand now": the same estimate for today.
+ * The last day a count due on `due` is still on time: that day, or — when the site is
+ * closed on it — the next day the site works.
  */
-export function expectedOnHand(p: {
-  lastCounted: number | null
-  lastCountDate: string | null
-  receivedSince: number
-  dailyUsage: number | null
-  onDate: string
-  workDays?: readonly number[]
-}): number | null {
-  if (p.lastCounted == null || p.lastCountDate == null || p.dailyUsage == null) return null
-  const v = p.lastCounted + p.receivedSince - p.dailyUsage * workingDaysBetween(p.lastCountDate, p.onDate, p.workDays)
-  return Math.max(0, Math.round(v * 100) / 100)
+export function countOnTimeUntil(due: string, days: SiteDays = DEFAULT_SITE_DAYS): string {
+  let d = due
+  while (days.closed.includes(d) || (d !== due && !isSupplyWorkingDay(d, days))) d = addDaysISO(d, 1)
+  return d
 }
 
-/** Does a count this far from what was expected need a note saying why? */
-export const needsVarianceNote = (expected: number | null, counted: number | null): boolean =>
-  expected != null && counted != null && expected > 0 && Math.abs(counted - expected) / expected > VARIANCE_NOTE_SHARE
+// ---- What's on hand, day by day -------------------------------------------------------------
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** An amount counted on `date`; `at` is when (epoch seconds), so a delivery the same day can be placed before or after it. */
+export interface StockCount { date: string; qty: number; at?: number | null }
+/** A delivery that came on `date`; `at` is when it was recorded (epoch seconds). */
+export interface StockReceipt { date: string; qty: number; at?: number | null }
+
+/**
+ * Was this delivery already on the shelf when the count was made? Yes before the count's
+ * day, and on that day when it was recorded before the supply was counted. Until Dec 2026
+ * every delivery on the count's day was added on top, so a truck put away and then
+ * counted was counted twice. With no times to go by, it counts as coming after.
+ */
+export const inCount = (r: StockReceipt, c: StockCount): boolean =>
+  r.date < c.date || (r.date === c.date && r.at != null && c.at != null && r.at <= c.at)
+
+const total = (rs: StockReceipt[]) => rs.reduce((t, r) => t + r.qty, 0)
+
+/** One day: what arrived comes in, the day's usage goes out if the site works, never below 0. */
+const afterDay = (level: number, arrived: number, iso: string, usage: number, days: SiteDays) =>
+  Math.max(0, round2(level + arrived - (isSupplyWorkingDay(iso, days) ? usage : 0)))
+
+/**
+ * What should be on hand on `onDate`: the last count, then day by day what arrived and
+ * the planning usage — the same walk as levelHistory and projectSupply, so the count
+ * sheet, "on hand now", the chart and the Reports can't disagree. Deliveries already
+ * recorded on `onDate` are included (they're on the shelf); that day's usage isn't.
+ * null when there's no earlier count or no planning usage to go on.
+ */
+export function expectedOnHand(p: {
+  count: StockCount | null
+  receipts: StockReceipt[]
+  dailyUsage: number | null
+  onDate: string
+  days?: SiteDays
+}): number | null {
+  if (!p.count || p.dailyUsage == null) return null
+  const count = p.count
+  const since = p.receipts.filter((r) => r.date <= p.onDate && !inCount(r, count))
+  let level = count.qty
+  for (let d = count.date; d < p.onDate; d = addDaysISO(d, 1)) {
+    level = afterDay(level, total(since.filter((r) => r.date === d)), d, p.dailyUsage, p.days ?? DEFAULT_SITE_DAYS)
+  }
+  return round2(level + total(since.filter((r) => r.date === p.onDate)))
+}
+
+/**
+ * Does a count this far from what was expected need a note saying why? More than 10% off,
+ * or — when nothing was expected — finding more than 10% of the max.
+ */
+export const needsVarianceNote = (expected: number | null, counted: number | null, max: number | null = null): boolean => {
+  if (expected == null || counted == null) return false
+  if (expected <= 0) return max != null && counted > VARIANCE_NOTE_SHARE * max
+  return Math.abs(counted - expected) / expected > VARIANCE_NOTE_SHARE
+}
 
 // ---- Vendor lead times ---------------------------------------------------------------------
 
@@ -159,9 +215,9 @@ export const needsVarianceNote = (expected: number | null, counted: number | nul
  * time; with neither, ASSUMED_LEAD_TIME_DAYS. `recent` is newest first.
  */
 export function planningLeadTime(
-  recent: { ordered_on: string; received_on: string }[], vendorDays: number | null, workDays: readonly number[] = DEFAULT_WORK_DAYS
+  recent: { ordered_on: string; received_on: string }[], vendorDays: number | null, days: SiteDays = DEFAULT_SITE_DAYS
 ): { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] } {
-  const last3 = recent.slice(0, 3).map((o) => workingDaysBetween(o.ordered_on, o.received_on, workDays))
+  const last3 = recent.slice(0, 3).map((o) => workingDaysBetween(o.ordered_on, o.received_on, days))
   if (last3.length >= 3) return { days: Math.max(...last3), basis: 'recent', recent: last3 }
   if (vendorDays != null) return { days: Math.max(vendorDays, ...last3), basis: 'vendor', recent: last3 }
   if (last3.length) return { days: Math.max(...last3), basis: 'recent', recent: last3 }
@@ -203,24 +259,20 @@ export function projectSupply(p: {
   dailyUsage: number
   min: number
   arrivals: Arrival[]
-  days?: number
-  workDays?: readonly number[]
+  /** How many days ahead to look. */
+  horizon?: number
+  days?: SiteDays
 }): Projection {
   const out: ProjectionDay[] = []
   let level = p.onHand
   let bare = p.onHand
   const r: Projection = { days: out, belowMinOn: null, runsOutOn: null, belowMinNoDelivery: null, runsOutNoDelivery: null }
-  for (let i = 0; i < (p.days ?? PROJECTION_DAYS); i++) {
+  for (let i = 0; i < (p.horizon ?? PROJECTION_DAYS); i++) {
     const date = addDaysISO(p.today, i)
     const arriving = p.arrivals.filter((a) => a.date === date).reduce((t, a) => t + a.qty, 0)
-    level += arriving
-    if (isSupplyWorkingDay(date, p.workDays)) {
-      level -= p.dailyUsage
-      bare -= p.dailyUsage
-    }
-    level = Math.max(0, level)
-    bare = Math.max(0, bare)
-    out.push({ date, level: Math.round(level * 100) / 100, levelNoDelivery: Math.round(bare * 100) / 100, arriving })
+    level = afterDay(level, arriving, date, p.dailyUsage, p.days ?? DEFAULT_SITE_DAYS)
+    bare = afterDay(bare, 0, date, p.dailyUsage, p.days ?? DEFAULT_SITE_DAYS)
+    out.push({ date, level, levelNoDelivery: bare, arriving })
     if (!r.belowMinOn && level < p.min) r.belowMinOn = date
     if (!r.runsOutOn && level <= 0) r.runsOutOn = date
     if (!r.belowMinNoDelivery && bare < p.min) r.belowMinNoDelivery = date
@@ -230,37 +282,61 @@ export function projectSupply(p: {
 }
 
 /**
- * How urgent a supply is, from its projection and the vendor's lead time:
+ * How urgent a supply is. Min is the point where you order (Michael, Dec 2026), the same
+ * rule as To order (suggestOrder) — so the status list and the Orders tab agree. Until
+ * then this treated min as a floor never to cross and said "Order now" a whole lead time
+ * before the count would suggest anything.
  *
- *   critical   — it runs out (even with what's on order) before a new order could land
- *   order_now  — a new order placed today would only just land before it drops below min
- *   on_order   — below min now, or would run out before a new order could land, but an
- *                order on the way covers it
- *   order_soon — the order-by date is within the next 7 days
+ *   critical   — out now, or it runs out (even with what's on order) before an order
+ *                placed today could land
+ *   order_now  — on hand + on order is at or below min
+ *   on_order   — at or below min, or tight without the delivery, but what's on order covers it
+ *   order_soon — orderBy is within the next 7 days
  *   ok
  *
- * `orderBy`: the latest day to place the next order — the first day on or after the
- * earliest a new order could land that the level is below min, less the lead time.
+ * `orderBy`: the day on hand + on order comes down to min (today when it already has) — or
+ * earlier, the last day an order would still land before it runs out, when the min is too
+ * low to give that warning itself.
+ * `onOrder` is everything still to arrive, overdue orders included, as in suggestOrder.
  */
 export function assessSupply(p: {
   today: string
   projection: Projection
   onHand: number
+  onOrder: number
   min: number
+  dailyUsage: number
   leadDays: number
-  onOrder: boolean
-  workDays?: readonly number[]
-}): { status: 'critical' | 'order_now' | 'on_order' | 'order_soon' | 'ok'; orderBy: string | null; belowMinAt: string | null } {
-  const arriveBy = addWorkingDays(p.today, p.leadDays, p.workDays)
-  const dip = p.projection.days.find((d) => d.date >= arriveBy && d.level < p.min)?.date ?? null
-  const orderByRaw = dip ? subtractWorkingDays(dip, p.leadDays, p.workDays) : null
-  const orderBy = orderByRaw && orderByRaw < p.today ? p.today : orderByRaw
-  if (p.projection.runsOutOn && p.projection.runsOutOn <= arriveBy) return { status: 'critical', orderBy, belowMinAt: dip }
-  if (orderBy && orderBy <= p.today) return { status: 'order_now', orderBy, belowMinAt: dip }
-  const tightWithout = p.onHand < p.min || (!!p.projection.runsOutNoDelivery && p.projection.runsOutNoDelivery <= arriveBy)
-  if (p.onOrder && tightWithout) return { status: 'on_order', orderBy, belowMinAt: dip }
-  if (orderBy && orderBy <= addDaysISO(p.today, 7)) return { status: 'order_soon', orderBy, belowMinAt: dip }
-  return { status: 'ok', orderBy, belowMinAt: dip }
+  days?: SiteDays
+}): { status: 'critical' | 'order_now' | 'on_order' | 'order_soon' | 'ok'; orderBy: string | null } {
+  const lands = addWorkingDays(p.today, p.leadDays, p.days)
+  const outBeforeThen = (day: string | null) => day != null && day < lands
+  const position = round2(p.onHand + p.onOrder)
+  let orderBy: string | null = null
+  let left = position
+  for (const { date } of p.projection.days) {
+    if (left <= p.min) { orderBy = date; break }
+    if (isSupplyWorkingDay(date, p.days)) left = round2(left - p.dailyUsage)
+  }
+  if (p.projection.runsOutOn) {
+    const latest = subtractWorkingDays(p.projection.runsOutOn, p.leadDays, p.days)
+    if (!orderBy || latest < orderBy) orderBy = latest < p.today ? p.today : latest
+  }
+  if (p.onHand <= 0 || outBeforeThen(p.projection.runsOutOn)) return { status: 'critical', orderBy }
+  if (position <= p.min) return { status: 'order_now', orderBy }
+  if (p.onOrder > 0 && (p.onHand <= p.min || outBeforeThen(p.projection.runsOutNoDelivery))) return { status: 'on_order', orderBy }
+  if (orderBy && orderBy <= addDaysISO(p.today, 7)) return { status: 'order_soon', orderBy }
+  return { status: 'ok', orderBy }
+}
+
+/**
+ * A better min when this one is too low for the vendor: ordering at min, the supply would
+ * run out before the order landed. Enough for the lead time plus the week between counts
+ * (it can pass min the day after one). null when the min is high enough.
+ */
+export function suggestedMin(p: { min: number; dailyUsage: number; leadDays: number; days?: SiteDays }): number | null {
+  if (p.min >= round2(p.dailyUsage * p.leadDays)) return null
+  return Math.ceil(round2(p.dailyUsage * (p.leadDays + (p.days ?? DEFAULT_SITE_DAYS).weekdays.length)))
 }
 
 /** Severity for sorting "most urgent first": lower is more urgent. */
@@ -268,28 +344,26 @@ export const STATUS_RANK: Record<string, number> = { critical: 0, order_now: 1, 
 
 // ---- What the counts show ------------------------------------------------------------------
 
+/** What was used between two counts: the earlier one + what arrived in between − the later one, and the working days that took. */
+export function usedBetween(a: StockCount, b: StockCount, receipts: StockReceipt[], days: SiteDays = DEFAULT_SITE_DAYS): { used: number; days: number } {
+  const received = total(receipts.filter((r) => !inCount(r, a) && inCount(r, b)))
+  return { used: round2(a.qty + received - b.qty), days: workingDaysBetween(a.date, b.date, days) }
+}
+
 /**
- * Usage the counts show over (up to) the last three count-to-count periods: (earlier
- * count + received in between − later count) ÷ working days between, totalled across the
- * periods. Receipts on a count's own day count toward the period after it, as in
- * expectedOnHand. null with fewer than two counts. `counts` oldest first.
+ * Usage the counts show over (up to) the last three count-to-count periods, totalled
+ * across them. null with fewer than two counts. `counts` oldest first.
  */
 export function usageSeen(
-  counts: { date: string; qty: number }[], receipts: { date: string; qty: number }[], workDays: readonly number[] = DEFAULT_WORK_DAYS
+  counts: StockCount[], receipts: StockReceipt[], days: SiteDays = DEFAULT_SITE_DAYS
 ): { perDay: number; used: number; days: number; periods: { from: string; to: string; used: number; days: number }[] } | null {
   const recent = counts.slice(-4)
   if (recent.length < 2) return null
-  const periods = []
-  for (let i = 1; i < recent.length; i++) {
-    const a = recent[i - 1]!
-    const b = recent[i]!
-    const received = receipts.filter((r) => r.date >= a.date && r.date < b.date).reduce((t, r) => t + r.qty, 0)
-    periods.push({ from: a.date, to: b.date, used: a.qty + received - b.qty, days: workingDaysBetween(a.date, b.date, workDays) })
-  }
+  const periods = recent.slice(1).map((b, i) => ({ from: recent[i]!.date, to: b.date, ...usedBetween(recent[i]!, b, receipts, days) }))
   const used = periods.reduce((t, x) => t + x.used, 0)
-  const days = periods.reduce((t, x) => t + x.days, 0)
-  if (!days) return null
-  return { perDay: Math.round((used / days) * 100) / 100, used: Math.round(used * 100) / 100, days, periods }
+  const worked = periods.reduce((t, x) => t + x.days, 0)
+  if (!worked) return null
+  return { perDay: round2(used / worked), used: round2(used), days: worked, periods }
 }
 
 /** Do the counts disagree with the planning usage by more than USAGE_DRIFT_SHARE? */
@@ -298,36 +372,51 @@ export const usageDrifts = (planning: number | null, seen: number | null): boole
 
 /**
  * The estimated level of a supply at the START of each day from `from` to `to`
- * (inclusive): a count sets it on its day (counting happens before the day's use);
- * each day then adds what arrived and takes off the planning usage on working days —
- * the same rule as expectedOnHand, so today's value is "on hand now". The chart's solid
- * line and the Reports' days below min come from this. Days before the first count are
- * left out. Counts and receipts may be in any order.
+ * (inclusive): a count sets it on its day, then each day adds what arrived and takes off
+ * the planning usage — the same walk as expectedOnHand. On `to` the deliveries already
+ * recorded that day are in, so today's value is "on hand now". The chart's solid line and
+ * the Reports' days below min come from this. Days before the first count are left out.
+ * `dailyUsage` may be a function of the day, for the usage in force back then (valueOn).
  */
 export function levelHistory(p: {
   from: string
   to: string
-  counts: { date: string; qty: number }[]
-  receipts: { date: string; qty: number }[]
-  dailyUsage: number
-  workDays?: readonly number[]
+  counts: StockCount[]
+  receipts: StockReceipt[]
+  dailyUsage: number | ((iso: string) => number)
+  days?: SiteDays
 }): { date: string; level: number; counted: boolean }[] {
-  const counts = [...p.counts].sort((a, b) => a.date.localeCompare(b.date))
+  const counts = [...p.counts].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 0) - (b.at ?? 0))
   if (!counts.length) return []
+  const countOn = new Map(counts.map((c) => [c.date, c])) // the day's last one
+  const cameOn = new Map<string, StockReceipt[]>()
+  for (const r of p.receipts) cameOn.set(r.date, [...(cameOn.get(r.date) ?? []), r])
+  const usageOn = typeof p.dailyUsage === 'function' ? p.dailyUsage : () => p.dailyUsage as number
   const out: { date: string; level: number; counted: boolean }[] = []
   let level: number | null = null
   const start = counts[0]!.date < p.from ? counts[0]!.date : p.from
   for (let d = start; d <= p.to; d = addDaysISO(d, 1)) {
-    const counted = counts.filter((c) => c.date === d).at(-1)
+    const counted = countOn.get(d)
     if (counted) level = counted.qty
-    if (level != null && d >= p.from) out.push({ date: d, level: Math.round(level * 100) / 100, counted: !!counted })
-    if (level != null) {
-      level += p.receipts.filter((r) => r.date === d).reduce((t, r) => t + r.qty, 0)
-      if (isSupplyWorkingDay(d, p.workDays)) level -= p.dailyUsage
-      level = Math.max(0, level)
-    }
+    if (level == null) continue
+    const arrived = total((cameOn.get(d) ?? []).filter((r) => !counted || !inCount(r, counted)))
+    if (d >= p.from) out.push({ date: d, level: round2(d === p.to ? level + arrived : level), counted: !!counted })
+    level = afterDay(level, arrived, d, usageOn(d), p.days ?? DEFAULT_SITE_DAYS)
   }
   return out
+}
+
+/**
+ * A setting as it was on a day, from its recorded changes: the value after the last change
+ * up to that day, or before any change the first one's old value. `changes` in any order.
+ */
+export function valueOn<T>(changes: { date: string; from: T; to: T }[], now: T): (iso: string) => T {
+  const sorted = [...changes].sort((a, b) => a.date.localeCompare(b.date))
+  return (iso) => {
+    if (!sorted.length) return now
+    const last = sorted.filter((c) => c.date <= iso).at(-1)
+    return last ? last.to : sorted[0]!.from
+  }
 }
 
 // ---- Packaging and what to order (migrations 042–043) ----------------------------------
@@ -347,8 +436,6 @@ export interface Packaging {
   order_unit: OrderUnit
   order_unit_size: number | null
 }
-
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** How many of the UofM one selling unit holds; null when its size isn't set. */
 export const orderUnitSize = (p: Pick<Packaging, 'order_unit' | 'order_unit_size'>): number | null =>

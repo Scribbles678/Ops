@@ -27,6 +27,8 @@ export default defineEventHandler(async (event) => {
   const today = 'is_active' in fields ? await teamToday({ query }, user.team_id!) : ''
 
   return transaction(async (client) => {
+    // The count in progress first, then the supply: the order a count save locks them in.
+    if ('is_active' in fields) await client.query('SELECT 1 FROM supply_counts WHERE site_id = $1 AND finished_at IS NULL FOR UPDATE', [siteId])
     // Locked, so two quick edits of the same supply record their changes in order.
     await client.query('SELECT 1 FROM supplies WHERE id = $1 AND site_id = $2 FOR UPDATE', [id, siteId])
     const before = (await listSupplies(client, siteId, id))[0]
@@ -36,6 +38,19 @@ export default defineEventHandler(async (event) => {
     if (fields.vendor_id && fields.vendor_id !== before.vendor_id) await assertVendorAtSite(client, siteId, fields.vendor_id)
     if (fields.name) await assertSupplyNameFree(client, siteId, fields.name, id)
     Object.assign(fields, await checkSupplyOptions(client, siteId, fields))
+    // Every count, order and level on record is a bare number in the old unit.
+    if (fields.uom && fields.uom.toLowerCase() !== before.uom.toLowerCase()) {
+      const used = (await client.query(
+        `SELECT EXISTS (SELECT 1 FROM supply_count_lines WHERE supply_id = $1 AND counted_qty IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM supply_order_lines WHERE supply_id = $1) AS used`, [id]
+      )).rows[0].used
+      if (used) {
+        throw createError({
+          statusCode: 409,
+          message: `${before.name} has been counted or ordered by the ${before.uom}, so its unit can't change: every past number would read as ${fields.uom}. Add a new supply counted by the ${fields.uom} and deactivate this one.`,
+        })
+      }
+    }
     // The selling unit is settled on the merged row (a new UofM can make it the UofM itself).
     if ('order_unit' in fields || 'order_unit_size' in fields || 'uom' in fields) {
       const settled = settlePackaging({

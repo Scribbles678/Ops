@@ -1,144 +1,113 @@
 <!--
-  Supplies → Settings (docs/SUPPLIES.md): the site's weekly count day and the days it
-  works (Supervisors and Super Admins change them; the coordinator sees them —
-  migrations 034, 039), and the site's own choices for the supply window's dropdowns —
-  Unit of measure and Category
-  (supply_options, migration 033). Everything saves at once and goes into the change
-  log. Renaming an option renames it on every supply that uses it; an option in use
-  can't be removed. Opened from the Supplies tab and from the supply window
-  (layer="top" there, so it sits above it).
+  Supplies → Settings (docs/SUPPLIES.md): the site's weekly count day, the days it works and
+  the days it's closed (Supervisors and up change them; the coordinator sees them), and the
+  site's own dropdown lists: units, categories and ways to order. Everything saves at once
+  and goes into the change log. Renaming a list entry renames it wherever it's used; one in
+  use can't be removed. Opened from the Supplies header, and from the supply and vendor
+  windows (layer="top" there, so it sits above them).
 -->
 <template>
-  <UiModal title="Supply settings" size="lg" :layer="layer" :busy="!!busy" @close="emit('close')">
-    <p class="text-sm text-gray-600">
-      This site's Supplies settings. Changes save as you make them.
-    </p>
-    <p v-if="state === 'loading'" class="mt-4 text-sm text-gray-500">Loading…</p>
-    <div v-else-if="state === 'error'" role="alert" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm">
-      <p class="text-red-700">Couldn't load the lists: {{ loadError }}</p>
-      <button type="button" class="mt-2 font-medium text-red-700 underline" @click="load()">Retry</button>
-    </div>
-
-    <template v-else>
-      <!-- The weekly count day: Supervisors only -->
-      <section v-if="countDay" class="mt-5" aria-labelledby="supply-settings-count">
-        <h4 id="supply-settings-count" class="text-sm font-semibold text-gray-900">Weekly count</h4>
-        <div v-if="countDay.can_edit" class="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-700">
-          <label for="supply-count-day">Counts are due every</label>
-          <select
-            id="supply-count-day"
-            :value="countDay.count_weekday"
-            :disabled="!!busy"
-            class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm"
-            @change="saveCountDay(Number(($event.target as HTMLSelectElement).value))"
-          >
-            <option v-for="(name, i) in WEEKDAY_NAMES" :key="name" :value="i">{{ name }}</option>
+  <UiModal title="Settings" size="lg" :layer="layer" :busy="!!busy" @close="emit('close')">
+    <UiLoadState :state="state" :message="loadError" @retry="load" />
+    <div v-if="state === 'ready' && settings" ref="body" class="space-y-5">
+      <p v-if="!settings.can_edit" class="text-sm text-gray-700">
+        Counts are due every {{ settings.count_day }}, next on {{ dayLabel(settings.next_due_date) }}. The site works {{ workDayNames }}. Only a supervisor can change this or the closed days.
+      </p>
+      <template v-else>
+        <div>
+          <label for="supply-count-day" class="field-label">Counts are due every</label>
+          <select id="supply-count-day" class="field sm:w-44" :value="site.draftOf('count_weekday')" @change="saveSite('count_weekday', ($event.target as HTMLSelectElement).value)">
+            <option v-for="i in WEEK" :key="i" :value="String(i)">{{ WEEKDAY_NAMES[i] }}</option>
           </select>
-          <span v-if="busy === 'count-day'" class="text-xs text-gray-500">Saving…</span>
+          <p class="mt-1 text-[13px] text-gray-600">The next count is due {{ dayLabel(settings.next_due_date) }}. One already started keeps its day.</p>
+          <UiSaveStatus v-if="site.stateOf('count_weekday') !== 'idle'" :state="site.stateOf('count_weekday')" :message="site.messageOf('count_weekday')" label="Count day" :retryable="site.retryableOf('count_weekday')" undoable @retry="site.retry('count_weekday')" @undo="site.undo('count_weekday')" />
         </div>
-        <p v-else class="mt-2 text-sm text-gray-700">
-          Counts are due every <span class="font-semibold">{{ countDay.count_day }}</span>. Only a supervisor can change this.
-        </p>
-        <p class="mt-1 text-xs text-gray-500">
-          The next count is due {{ dayLabel(countDay.next_due_date) }}.<template v-if="countDay.can_edit"> A new day starts with its next date on the calendar;
-          a count already started keeps its due day.</template>
-        </p>
-        <p v-if="countDayError" role="alert" class="mt-1 text-sm text-red-700">{{ countDayError }}</p>
-      </section>
 
-      <!-- The days the site works: usage, projections and lead times count these (migration 039) -->
-      <section v-if="countDay" class="mt-5" aria-labelledby="supply-settings-workdays">
-        <h4 id="supply-settings-workdays" class="text-sm font-semibold text-gray-900">Days the site works</h4>
-        <fieldset v-if="countDay.can_edit" class="mt-2">
-          <legend class="sr-only">Days the site works</legend>
-          <div class="flex flex-wrap gap-2">
+        <fieldset>
+          <legend class="field-label">The site works on</legend>
+          <div class="flex flex-wrap gap-1.5">
             <label
-              v-for="i in WEEK_ORDER"
+              v-for="i in WEEK"
               :key="i"
-              class="flex min-h-[2.5rem] cursor-pointer items-center gap-1.5 rounded-md border px-3 text-sm"
-              :class="countDay.work_days.includes(i) ? 'border-blue-600 bg-blue-50 text-blue-900' : 'border-gray-300 bg-white text-gray-700'"
+              class="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border px-2 text-sm font-medium focus-within:ring-2 focus-within:ring-blue-600 sm:min-h-[36px]"
+              :class="workDays.includes(i) ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-gray-400 bg-white text-gray-800'"
             >
-              <input
-                type="checkbox"
-                :checked="countDay.work_days.includes(i)"
-                :disabled="!!busy || (countDay.work_days.length === 1 && countDay.work_days.includes(i))"
-                @change="toggleWorkDay(i)"
-              />
+              <input type="checkbox" class="h-4 w-4" :checked="workDays.includes(i)" @change="toggleWorkDay(i, $event.target as HTMLInputElement)" />
               {{ WEEKDAY_NAMES[i]!.slice(0, 3) }}
             </label>
           </div>
-          <span v-if="busy === 'work-days'" class="text-xs text-gray-500">Saving…</span>
+          <p class="mt-1 text-[13px] text-gray-600">Supplies are only used on these days.</p>
+          <UiSaveStatus v-if="site.stateOf('work_days') !== 'idle'" :state="site.stateOf('work_days')" :message="site.messageOf('work_days')" label="Working days" :retryable="site.retryableOf('work_days')" undoable @retry="site.retry('work_days')" @undo="site.undo('work_days')" />
         </fieldset>
-        <p v-else class="mt-2 text-sm text-gray-700">
-          {{ workDayList }}. Only a supervisor can change this.
-        </p>
-        <p class="mt-1 text-xs text-gray-500">Supplies are used on these days only: what a count should find, run-out dates, order-by dates and vendor lead times count them.</p>
-        <p v-if="workDaysError" role="alert" class="mt-1 text-sm text-red-700">{{ workDaysError }}</p>
-      </section>
+      </template>
 
-      <section v-for="k in SUPPLY_OPTION_KINDS" :key="k.key" class="mt-5" :aria-labelledby="`supply-lists-${k.key}`">
-        <h4 :id="`supply-lists-${k.key}`" class="text-sm font-semibold text-gray-900">{{ k.plural }}</h4>
-        <ul class="mt-2 max-h-64 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200">
-          <li v-for="o in supplyOptions[k.key]" :key="o.id" class="flex items-center gap-2 px-3 py-2 text-sm">
-            <template v-if="renaming?.id === o.id">
-              <input
-                v-model="renaming.name"
-                type="text"
-                :maxlength="k.max"
-                :aria-label="`New name for ${o.name}`"
-                data-rename
-                class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1"
-                @keydown.enter.prevent="saveRename(o)"
-                @keydown.esc.stop.prevent="renaming = null"
-              />
-              <button
-                type="button"
-                :disabled="!!busy || !renaming.name.trim()"
-                class="font-medium text-blue-600 hover:text-blue-900 disabled:opacity-50"
-                @click="saveRename(o)"
-              >{{ busy === o.id ? 'Saving…' : 'Save' }}</button>
-              <button type="button" :disabled="!!busy" class="text-gray-600 hover:text-gray-900" @click="renaming = null">Cancel</button>
-            </template>
-            <template v-else>
-              <span class="min-w-0 flex-1 text-gray-900">{{ o.name }}</span>
-              <span class="whitespace-nowrap text-xs text-gray-500">{{ usedText(o.used, k.key) }}</span>
-              <button type="button" :disabled="!!busy" class="text-blue-600 hover:text-blue-900 disabled:opacity-50" :aria-label="`Rename ${o.name}`" @click="startRename(o)">Rename</button>
-              <button
-                type="button"
-                :disabled="!!busy || o.used > 0"
-                :title="o.used ? `${usedText(o.used, k.key)} — rename it, or change ${o.used === 1 ? 'that one' : 'those'} first` : undefined"
-                class="text-red-600 hover:text-red-900 disabled:cursor-not-allowed disabled:opacity-40"
-                :aria-label="`Remove ${o.name}`"
-                @click="remove(o)"
-              >{{ busy === o.id ? 'Removing…' : 'Remove' }}</button>
-            </template>
-          </li>
-          <li v-if="!supplyOptions[k.key].length" class="px-3 py-2 text-sm text-gray-500">None yet.</li>
-        </ul>
-        <p v-if="renamingIn(k.key)?.used" class="mt-1 text-xs text-gray-500">
-          Renaming changes it on the {{ usedText(renamingIn(k.key)!.used, k.key) }} too.
-        </p>
-        <form class="mt-2 flex gap-2" @submit.prevent="add(k.key)">
-          <input
-            v-model="adding[k.key]"
-            type="text"
-            :maxlength="k.max"
-            :placeholder="PLACEHOLDER[k.key]"
-            :aria-label="`New ${k.label.toLowerCase()}`"
-            class="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-          />
-          <button
-            type="submit"
-            :disabled="!!busy || !adding[k.key].trim()"
-            class="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-          >{{ busy === `add-${k.key}` ? 'Adding…' : 'Add' }}</button>
-        </form>
-        <p v-if="errors[k.key]" role="alert" class="mt-1 text-sm text-red-700">{{ errors[k.key] }}</p>
-      </section>
-    </template>
+      <!-- The longer lists, one open at a time -->
+      <div class="panel divide-y divide-gray-200 overflow-hidden">
+        <section>
+          <h4>
+            <button type="button" class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600" :aria-expanded="opened === 'closed'" @click="toggle('closed')">
+              <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900">Closed days</span><span class="block text-[13px] text-gray-600">{{ nextClosed ? `Next: ${closedLabel(nextClosed.day)}, ${nextClosed.name}` : 'Holidays and shutdowns' }}</span></span>
+              <span aria-hidden="true" class="text-gray-500" :class="opened === 'closed' ? 'rotate-90' : ''">›</span>
+            </button>
+          </h4>
+          <div v-if="opened === 'closed'" class="px-4 pb-4">
+            <p class="text-sm text-gray-700">Nothing is used and no count is late on a closed day.</p>
+            <ul v-if="settings.closed_days.length" class="mt-2 divide-y divide-gray-200">
+              <li v-for="d in settings.closed_days" :key="d.day" class="flex items-center gap-3 py-1.5 text-sm">
+                <span class="min-w-0 flex-1 break-words text-gray-900">{{ closedLabel(d.day) }}<span class="block text-[13px] text-gray-600">{{ d.name }}</span></span>
+                <button v-if="settings.can_edit" type="button" class="link" :aria-label="`Remove ${d.name}, ${closedLabel(d.day)}`" @click="removeClosed(d)">{{ busy === d.day ? 'Removing…' : 'Remove' }}</button>
+              </li>
+            </ul>
+            <p v-else class="mt-2 text-sm text-gray-600">None yet.</p>
+            <form v-if="settings.can_edit" class="mt-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]" novalidate @submit.prevent="addClosed">
+              <div><label for="closed-day" class="field-label">Day</label><input id="closed-day" v-model="closing.day" type="date" class="field" /></div>
+              <div><label for="closed-name" class="field-label">Name</label><input id="closed-name" v-model="closing.name" type="text" maxlength="60" placeholder="Thanksgiving" class="field" /></div>
+              <button type="submit" class="btn-line">{{ busy === 'add-closed' ? 'Adding…' : 'Add' }}</button>
+            </form>
+            <p v-if="errors.closed" role="alert" class="form-error mt-2">{{ errors.closed }}</p>
+          </div>
+        </section>
+
+        <section v-for="k in LISTS" :key="k.key">
+          <h4>
+            <button type="button" class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600" :aria-expanded="opened === k.key" @click="toggle(k.key)">
+              <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900">{{ k.title }}</span><span class="block text-[13px] text-gray-600">{{ k.about }}</span></span>
+              <span class="text-sm tabular-nums text-gray-600">{{ supplyOptions[k.key].length }}</span>
+              <span aria-hidden="true" class="text-gray-500" :class="opened === k.key ? 'rotate-90' : ''">›</span>
+            </button>
+          </h4>
+          <div v-if="opened === k.key" class="px-4 pb-4">
+            <ul class="divide-y divide-gray-200">
+              <li v-for="o in supplyOptions[k.key]" :key="o.id" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-1.5 text-sm">
+                <template v-if="renaming?.id === o.id">
+                  <input v-model="renaming.name" type="text" :maxlength="k.max" :aria-label="`New name for ${o.name}`" data-rename class="field min-w-0 flex-1 basis-40" @keydown.enter.prevent="saveRename(o)" @keydown.esc.stop.prevent="stopRename(o)" />
+                  <button type="button" class="btn-line" @click="saveRename(o)">{{ busy === o.id ? 'Saving…' : 'Save' }}</button>
+                  <button type="button" class="link" @click="stopRename(o)">Cancel</button>
+                  <p v-if="o.used" class="basis-full text-[13px] text-gray-600">This changes it on {{ usedText(o) }} too.</p>
+                </template>
+                <template v-else>
+                  <span class="min-w-0 flex-1 break-words text-gray-900">{{ o.name }}<span v-if="o.used" class="block text-[13px] text-gray-600">used on {{ usedText(o) }}</span></span>
+                  <button type="button" class="link" :data-option="o.id" :aria-label="`Rename ${o.name}`" @click="startRename(o)">Rename</button>
+                  <button v-if="!o.used" type="button" class="link" :aria-label="`Remove ${o.name}`" @click="remove(o)">{{ busy === o.id ? 'Removing…' : 'Remove' }}</button>
+                </template>
+              </li>
+              <li v-if="!supplyOptions[k.key].length" class="py-1.5 text-sm text-gray-600">None yet.</li>
+            </ul>
+            <form class="mt-2 flex gap-2" @submit.prevent="add(k.key)">
+              <input v-model="adding[k.key]" type="text" :data-add="k.key" :maxlength="k.max" :placeholder="k.example" :aria-label="`Add to ${k.title}`" class="field flex-1" />
+              <button type="submit" class="btn-line">{{ busy === `add-${k.key}` ? 'Adding…' : 'Add' }}</button>
+            </form>
+            <p class="mt-1 text-[13px] text-gray-600">Only one that isn't used can be removed.</p>
+            <p v-if="errors[k.key]" role="alert" class="form-error mt-2">{{ errors[k.key] }}</p>
+          </div>
+        </section>
+      </div>
+    </div>
 
     <template #footer>
-      <button type="button" :disabled="!!busy" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50" @click="emit('close')">Done</button>
+      <!-- Here, not a toast: on a phone those cover this window's buttons. -->
+      <p class="min-w-0 flex-1 break-words text-sm font-medium text-green-800" role="status">{{ said }}</p>
+      <button type="button" class="btn-main" :disabled="!!busy" @click="emit('close')">Done</button>
     </template>
   </UiModal>
 </template>
@@ -147,147 +116,178 @@
 import { useSupplyData, type SupplyOption } from '~/composables/useSupplyData'
 import { SUPPLY_OPTION_KINDS, type SupplyOptionKind } from '~/utils/supplyOptions'
 import { WEEKDAY_NAMES, dayLabel } from '~/utils/supplyMath'
+import { countText, errorText } from '~/utils/supplyFormat'
+import { toLocalISO } from '~/utils/localDate'
 
 withDefaults(defineProps<{ layer?: 'normal' | 'top' }>(), { layer: 'normal' })
 const emit = defineEmits<{
   close: []
-  /** An option was renamed, so an open supply or vendor form can follow it. */
+  /** An entry was renamed, so an open supply or vendor form can follow it. */
   renamed: [{ kind: SupplyOptionKind; from: string; to: string }]
 }>()
 
 const { supplyOptions, settingsVersion, loadOptions, loadSupplies, loadVendors } = useSupplyData()
-const toast = useToast()
-const errorText = (err: any, fallback: string) => err?.data?.message || err?.message || fallback
-/** "2 supplies" / "1 vendor" — what each list is used on. */
-const usedText = (n: number, kind: SupplyOptionKind) =>
-  !n ? 'not used' : kind === 'order_method' ? `${n} vendor${n === 1 ? '' : 's'}` : `${n} suppl${n === 1 ? 'y' : 'ies'}`
-const PLACEHOLDER: Record<SupplyOptionKind, string> = { uom: 'New unit, e.g. tube', category: 'New category', order_method: 'New way to order, e.g. Phone' }
 
-interface CountDay { count_weekday: number; count_day: string; next_due_date: string; work_days: number[]; can_edit: boolean }
-const countDay = ref<CountDay | null>(null)
+interface ClosedDay { day: string; name: string }
+interface Settings { count_weekday: number; count_day: string; next_due_date: string; work_days: number[]; closed_days: ClosedDay[]; can_edit: boolean }
+const settings = ref<Settings | null>(null)
 
-// Fresh on every open: the "used by" counts change as supplies are saved.
+// Fresh on every open: what uses each entry changes as supplies are saved.
 const state = ref<'loading' | 'error' | 'ready'>('loading')
 const loadError = ref('')
 const load = async () => {
   state.value = 'loading'
   try {
-    const [, settings] = await Promise.all([loadOptions(), $fetch<CountDay>('/api/supply-settings')])
-    countDay.value = settings
+    const [, got] = await Promise.all([loadOptions(), $fetch<Settings>('/api/supply-settings')])
+    settings.value = got
+    site.init('count_weekday', String(got.count_weekday))
+    site.init('work_days', daysKey(got.work_days))
     state.value = 'ready'
   } catch (err: any) {
-    loadError.value = errorText(err, 'unknown error')
+    if (err?.statusCode === 401) return
+    loadError.value = errorText(err, "Couldn't load the settings.")
     state.value = 'error'
   }
 }
 onMounted(load)
 
-/** The option id being saved, `add-uom` / `add-category`, or `count-day`; one at a time. */
+/** One change at a time, so an older reply can't put back what a newer one changed. */
+let last: Promise<unknown> = Promise.resolve()
+const put = (body: Record<string, unknown>) => {
+  const next = last.catch(() => {}).then(async () => {
+    settings.value = await $fetch<Settings>('/api/supply-settings', { method: 'PUT', body })
+    settingsVersion.value++
+  })
+  last = next
+  return next
+}
+
+// ---- The count day and the working days: they save on their own (useBoxSave) ----------------------
+const WEEK = [1, 2, 3, 4, 5, 6, 0]
+const daysKey = (days: number[]) => WEEK.filter((i) => days.includes(i)).join()
+type SiteBox = 'count_weekday' | 'work_days'
+const site = useBoxSave<string>({
+  namespace: 'supply-settings',
+  label: (key) => (key === 'count_weekday' ? 'the count day' : 'the working days'),
+  save: (key, value) => put(key === 'count_weekday' ? { count_weekday: Number(value) } : { work_days: value.split(',').map(Number) }),
+})
+const saveSite = (key: SiteBox, value: string) => {
+  site.setDraft(key, value)
+  site.commit(key)
+}
+const workDays = computed(() => (site.draftOf('work_days') ?? '').split(',').map(Number))
+const workDayNames = computed(() => WEEK.filter((i) => settings.value?.work_days.includes(i)).map((i) => WEEKDAY_NAMES[i]).join(', '))
+const toggleWorkDay = (day: number, box: HTMLInputElement) => {
+  const next = box.checked ? [...workDays.value, day] : workDays.value.filter((d) => d !== day)
+  if (next.length) return saveSite('work_days', daysKey(next))
+  box.checked = true
+  site.invalid('work_days', 'Keep at least one day.')
+}
+
+// ---- The longer lists -------------------------------------------------------------------------------
+type Part = 'closed' | SupplyOptionKind
+const TITLES: Record<SupplyOptionKind, { title: string; about: string; example: string }> = {
+  uom: { title: 'Units', about: 'What supplies are counted and sold in', example: 'tube' },
+  category: { title: 'Categories', about: 'How supplies are grouped', example: 'New category' },
+  order_method: { title: 'Ways to order', about: 'How each vendor takes orders', example: 'Phone' },
+}
+const LISTS = SUPPLY_OPTION_KINDS.map((k) => ({ ...k, ...TITLES[k.key] }))
+const opened = ref<Part | ''>('')
+const toggle = (part: Part) => {
+  opened.value = opened.value === part ? '' : part
+  errors[part] = ''
+  renaming.value = null
+}
+const errors = reactive<Record<Part, string>>({ closed: '', uom: '', category: '', order_method: '' })
+
+/**
+ * What's being saved: an entry's id, a closed day, `add-…`. Nothing is disabled meanwhile,
+ * because a disabled control drops the keyboard's place; a second press just does nothing.
+ */
 const busy = ref('')
-const countDayError = ref('')
-
-const saveCountDay = async (weekday: number) => {
-  if (!countDay.value || weekday === countDay.value.count_weekday) return
-  const was = countDay.value.count_weekday
-  busy.value = 'count-day'
-  countDayError.value = ''
+/** What the last change did. */
+const said = ref('')
+const body = ref<HTMLElement | null>(null)
+/** `focus` is where the keyboard goes after, when the control just used is gone from the screen. */
+const run = async (what: string, part: Part, fallback: string, work: () => Promise<unknown>, focus: string) => {
+  if (busy.value) return
+  busy.value = what
+  errors[part] = said.value = ''
   try {
-    countDay.value = await $fetch<CountDay>('/api/supply-settings', { method: 'PUT', body: { count_weekday: weekday } })
-    toast.success(`Counts are now due every ${countDay.value.count_day}.`)
-    settingsVersion.value++
+    await work()
+    await nextTick()
+    body.value?.querySelector<HTMLElement>(focus)?.focus()
   } catch (err: any) {
-    countDayError.value = errorText(err, 'The count day was not changed.')
-    // Put the select back on the saved day.
-    countDay.value = { ...countDay.value, count_weekday: was }
-  } finally {
-    busy.value = ''
-  }
-}
-// ---- Days the site works ------------------------------------------------------------------
-const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
-const workDaysError = ref('')
-const workDayList = computed(() => WEEK_ORDER.filter((i) => countDay.value?.work_days.includes(i)).map((i) => WEEKDAY_NAMES[i]).join(', '))
-const toggleWorkDay = async (day: number) => {
-  if (!countDay.value) return
-  const was = countDay.value.work_days
-  const next = was.includes(day) ? was.filter((d) => d !== day) : [...was, day]
-  if (!next.length) return
-  busy.value = 'work-days'
-  workDaysError.value = ''
-  countDay.value = { ...countDay.value, work_days: next }
-  try {
-    countDay.value = await $fetch<CountDay>('/api/supply-settings', { method: 'PUT', body: { work_days: next } })
-    toast.success('Working days saved.')
-    settingsVersion.value++
-  } catch (err: any) {
-    workDaysError.value = errorText(err, 'The working days were not changed.')
-    countDay.value = { ...countDay.value, work_days: was }
+    errors[part] = errorText(err, fallback)
   } finally {
     busy.value = ''
   }
 }
 
-const errors = reactive<Record<SupplyOptionKind, string>>({ uom: '', category: '', order_method: '' })
+// ---- Closed days --------------------------------------------------------------------------------------
+const today = toLocalISO(new Date())
+/** "Fri, Jan 1", with the year when it isn't this one. */
+const closedLabel = (day: string) => dayLabel(day) + (day.slice(0, 4) === today.slice(0, 4) ? '' : `, ${day.slice(0, 4)}`)
+const nextClosed = computed(() => settings.value?.closed_days.find((d) => d.day >= today) ?? null)
+const closing = reactive({ day: '', name: '' })
+const addClosed = () => run('add-closed', 'closed', 'The closed day was not added.', async () => {
+  await put({ add_closed_day: { ...closing } })
+  said.value = `Added ${closing.name.trim()}, ${closedLabel(closing.day)}.`
+  Object.assign(closing, { day: '', name: '' })
+}, '#closed-day')
+// No confirm: adding it back is one step.
+const removeClosed = (d: ClosedDay) => run(d.day, 'closed', `${d.name} was not removed.`, async () => {
+  await put({ remove_closed_day: d.day })
+  said.value = `Removed ${d.name}.`
+}, '#closed-day')
+
+// ---- Units, categories, ways to order ----------------------------------------------------------------
+/** "2 supplies" / "1 vendor": what an entry is used on. */
+const usedText = (o: SupplyOption) => (o.kind === 'order_method' ? countText(o.used, 'vendor') : countText(o.used, 'supply', 'supplies'))
 const adding = reactive<Record<SupplyOptionKind, string>>({ uom: '', category: '', order_method: '' })
-
-const add = async (kind: SupplyOptionKind) => {
+const add = (kind: SupplyOptionKind) => {
   const name = adding[kind].trim()
   if (!name) return
-  busy.value = `add-${kind}`
-  errors[kind] = ''
-  try {
+  return run(`add-${kind}`, kind, `"${name}" was not added.`, async () => {
     await $fetch('/api/supply-options', { method: 'POST', body: { kind, name } })
     adding[kind] = ''
-    toast.success(`Added "${name}".`)
-    await loadOptions().catch(() => load())
-  } catch (err: any) {
-    errors[kind] = errorText(err, `"${name}" was not added.`)
-  } finally {
-    busy.value = ''
-  }
+    said.value = `Added "${name}".`
+    settingsVersion.value++
+    await loadOptions().catch(load)
+  }, `[data-add="${kind}"]`)
 }
 
 const renaming = ref<{ id: string; name: string } | null>(null)
-const renamingIn = (kind: SupplyOptionKind) => supplyOptions.value[kind].find((o) => o.id === renaming.value?.id)
 const startRename = (o: SupplyOption) => {
   errors[o.kind] = ''
   renaming.value = { id: o.id, name: o.name }
-  nextTick(() => document.querySelector<HTMLInputElement>('[data-rename]')?.select())
+  nextTick(() => body.value?.querySelector<HTMLInputElement>('[data-rename]')?.select())
 }
-const saveRename = async (o: SupplyOption) => {
+const stopRename = (o: SupplyOption) => {
+  renaming.value = null
+  nextTick(() => body.value?.querySelector<HTMLElement>(`[data-option="${o.id}"]`)?.focus())
+}
+const saveRename = (o: SupplyOption) => {
   const name = renaming.value?.name.trim() ?? ''
-  if (!name || busy.value) return
-  if (name === o.name) { renaming.value = null; return }
-  busy.value = o.id
-  errors[o.kind] = ''
-  try {
+  if (!name) return
+  if (name === o.name) return stopRename(o)
+  return run(o.id, o.kind, `"${o.name}" was not renamed.`, async () => {
     const r = await $fetch<{ from: string; to: string; kind: SupplyOptionKind; changed: number; changed_text: string }>(
       `/api/supply-options/${o.id}`, { method: 'PUT', body: { name } }
     )
     renaming.value = null
-    toast.success(`Renamed "${r.from}" to "${r.to}"${r.changed ? ` on ${r.changed_text}` : ''}.`)
+    said.value = `Renamed "${r.from}" to "${r.to}"${r.changed ? ` on ${r.changed_text}` : ''}.`
     emit('renamed', { kind: r.kind, from: r.from, to: r.to })
+    settingsVersion.value++
     // The rows that use it now carry the new name.
-    await Promise.all([loadOptions(), r.changed ? (r.kind === 'order_method' ? loadVendors() : loadSupplies()) : null]).catch(() => load())
-  } catch (err: any) {
-    errors[o.kind] = errorText(err, `"${o.name}" was not renamed.`)
-  } finally {
-    busy.value = ''
-  }
+    await Promise.all([loadOptions(), r.changed ? (r.kind === 'order_method' ? loadVendors() : loadSupplies()) : null]).catch(load)
+  }, `[data-option="${o.id}"]`)
 }
-
-// An option nothing uses holds no data, so it goes without a confirm; adding it back is one step.
-const remove = async (o: SupplyOption) => {
-  busy.value = o.id
-  errors[o.kind] = ''
-  try {
-    await $fetch(`/api/supply-options/${o.id}`, { method: 'DELETE' })
-    toast.success(`Removed "${o.name}".`)
-    await loadOptions().catch(() => load())
-  } catch (err: any) {
-    errors[o.kind] = errorText(err, `"${o.name}" was not removed.`)
-  } finally {
-    busy.value = ''
-  }
-}
+// An entry nothing uses holds no data, so it goes without a confirm; adding it back is one step.
+const remove = (o: SupplyOption) => run(o.id, o.kind, `"${o.name}" was not removed.`, async () => {
+  await $fetch(`/api/supply-options/${o.id}`, { method: 'DELETE' })
+  said.value = `Removed "${o.name}".`
+  settingsVersion.value++
+  await loadOptions().catch(load)
+}, `[data-add="${o.kind}"]`)
 </script>

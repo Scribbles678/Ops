@@ -1,83 +1,47 @@
 <!--
-  Supplies → Change log (docs/SUPPLIES.md; migration 034): everything done in Supplies
-  Management at this site, newest first, with who did it and when. Supervisors and
-  Super Admins only (the page hides the tab from the coordinator; GET /api/supply-log
-  refuses them). Read-only — nothing here can be edited or removed. Styled like the rest
-  of the app's change log (components/audit/ChangeLogModal.vue).
+  The Supplies change log (docs/SUPPLIES.md), a view of the Reports tab: everything done in
+  Supplies at this site, newest first, by day, with who did it. Supervisors and up. Read-only:
+  nothing here can be edited or removed. GET /api/supply-log.
 -->
 <template>
-  <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="supply-log-title">
-    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 id="supply-log-title" class="text-lg font-semibold text-gray-900">Change log</h2>
-        <p class="mt-1 text-sm text-gray-500">Everything done in Supplies Management at this site. Read-only — nothing here can be edited or removed.</p>
+  <div>
+    <label class="mb-3 flex items-center gap-2 text-sm text-gray-700">
+      Show
+      <select v-model="area" class="field w-44">
+        <option v-for="a in AREAS" :key="a.key" :value="a.key">{{ a.label }}</option>
+      </select>
+    </label>
+
+    <UiLoadState :state="state" :message="loadError" @retry="load" />
+    <template v-if="state === 'ready'">
+      <p v-if="!entries.length" class="panel px-4 py-10 text-center text-sm text-gray-600">Nothing recorded{{ area ? ' here' : '' }} yet.</p>
+      <div v-else class="panel overflow-hidden">
+        <section v-for="d in days" :key="d.day">
+          <h2 class="bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-900">{{ d.day }}</h2>
+          <ul class="divide-y divide-gray-200 border-b border-gray-200">
+            <li v-for="e in d.entries" :key="e.id" class="px-4 py-2.5">
+              <p class="break-words text-sm text-gray-900">{{ e.summary }}</p>
+              <p class="mt-0.5 text-[13px] text-gray-600">{{ e.actor_name }}, {{ timeOf(e.created_at) }}</p>
+            </li>
+          </ul>
+        </section>
       </div>
-      <button type="button" :disabled="loading" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50" @click="load()">Refresh</button>
-    </div>
-
-    <div class="mb-3 flex flex-wrap items-center gap-2">
-      <div class="inline-flex flex-wrap overflow-hidden rounded-md border border-gray-300" role="group" aria-label="Show">
-        <button
-          v-for="a in AREAS"
-          :key="a.key"
-          type="button"
-          :aria-pressed="area === a.key"
-          class="border-r border-gray-200 px-3 py-1.5 text-xs font-medium last:border-r-0"
-          :class="area === a.key ? 'bg-blue-50 text-blue-700' : 'bg-white text-gray-600 hover:bg-gray-50'"
-          @click="area = a.key"
-        >{{ a.label }}</button>
+      <p v-if="moreError" role="alert" class="form-error mt-3">{{ moreError }}</p>
+      <div v-if="entries.length < total" class="mt-3 flex items-center gap-3 text-sm text-gray-600">
+        <button type="button" class="btn-line" :aria-busy="loadingMore" @click="more">{{ loadingMore ? 'Loading…' : 'Show more' }}</button>
+        {{ entries.length.toLocaleString('en-US') }} of {{ total.toLocaleString('en-US') }}
       </div>
-      <span v-if="total" class="ml-auto text-xs tabular-nums text-gray-500">
-        {{ offset + 1 }}–{{ Math.min(offset + entries.length, total) }} of {{ total }}
-      </span>
-    </div>
-
-    <div v-if="error" role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-      {{ error }} <button type="button" class="ml-2 font-medium underline" @click="load()">Retry</button>
-    </div>
-    <div v-else-if="loading && !entries.length" class="py-10 text-center text-sm text-gray-500">Loading…</div>
-    <div v-else-if="!entries.length" class="rounded-lg border border-gray-200 py-10 text-center text-sm text-gray-500">
-      Nothing recorded{{ area ? ' here' : '' }} yet.
-    </div>
-
-    <ul v-else class="divide-y divide-gray-100 rounded-lg border border-gray-200" :class="loading ? 'opacity-60' : ''">
-      <li v-for="e in entries" :key="e.id" class="flex items-start gap-3 px-3 py-2.5">
-        <span class="mt-0.5 w-20 flex-none rounded-full px-2 py-0.5 text-center text-[11px] font-semibold" :class="ACTIONS[e.action]?.cls ?? 'bg-gray-100 text-gray-700'">
-          {{ ACTIONS[e.action]?.label ?? e.action }}
-        </span>
-        <div class="min-w-0 flex-1">
-          <p class="break-words text-sm text-gray-900">{{ e.summary }}</p>
-          <p class="mt-0.5 text-xs text-gray-500">
-            <b class="text-gray-700">{{ e.actor_name }}</b> · {{ when(e.created_at) }}
-            <span class="text-gray-400"> · {{ AREAS.find((a) => a.key === e.area)?.label ?? e.area }}</span>
-          </p>
-        </div>
-      </li>
-    </ul>
-
-    <div v-if="total > LIMIT" class="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 text-xs">
-      <button
-        type="button"
-        :disabled="offset === 0 || loading"
-        class="rounded-md border border-gray-300 px-3 py-1.5 text-gray-700 hover:bg-gray-50 disabled:opacity-40"
-        @click="offset = Math.max(0, offset - LIMIT)"
-      >← Newer</button>
-      <span class="tabular-nums text-gray-500">Page {{ Math.floor(offset / LIMIT) + 1 }} of {{ Math.ceil(total / LIMIT) }}</span>
-      <button
-        type="button"
-        :disabled="offset + LIMIT >= total || loading"
-        class="rounded-md border border-gray-300 px-3 py-1.5 text-gray-700 hover:bg-gray-50 disabled:opacity-40"
-        @click="offset = offset + LIMIT"
-      >Older →</button>
-    </div>
-  </section>
+    </template>
+  </div>
 </template>
 
 <script setup lang="ts">
+import { errorText } from '~/utils/supplyFormat'
+
 interface Entry { id: string; actor_name: string; area: string; action: string; summary: string; created_at: string }
 
 const AREAS = [
-  { key: '', label: 'All' },
+  { key: '', label: 'Everything' },
   { key: 'count', label: 'Counts' },
   { key: 'order', label: 'Orders' },
   { key: 'request', label: 'Requests' },
@@ -85,49 +49,86 @@ const AREAS = [
   { key: 'vendor', label: 'Vendors' },
   { key: 'settings', label: 'Settings' },
 ]
-const ACTIONS: Record<string, { label: string; cls: string }> = {
-  add: { label: 'Added', cls: 'bg-green-100 text-green-800' },
-  edit: { label: 'Changed', cls: 'bg-blue-100 text-blue-800' },
-  delete: { label: 'Deleted', cls: 'bg-red-100 text-red-800' },
-  complete: { label: 'Completed', cls: 'bg-emerald-100 text-emerald-800' },
-  receive: { label: 'Received', cls: 'bg-teal-100 text-teal-800' },
-  close: { label: 'Closed', cls: 'bg-gray-200 text-gray-800' },
-  order: { label: 'Ordered', cls: 'bg-violet-100 text-violet-800' },
-  decline: { label: 'Declined', cls: 'bg-gray-200 text-gray-800' },
-}
-const LIMIT = 25
+/** One page, and the most the server gives at once. */
+const PAGE = 25
+const MOST = 100
 
 const area = ref('')
-const offset = ref(0)
 const entries = ref<Entry[]>([])
 const total = ref(0)
-const loading = ref(false)
-const error = ref('')
+const state = ref<'loading' | 'error' | 'ready'>('loading')
+const loadError = ref('')
+const loadingMore = ref(false)
+const moreError = ref('')
+/** Goes up with every read of the list, so a late reply for another filter is dropped. */
+let ticket = 0
+const read = (limit: number, offset: number) =>
+  $fetch<{ entries: Entry[]; total: number }>('/api/supply-log', { params: { limit, offset, ...(area.value ? { area: area.value } : {}) } })
+/** `more` after `first`, each entry once: the log only ever grows at the top. */
+const joined = (first: Entry[], more: Entry[]) => {
+  const have = new Set(first.map((e) => e.id))
+  return [...first, ...more.filter((e) => !have.has(e.id))]
+}
 
+/** The newest entries; what "Show more" already brought stays under them. */
 const load = async () => {
-  loading.value = true
-  error.value = ''
+  const mine = ++ticket
+  loadingMore.value = false
+  moreError.value = ''
+  if (state.value === 'error') state.value = 'loading'
   try {
-    const params: Record<string, string | number> = { limit: LIMIT, offset: offset.value }
-    if (area.value) params.area = area.value
-    const data = await $fetch<{ entries: Entry[]; total: number }>('/api/supply-log', { params })
-    entries.value = data.entries
-    total.value = data.total
+    const got = await read(Math.min(MOST, Math.max(PAGE, entries.value.length)), 0)
+    if (mine !== ticket) return
+    const all = joined(got.entries, entries.value)
+    // No overlap: more happened than one read holds, so the old ones don't follow on.
+    entries.value = all.length < got.entries.length + entries.value.length ? all : got.entries
+    total.value = got.total
+    state.value = 'ready'
   } catch (err: any) {
-    if (err?.statusCode === 401) return
-    error.value = err?.data?.message || err?.message || "Couldn't load the change log."
-  } finally {
-    loading.value = false
+    // A refresh that failed leaves the list as it was.
+    if (mine !== ticket || err?.statusCode === 401 || state.value === 'ready') return
+    loadError.value = errorText(err, "Couldn't load the change log.")
+    state.value = 'error'
   }
 }
-watch(area, () => {
-  if (offset.value) offset.value = 0
-  else load()
-})
-watch(offset, load)
 onMounted(load)
+watch(area, () => {
+  entries.value = []
+  state.value = 'loading'
+  load()
+})
 defineExpose({ load })
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+const more = async () => {
+  if (loadingMore.value) return
+  const mine = ticket
+  loadingMore.value = true
+  moreError.value = ''
+  try {
+    const got = await read(PAGE, entries.value.length)
+    if (mine !== ticket) return
+    entries.value = joined(entries.value, got.entries)
+    total.value = got.total
+  } catch (err: any) {
+    if (mine === ticket) moreError.value = errorText(err, "Couldn't load more.")
+  } finally {
+    if (mine === ticket) loadingMore.value = false
+  }
+}
+
+const thisYear = new Date().getFullYear()
+const dayOf = (iso: string) => {
+  const d = new Date(iso)
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() === thisYear ? {} : { year: 'numeric' }) })
+}
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+const days = computed(() => {
+  const out: { day: string; entries: Entry[] }[] = []
+  for (const e of entries.value) {
+    const day = dayOf(e.created_at)
+    if (out.at(-1)?.day !== day) out.push({ day, entries: [] })
+    out.at(-1)!.entries.push(e)
+  }
+  return out
+})
 </script>

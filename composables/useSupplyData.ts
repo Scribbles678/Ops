@@ -72,6 +72,8 @@ export interface SupplyCountSummary {
   finished_at: string | null
   finished_on: string | null
   late_reason: string | null
+  /** The last day it was still on time (the due day, or the next working day when the site was closed). */
+  on_time_until: string
   lines: number
   counted: number
   off: number
@@ -96,6 +98,10 @@ export interface SupplyCountLine {
   counted_at: string | null
   /** The site's date the line was first counted (the On time / Late badge); a correction doesn't move it. */
   first_counted_on: string | null
+  /** The day the amount was true: the same, unless it was counted again on a later day. */
+  stock_on: string | null
+  /** A delivery has come on top of this count, so a changed number may be a recount. */
+  delivered_since: boolean
   counted_by_name: string | null
   /** What this count put on To order for it (in the UofM), still waiting there; null = nothing. */
   to_order_qty: number | null
@@ -129,7 +135,13 @@ export interface SupplyOrder {
     qty_ordered: number
     price_paid: number | null
     qty_received: number
+    case_pack: number | null
+    pallet_cases: number | null
+    order_unit: OrderUnit
+    order_unit_size: number | null
   }[]
+  /** What arrived, line by line, oldest first. */
+  deliveries: { id: string; line_id: string; qty: number; received_on: string; received_by_name: string | null }[]
   date_changes: { old_date: string | null; new_date: string | null; changed_by_name: string | null; changed_at: string }[]
 }
 
@@ -154,8 +166,10 @@ export interface SupplyToOrder {
   price: number | null
   vendor_part_number: string | null
   sap_part_number: string | null
-  /** The count it came from; null once that count was cleared. */
+  /** The count it came from (or the estimate, when `estimated`); null once that count was cleared. */
   counted_qty: number | null
+  /** Put here from the estimate between two counts, not by a count. */
+  estimated: boolean
   on_order_qty: number
   /** In the UofM. */
   suggested_qty: number
@@ -169,6 +183,18 @@ export interface SupplyToOrder {
   /** The count (with what's on order) is no longer at or below min — a line changed by hand stays, flagged. */
   above_min: boolean
 }
+
+/** A supply that has come down to its min since it was counted, by the estimate, and isn't on To order. */
+export interface ReachedMin {
+  supply_id: string
+  supply_name: string
+  vendor_name: string
+  uom: string
+  on_hand: number
+  on_order: number
+  min_qty: number
+}
+export interface ToOrderList { lines: SupplyToOrder[]; reached_min: ReachedMin[] }
 
 /** One choice in the site's UofM or Category dropdown (supply_options), with how many supplies use it. */
 export interface SupplyOption {
@@ -205,7 +231,10 @@ export interface SupplyOutlook {
   below_min_no_delivery: string | null
   runs_out_no_delivery: string | null
   runs_out_working_days: number | null
+  /** When on hand + on order comes down to min: the day to order by. */
   order_by: string | null
+  /** A better min when this one is too low for the vendor's lead time. */
+  min_suggested: number | null
   status: SupplyStatus
   unknown_reason: 'no_count' | 'no_usage' | null
 }
@@ -231,6 +260,7 @@ export interface OpenOrderOutlook {
 export interface Outlook {
   today: string
   work_days: number[]
+  closed_days: string[]
   supplies: SupplyOutlook[]
   open_orders: OpenOrderOutlook[]
   summary: { below_min: number; critical: number; order_now: number; unknown: number; overdue_deliveries: number }
