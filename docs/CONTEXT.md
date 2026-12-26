@@ -599,7 +599,7 @@ The Database Cleanup feature (tab, page, API routes, composable and stored proce
 The app is **self-bootstrapping** (`server/plugins/bootstrap.ts`): on every container start it acquires a Postgres advisory lock, then:
 1. Applies `sql-schema/setup.sql` if no schema is present
 2. Applies every `sql-schema/migrations/*.sql` in filename order (all idempotent — `IF NOT EXISTS` / `ON CONFLICT` guards)
-3. Seeds the first super admin if `user_profiles` is empty, from `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` (defaults `admin@example.com` / `admin123`)
+3. **An empty database stops a built app** unless `BOOTSTRAP_ALLOW_INIT=true` (Dec 2026, `assertNewInstall`): in production it usually means the disk was lost. Otherwise seeds the first super admin if `user_profiles` is empty, from `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` (defaults `admin@example.com` / `admin123`)
 
 This means **no manual SQL on deploy or update** — new migrations ship in the image and apply on next boot. See `RANCHER-DEPLOYMENT.md` for the full guide.
 

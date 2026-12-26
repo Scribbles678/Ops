@@ -48,7 +48,7 @@ docker compose run --rm seed
 open http://localhost:3000
 ```
 
-Default login: `admin@example.com` / `admin123`
+Default login: `admin@example.com` / `admin123` with `npm run dev`, `local-admin-only` with `docker compose` (a built app never uses `admin123`)
 
 ### Manual Setup
 

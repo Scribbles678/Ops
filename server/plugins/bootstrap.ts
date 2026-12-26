@@ -4,7 +4,10 @@
  *
  * Order of operations:
  *   1. Acquire a Postgres advisory lock (prevents races across replicas).
- *   2. If no schema present → run sql-schema/setup.sql.
+ *   2. If the database is empty (no tables, or no accounts) → in a built app, stop
+ *      unless BOOTSTRAP_ALLOW_INIT=true (assertNewInstall): an empty production database
+ *      usually means its disk was lost, not that this is a first deploy.
+ *      Otherwise, with no schema → run sql-schema/setup.sql.
  *   3. Apply every sql-schema/migrations/*.sql in filename order.
  *      All migrations use CREATE/ALTER ... IF NOT EXISTS so re-running is safe.
  *   4. If user_profiles is empty → create the first super admin from env vars
@@ -106,6 +109,7 @@ async function runBootstrap() {
     await client.query('SELECT pg_advisory_lock($1)', [BOOTSTRAP_LOCK_ID])
 
     const schemaReady = await hasUserProfilesTable(client)
+    if (!schemaReady || !(await hasAccounts(client))) assertNewInstall(schemaReady)
     if (!schemaReady) {
       console.log('[bootstrap] no schema detected — applying setup.sql')
       const setupSql = await readFile(join(schemaDir, 'setup.sql'), 'utf8')
@@ -162,6 +166,36 @@ async function hasUserProfilesTable(client: any): Promise<boolean> {
   return !!result.rows[0]?.exists
 }
 
+async function hasAccounts(client: any): Promise<boolean> {
+  return (await client.query('SELECT EXISTS (SELECT 1 FROM user_profiles) AS some')).rows[0].some
+}
+
+/** The password this app used to create its first login with; everyone who has read the docs knows it. */
+const KNOWN_PASSWORD = 'admin123'
+const MIN_ADMIN_PASSWORD = 8
+
+/**
+ * The database is empty. On a developer's machine that's a new install; in production it
+ * is what a lost disk looks like (Sep 2026: the app set itself up as new, and the data
+ * seemed to have vanished). So a built app only goes on when told to, and never with a
+ * password anyone could guess. Nothing has been written yet when this stops it.
+ */
+function assertNewInstall(schemaReady: boolean): void {
+  if (import.meta.dev) return
+  const where = (() => { try { const u = new URL(process.env.DATABASE_URL!); return `"${u.pathname.slice(1)}" at ${u.host}` } catch { return 'the database' } })()
+  if (process.env.BOOTSTRAP_ALLOW_INIT !== 'true') {
+    throw new Error([
+      `${where} is EMPTY: ${schemaReady ? 'its tables are there but it has no accounts' : 'it has no tables'}. Refusing to set it up as new.`,
+      '  If the app was already in use: STOP. Its data is not here. Check which database DATABASE_URL points to, and docs/DB-DATA-LOSS-INCIDENT.md.',
+      '  If this really is a new install: set BOOTSTRAP_ALLOW_INIT=true, ADMIN_EMAIL and ADMIN_PASSWORD, start it, then remove BOOTSTRAP_ALLOW_INIT.',
+    ].join('\n'))
+  }
+  const password = process.env.ADMIN_PASSWORD ?? ''
+  if (!process.env.ADMIN_EMAIL || password.length < MIN_ADMIN_PASSWORD || password === KNOWN_PASSWORD) {
+    throw new Error(`A new install needs ADMIN_EMAIL and ADMIN_PASSWORD for its first account (at least ${MIN_ADMIN_PASSWORD} characters, and not "${KNOWN_PASSWORD}").`)
+  }
+}
+
 async function listMigrations(dir: string): Promise<string[]> {
   try {
     const files = await readdir(dir)
@@ -179,11 +213,10 @@ async function maybeSeedFirstAdmin(client: any): Promise<void> {
     return
   }
 
-  // Default credentials are used only if ADMIN_EMAIL/ADMIN_PASSWORD aren't set.
-  // Deploy-friendly: the app always has a working first login. You're expected
-  // to change the password immediately after first login (Settings → Change Password).
+  // The defaults are for a developer's machine: a built app has already been refused
+  // without its own (assertNewInstall).
   const DEFAULT_EMAIL = 'admin@example.com'
-  const DEFAULT_PASSWORD = 'admin123'
+  const DEFAULT_PASSWORD = KNOWN_PASSWORD
 
   const email = process.env.ADMIN_EMAIL || DEFAULT_EMAIL
   const password = process.env.ADMIN_PASSWORD || DEFAULT_PASSWORD

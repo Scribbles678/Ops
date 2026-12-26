@@ -4,8 +4,9 @@
  *   1. the stock math, against numbers worked out by hand (tests/supply-math.test.mjs)
  *   2. types: no more errors than there already are
  *   3. the real build
- *   4. on an empty throwaway Postgres (Docker): every migration, twice, by starting the
- *      built app twice — then Supplies' rules and who can read what, through the API
+ *   4. on an empty throwaway Postgres (Docker): that the built app refuses to set it up
+ *      unasked, then every migration, twice, by starting it twice — then Supplies' rules,
+ *      who can read what, and that a stuck query is stopped
  *   5. in a browser: every screen at eight widths (nothing scrolls sideways, no errors), then
  *      the Supplies jobs a mistake would hurt most, lost Wi-Fi included
  *
@@ -73,11 +74,11 @@ try {
     // Thrown away in a minute: in memory, and no waiting for a disk.
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
   const [math, appTypes, serverTypes, build] = await Promise.all([
-    run('node', ['--test', 'tests/supply-math.test.mjs']),
+    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
-  report('stock math', math.code === 0, tests(math.out))
+  report('stock math and downloads', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]
   report(`types: ${total} errors, ${TYPE_ERRORS} allowed`, total > 0 ? total <= TYPE_ERRORS : appTypes.code === 0 && serverTypes.code === 0, total < TYPE_ERRORS && total > 0 ? `${TYPE_ERRORS - total} fewer: lower TYPE_ERRORS in scripts/check.mjs` : '')
@@ -91,13 +92,29 @@ try {
   await until('Postgres', 60, async () => !(await run('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'])).code)
   const port = await freePort()
   const url = `http://localhost:${port}`
-  const startApp = async () => {
-    app = spawn(process.execPath, [`${WORK}/.output/server/index.mjs`], { cwd: ROOT, env: { ...process.env, PORT: String(port), DATABASE_URL: DB, DATABASE_SSL: 'false', JWT_SECRET: 'check-only-secret-at-least-32-characters', BOOTSTRAP_ALLOW_INIT: 'true', ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: 'admin123' } })
+  const NEW_INSTALL = { BOOTSTRAP_ALLOW_INIT: 'true', ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: 'check-admin-pass' }
+  const spawnApp = (env) => {
+    app = spawn(process.execPath, [`${WORK}/.output/server/index.mjs`], { cwd: ROOT, env: { ...process.env, PORT: String(port), DATABASE_URL: DB, DATABASE_SSL: 'false', JWT_SECRET: 'check-only-secret-at-least-32-characters', ...env } })
     app.stdout.on('data', (d) => { log += d })
     app.stderr.on('data', (d) => { log += d })
+  }
+  /** Started on the empty database without being told it's new, it must stop by itself and write nothing. */
+  const refuses = async (env, why) => {
+    log = ''
+    spawnApp(env)
+    const code = await Promise.race([new Promise((r) => app.on('exit', r)), new Promise((r) => setTimeout(() => r('still running'), 20_000))])
+    const tables = (await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-Atc', '"SELECT count(*) FROM information_schema.tables WHERE table_schema = \'public\'"'])).out.trim()
+    report(`an empty database: ${why}`, code === 1 && tables === '0', code === 1 && tables === '0' ? '' : `exit ${code}, ${tables} tables\n${log.slice(-800)}`)
+    await stopApp()
+  }
+  await refuses({ BOOTSTRAP_ALLOW_INIT: '', ADMIN_EMAIL: '', ADMIN_PASSWORD: '' }, 'refused')
+  await refuses({ ...NEW_INSTALL, ADMIN_PASSWORD: 'admin123' }, 'refused with the well-known password')
+  log = ''
+  const startApp = async (env = {}) => {
+    spawnApp(env)
     await until('The app', 180, async () => (await fetch(`${url}/api/health`)).ok)
   }
-  await startApp()
+  await startApp(NEW_INSTALL)
   await stopApp()
   await startApp()
   report('every migration, twice, from nothing', !/✗|FAILED/.test(log), /✗|FAILED/.test(log) ? log.slice(-1500) : '')
@@ -110,11 +127,12 @@ try {
   // Site Metrics needs the team to be in a site, which only a Super Admin decides.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH s AS (INSERT INTO sites (name) VALUES (\'Demo site\') RETURNING id) UPDATE teams SET site_id = s.id FROM s WHERE site_id IS NULL"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }
-  const [supplies, access] = await Promise.all([run('node', ['--test', 'tests/supplies.test.mjs'], env), run('node', ['--test', 'tests/access.test.mjs'], env)])
+  const [supplies, access, limit] = await Promise.all(['supplies', 'access', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
   report("Supplies' rules", supplies.code === 0, tests(supplies.out))
   report('who can read what', access.code === 0, tests(access.out))
+  report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {
-    const screens = await run('node', ['scripts/check-screens.mjs', '--base', url])
+    const screens = await run('node', ['scripts/check-screens.mjs', '--base', url, '--password', NEW_INSTALL.ADMIN_PASSWORD])
     report('every screen, eight widths', screens.code === 0, screens.out)
     // After, not beside: it changes the data the screens show.
     const flows = await run('node', ['scripts/check-flows.mjs', '--base', url])

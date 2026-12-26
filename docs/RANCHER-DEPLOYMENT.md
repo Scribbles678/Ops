@@ -13,7 +13,7 @@ Deploy the Operations Scheduling app to a Rancher-managed Kubernetes cluster.
 3. Deploy the app workload with 4 env vars
 4. Point an Ingress at the app service
 
-Open the URL → log in as **`admin@example.com` / `admin123`** → change the password.
+Open the URL → log in with the `ADMIN_EMAIL` / `ADMIN_PASSWORD` you gave it → change the password.
 
 Total deploy time: ~10 minutes. No scripts to run, no SQL to paste.
 
@@ -80,8 +80,9 @@ Environment variables (all go on the **app** workload):
 | `DATABASE_SSL` | **yes** | `false` |
 | `JWT_SECRET` | **yes** | Generate: `openssl rand -base64 32` |
 | `NODE_ENV` | **yes** | `production` |
-| `ADMIN_EMAIL` | optional | Override the default admin login email |
-| `ADMIN_PASSWORD` | optional | Override the default admin initial password |
+| `BOOTSTRAP_ALLOW_INIT` | **first start only** | `true`. Lets the app set up an EMPTY database. **Remove it once you have signed in** |
+| `ADMIN_EMAIL` | **first start only** | The first Super Admin's email |
+| `ADMIN_PASSWORD` | **first start only** | Their first password: at least 8 characters, not `admin123`. Changed after the first sign-in |
 | `ADMIN_NAME` | optional | Display name in the UI (default: `Admin User`) |
 
 On first startup the app will:
@@ -89,16 +90,25 @@ On first startup the app will:
 2. Apply all migrations.
 3. Create a super-admin user.
 
-### Default initial login
+### The first start, and an empty database
 
-If you **don't** set `ADMIN_EMAIL` / `ADMIN_PASSWORD`, the bootstrap creates a default admin:
+The app only sets up an empty database when told to. Once, for a brand-new database:
 
-- **Email:** `admin@example.com`
-- **Password:** `admin123`
+1. **IT** adds `BOOTSTRAP_ALLOW_INIT=true`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` to the app
+   workload and starts it. It creates the tables and that one Super Admin account.
+2. **The Super Admin** signs in and changes the password (Settings → My account).
+3. **IT** removes `BOOTSTRAP_ALLOW_INIT`. The two `ADMIN_` values do nothing once an account
+   exists and can go too.
 
-This guarantees the app has a working login on first deploy. The pod logs print a warning reminding you to change it immediately via **Settings → My account → Change password** after the first login.
+Every other start needs none of this: updates apply their migrations as always. That
+includes **moving to a new database**, if the data is restored into it before the app is
+pointed at it.
 
-If you prefer to set your own initial credentials, set the `ADMIN_*` env vars before first boot — the bootstrap uses them instead of the defaults. The env vars are only read when `user_profiles` is empty; after any user exists they're ignored.
+**If the app won't start and its log says the database is EMPTY**, and it was already in use:
+stop. Its data isn't in the database it was given. Check `DATABASE_URL`, then
+[DB-DATA-LOSS-INCIDENT.md](./DB-DATA-LOSS-INCIDENT.md). Don't set `BOOTSTRAP_ALLOW_INIT` to get past
+it: until December 2026 the app set itself up as new there, which is why September's lost
+disk looked like an app with everything gone and a password everyone knew.
 
 Watch the pod logs — you should see lines like:
 ```
@@ -593,7 +603,8 @@ probe it keeps traffic off the pod while it starts.
 | `JWT_SECRET` | **yes** | 32+ random chars for signing login tokens |
 | `NODE_ENV` | recommended | `production` in prod |
 | `ADMIN_EMAIL` | optional | Override default admin email (`admin@example.com`). First-deploy only. |
-| `ADMIN_PASSWORD` | optional | Override default admin password (`admin123`). First-deploy only. |
+| `ADMIN_PASSWORD` | first start | The first Super Admin's password. Read only while the database has no accounts. |
+| `BOOTSTRAP_ALLOW_INIT` | first start | `true` lets the app set up an empty database. Remove it afterwards. |
 | `ADMIN_NAME` | optional | Display name for the admin (default: `Admin User`) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | optional | For password-reset emails |
 | `APP_URL` | optional | The address people open, e.g. `https://scheduling.yourcompany.com` — used in password-reset email links (read at run time since Sep 2026; unset, links point at `http://localhost:3000`) |
@@ -622,7 +633,7 @@ Before going live with real data:
 |------|-------|
 | App URL | `http://your-hostname` (via ingress) |
 | Health check | `GET /api/health` |
-| Default login | `admin@example.com` / `admin123` (change immediately after first login) |
+| First login | The `ADMIN_EMAIL` / `ADMIN_PASSWORD` given at the first start (change it right after) |
 | Schema source | `sql-schema/setup.sql` + `sql-schema/migrations/*.sql` (bundled in image) |
 | Bootstrap logic | `server/plugins/bootstrap.ts` |
 | Auth flow | JWT in HttpOnly cookie, validated by `server/middleware/auth.ts` |

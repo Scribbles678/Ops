@@ -10,6 +10,11 @@ services:
       DATABASE_SSL: "false"
       JWT_SECRET: dev-secret-replace-in-production-min-32-chars
       NODE_ENV: development
+      # This stack starts from an empty database on purpose. Never set the first one on a
+      # deployment that is already in use (docs/RANCHER-DEPLOYMENT.md).
+      BOOTSTRAP_ALLOW_INIT: "true"
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: local-admin-only
     depends_on:
       db:
         condition: service_healthy

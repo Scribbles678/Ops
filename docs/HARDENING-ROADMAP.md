@@ -8,7 +8,7 @@ future data loss loud, bounded and recoverable.
 | Layer | State |
 |---|---|
 | 1 Durable storage | **Written**: `deploy/k8s/storageclass.yaml`, `db-service.yaml`, `db-statefulset.yaml`, tested in Docker (non-root, a disk with `lost+found`, clean stop and restart). Named `scheduling-postgres`, not `scheduling-db` as sketched below, so the old and new databases run side by side during the move. The move itself is `RANCHER-DEPLOYMENT.md` → "For IT" §3 |
-| 2 Refuse to silently rebuild | Partly: a failed startup now exits so the pod restarts (see the correction in §3). The `BOOTSTRAP_ALLOW_INIT` guard is **not** built |
+| 2 Refuse to silently rebuild | **Built (Dec 2026)**: a failed startup exits so the pod restarts, and a built app refuses an empty database unless `BOOTSTRAP_ALLOW_INIT=true`, with an admin email and password of its own (`assertNewInstall` in `server/plugins/bootstrap.ts`; checked by `npm run check`) |
 | 3 Backups | **Written**: `db-backups-pvc.yaml`, `backup-cronjob.yaml`, `restore-job.example.yaml`; backup, prune, weekly copy, the failure checks and two restores tested in Docker against a copy of the dev database. Setup: "For IT" §2 |
 | 4 Detection | Partly: `/api/health` says whether the tables exist. `_meta` is not built |
 | 5 Runbook + tests | The runbook and the persistence test are in "For IT" §3; the full `deploy/k8s/` (app, ingress) is not written |
