@@ -4,9 +4,17 @@
  * here, so they quote and encode the same way.
  */
 
-/** One cell: quoted when it holds a comma, a quote or a line break (RFC 4180). */
+/**
+ * Text that Excel would run as a formula: a note typed as "=HYPERLINK(…)" on the kiosk
+ * would run when a supervisor opened the download. Numbers, money, percentages, dates and
+ * phone numbers (-5, +1 (555) 010-2000) are left exactly as they are.
+ */
+const runsAsFormula = (v: unknown): v is string =>
+  typeof v === 'string' && (/^[=@\t\r]/.test(v) || (/^[+-]/.test(v) && !/^[+-][\d\s().,:/%$-]*$/.test(v)))
+
+/** One cell: quoted when it holds a comma, a quote or a line break (RFC 4180), and never a formula. */
 export const csvEscape = (v: unknown): string => {
-  const s = String(v ?? '')
+  const s = runsAsFormula(v) ? `'${v}` : String(v ?? '')
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
