@@ -53,7 +53,7 @@ Default login: `admin@example.com` / `admin123` with `npm run dev`, `local-admin
 ### Manual Setup
 
 ```bash
-# Prerequisites: Node.js 20+, PostgreSQL 16+
+# Prerequisites: Node.js 22 or newer (the server image runs 24), PostgreSQL 16+
 
 # Install dependencies
 npm install
