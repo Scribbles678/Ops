@@ -86,7 +86,7 @@ const tabFromQuery = () => {
 const visited = reactive<Record<string, boolean>>({ [tabFromQuery()]: true })
 // Counts typed on this device and never sent (the Wi-Fi went, the tab was closed): the Count
 // tab sends them, so have it at work whichever tab is showing.
-onMounted(() => { if (localStorage.getItem(`kept:supply-count:${user.value?.id}`) || localStorage.getItem(`kept:supply-count-note:${user.value?.id}`)) visited.count = true })
+onMounted(() => { if (localStorage.getItem(`kept:supply-count:${user.value?.id}`)) visited.count = true })
 const tabRefs: Record<string, { load?: () => unknown } | null> = {}
 // The address holds the tab, so Back goes to the tab before, not out of Supplies.
 const activeTab = computed({

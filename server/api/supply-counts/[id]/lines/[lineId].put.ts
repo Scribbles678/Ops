@@ -4,8 +4,8 @@ import { teamToday } from '../../../../utils/teamTime'
 import { saveCountLine } from '../../../../utils/supplyCounts'
 
 /**
- * Save one line of a count still open to change: `counted_qty` (null clears it) and/or
- * `note`. Returns the line and `count` — whether the save completed the count (or undid that).
+ * Save one line of a count still open to change: `counted_qty` (null clears it).
+ * Returns the line and `count` — whether the save completed the count (or undid that).
  */
 export default defineEventHandler(async (event) => {
   const user = requireSupplies(event)

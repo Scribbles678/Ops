@@ -41,8 +41,8 @@ export const COUNT_WEEKDAY = 1
 
 export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
 
-/** A counted amount further than this from the expected one needs a note (10%). */
-export const VARIANCE_NOTE_SHARE = 0.1
+/** A counted amount further than this from the expected one is far off (10%). */
+export const FAR_OFF_SHARE = 0.1
 
 /** Planning daily usage this far from what the counts show asks the coordinator to update it (10%). */
 export const USAGE_DRIFT_SHARE = 0.1
@@ -197,13 +197,15 @@ export function expectedOnHand(p: {
 }
 
 /**
- * Does a count this far from what was expected need a note saying why? More than 10% off,
- * or — when nothing was expected — finding more than 10% of the max.
+ * Is this count far from what was expected? More than 10% off (of the max, when nothing
+ * was expected) and by more than one unit: the estimate has fractions, people count whole
+ * ones, and 2 printheads against 1.75 is exactly right. Shown to supervisors in past
+ * counts; nothing is asked of whoever counts (Michael, Dec 2026).
  */
-export const needsVarianceNote = (expected: number | null, counted: number | null, max: number | null = null): boolean => {
-  if (expected == null || counted == null) return false
-  if (expected <= 0) return max != null && counted > VARIANCE_NOTE_SHARE * max
-  return Math.abs(counted - expected) / expected > VARIANCE_NOTE_SHARE
+export const isFarOff = (expected: number | null, counted: number | null, max: number | null = null): boolean => {
+  if (expected == null || counted == null || Math.abs(counted - expected) <= 1) return false
+  if (expected <= 0) return max != null && counted > FAR_OFF_SHARE * max
+  return Math.abs(counted - expected) / expected > FAR_OFF_SHARE
 }
 
 // ---- Vendor lead times ---------------------------------------------------------------------

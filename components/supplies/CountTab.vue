@@ -13,13 +13,13 @@
               <UiHelpButton title="How the weekly count works" :how="HELP" />
             </span>
           </div>
-          <div class="flex justify-between gap-3 text-[15px]">
+          <div class="flex items-center justify-between gap-3 text-[15px]">
             <!-- Straight to any vendor; the native list is the easiest thing to use on a phone -->
             <select v-if="picked" :value="picked.id" aria-label="Vendor" class="-ml-1 min-h-[32px] min-w-0 flex-1 truncate rounded bg-white font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" @change="pick(($event.target as HTMLSelectElement).value)">
-              <option v-for="v in vendors" :key="v.id" :value="v.id">{{ v.name }}{{ isDone(v) ? ' ✓' : ` (${v.done} of ${v.total})` }}</option>
+              <option v-for="v in vendors" :key="v.id" :value="v.id">{{ v.name }}{{ v.id === picked.id ? '' : isDone(v) ? ' ✓' : ` (${v.done} of ${v.total})` }}</option>
             </select>
             <span v-else class="min-w-0 truncate font-semibold text-gray-900">All vendors</span>
-            <span class="shrink-0 tabular-nums text-gray-900">{{ shown.done }} of {{ shown.total }}<template v-if="shown.needNote"> · {{ shown.needNote }} to explain</template></span>
+            <span class="shrink-0 tabular-nums text-gray-900">{{ shown.done }} of {{ shown.total }}</span>
           </div>
           <div class="mt-1.5 h-2 rounded-full bg-gray-200" aria-hidden="true">
             <div class="h-2 rounded-full" :class="isDone(shown) ? 'bg-green-700' : 'bg-blue-600'" :style="{ width: `${shown.total ? (shown.done / shown.total) * 100 : 0}%` }"></div>
@@ -44,8 +44,8 @@
             <button type="button" class="flex min-h-[56px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600" @click="pick(v.id)">
               <span class="min-w-0 flex-1 break-words text-[15px] font-medium text-gray-900">{{ v.name }}</span>
               <span class="hidden h-2 w-32 rounded-full bg-gray-200 sm:block" aria-hidden="true"><span class="block h-2 rounded-full" :class="isDone(v) ? 'bg-green-700' : 'bg-blue-600'" :style="{ width: `${(v.done / v.total) * 100}%` }"></span></span>
-              <span class="w-28 shrink-0 text-right text-sm tabular-nums" :class="isDone(v) ? 'font-medium text-green-800' : v.needNote ? 'font-medium text-orange-800' : 'text-gray-700'">
-                {{ isDone(v) ? '✓ ' : '' }}{{ v.done === v.total && v.needNote ? `${v.needNote} to explain` : `${v.done} of ${v.total}` }}
+              <span class="w-28 shrink-0 text-right text-sm tabular-nums" :class="isDone(v) ? 'font-medium text-green-800' : 'text-gray-700'">
+                {{ isDone(v) ? '✓ ' : '' }}{{ v.done }} of {{ v.total }}
               </span>
               <span aria-hidden="true" class="text-gray-500">›</span>
             </button>
@@ -59,7 +59,7 @@
           <template v-for="g in groups" :key="g.id">
             <h3 v-if="!picked" class="bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-900">{{ g.vendor }}</h3>
             <ul class="divide-y divide-gray-200 border-b border-gray-200">
-              <SuppliesCountLine v-for="l in g.lines" :key="l.id" :line="l" :today="list.today" :on-time-until="current.on_time_until" :counts="counts" :notes="notes" @next="focusAfter(l.id)" />
+              <SuppliesCountLine v-for="l in g.lines" :key="l.id" :line="l" :today="list.today" :on-time-until="current.on_time_until" :counts="counts" @next="focusAfter(l.id)" @asking="questionOpen = $event" />
             </ul>
           </template>
           <p v-if="!groups.length" class="px-4 py-6 text-center text-sm text-gray-600">{{ onlyLeft && picked && !find.trim() ? `Everything from ${picked.name} is counted.` : 'No supplies match.' }}</p>
@@ -72,7 +72,7 @@
           :class="waiting ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-white'"
         >
           <p v-if="waiting" class="text-sm font-medium text-amber-950" role="status">
-            {{ waiting }} waiting to save. Kept on this device. <button type="button" class="link" @click="sendAgain">Try now</button>
+            {{ waiting }} waiting to save. Kept on this device. <button type="button" class="link" @click="counts.retryAll()">Try now</button>
           </p>
           <span v-else></span>
           <button v-if="nextVendor" type="button" class="btn-main shrink-0" @mousedown.prevent @click="pick(nextVendor.id)">Next vendor</button>
@@ -95,7 +95,7 @@
 
 <script setup lang="ts">
 import { useSupplyData, type SupplyCount, type SupplyCountLine, type SupplyCountSummary } from '~/composables/useSupplyData'
-import { dayLabel, needsVarianceNote, addDaysISO } from '~/utils/supplyMath'
+import { dayLabel, addDaysISO } from '~/utils/supplyMath'
 import { countText, errorText } from '~/utils/supplyFormat'
 
 /**
@@ -112,7 +112,6 @@ const toast = useToast()
 const HELP = [
   'Every supply is counted once a week. Each number saves as you enter it, and the count finishes itself when nothing is left.',
   'Expected is the last count, plus what was delivered since, less the daily usage for each day the site worked.',
-  'When a count is more than 10% from expected, say what happened. It helps explain where stock goes.',
   'Low means at or below the min. Those supplies go on To order by themselves.',
   "Lost the Wi-Fi? Keep counting. The numbers stay on this device and are sent when it's back.",
 ]
@@ -134,7 +133,9 @@ const load = async (): Promise<void> => {
     const latest = l.counts[0]
     const showing = latest && (!latest.finished_at || latest.due_date >= l.due_date) ? latest : null
     const c = showing ? await $fetch<SupplyCount>(`/api/supply-counts/${showing.id}`) : null
-    if (saves !== before && c && c.id === current.value?.id) return
+    // Opening it finished it (its last supply was taken off, or it only waited for a note): the list is from before that.
+    if (c?.finished_at && !latest!.finished_at) return load()
+    if (saves !== before && c && c.id === current.value?.id) return load()
     list.value = l
     current.value = c
     state.value = 'ready'
@@ -203,7 +204,6 @@ const refused = (id: string, err: any): never => {
       if (lineById(id)) return
       toast.error(`${name ?? 'A supply'}: ${errorText(err, 'not saved')}`)
       counts.forget(id)
-      notes.forget(id)
     })
   }
   throw err
@@ -214,41 +214,32 @@ const counts = useBoxSave<number | null>({
   // How long ago, not when: a tablet's clock can be wrong.
   save: (id, value, info) => saveLine(id, { counted_qty: value, was: info.was, typed_ago: Math.round((Date.now() - new Date(info.typedAt).getTime()) / 1000), ...(info.extra as object | undefined) }).catch((err) => refused(id, err)),
 })
-const notes = useBoxSave<string | null>({
-  namespace: 'supply-count-note', keep,
-  label: (id) => `the note for ${lineById(id)?.supply_name ?? 'a supply'}`,
-  save: (id, value, info) => saveLine(id, { note: value, was: info.was }).catch((err) => refused(id, err)),
-})
 // Every time the lines change, not only the count: a supply added meanwhile needs a box too.
 watch(() => current.value?.lines, (rows) => {
   for (const l of rows ?? []) {
     counts.init(l.id, l.counted_qty)
-    notes.init(l.id, l.note)
   }
 }, { immediate: true, flush: 'sync' })
-const waiting = computed(() => counts.waiting.value.length + notes.waiting.value.length)
-const sendAgain = () => { counts.retryAll(); notes.retryAll() }
+const waiting = computed(() => counts.waiting.value.length)
 
 // ---- How far along: every vendor, and what's on screen ------------------------------------------
 const lines = computed(() => current.value?.lines ?? [])
-const toExplain = (l: SupplyCountLine) => needsVarianceNote(l.expected_qty, l.counted_qty, l.max_qty) && !l.note?.trim()
-const isLeft = (l: SupplyCountLine) => l.counted_qty == null || toExplain(l)
-interface Progress { id: string; name: string; total: number; done: number; needNote: number }
+const isLeft = (l: SupplyCountLine) => l.counted_qty == null
+interface Progress { id: string; name: string; total: number; done: number }
 const add = (p: Progress, l: SupplyCountLine) => {
   p.total++
   if (l.counted_qty != null) p.done++
-  if (toExplain(l)) p.needNote++
 }
 const vendors = computed(() => {
   const out = new Map<string, Progress>()
   for (const l of lines.value) {
-    if (!out.has(l.vendor_id)) out.set(l.vendor_id, { id: l.vendor_id, name: l.vendor_name, total: 0, done: 0, needNote: 0 })
+    if (!out.has(l.vendor_id)) out.set(l.vendor_id, { id: l.vendor_id, name: l.vendor_name, total: 0, done: 0 })
     add(out.get(l.vendor_id)!, l)
   }
   return [...out.values()]
 })
-const everyone = computed(() => lines.value.reduce((p, l) => { add(p, l); return p }, { id: '', name: '', total: 0, done: 0, needNote: 0 } as Progress))
-const isDone = (p: Progress) => p.done === p.total && !p.needNote
+const everyone = computed(() => lines.value.reduce((p, l) => { add(p, l); return p }, { id: '', name: '', total: 0, done: 0 } as Progress))
+const isDone = (p: Progress) => p.done === p.total
 const toOrder = computed(() => {
   const on = lines.value.filter((l) => l.to_order_qty)
   return { supplies: on.length, vendors: new Set(on.map((l) => l.vendor_id)).size }
@@ -286,11 +277,14 @@ const nextVendor = computed(() => {
 })
 const sheetTop = ref<HTMLElement | null>(null)
 const sheet = ref<HTMLElement | null>(null)
+const questionOpen = ref(false)
 const boxes = () => [...(sheet.value?.querySelectorAll<HTMLInputElement>('[data-count-box] input') ?? [])]
 /** Open a vendor ('' = every vendor), back at the top of the sheet. On a computer the first empty box takes the cursor; on a phone that would only throw the keyboard up. */
 const pick = async (id: string) => {
   // The buttons don't take the cursor from a box (so nothing moves under the finger): finish it here.
   ;(document.activeElement as HTMLElement | null)?.blur()
+  // "Typo, or counted again?" came up: leaving now would drop the number unsaved.
+  if (questionOpen.value) return
   vendorId.value = id
   find.value = ''
   await nextTick()

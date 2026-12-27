@@ -12,7 +12,7 @@ import { readNumberField, readTextField, badRequest, MAX_QTY, UUID } from './sup
 import { logSupplyActivity, qtyText, listText } from './supplyLog'
 import { suggestFromCount } from './supplySuggestions'
 import {
-  countDueDate, countOnTimeUntil, expectedOnHand, needsVarianceNote, dayLabel, nextWeekdayAfter, firstWeekdayOnOrAfter,
+  countDueDate, countOnTimeUntil, expectedOnHand, isFarOff, dayLabel, nextWeekdayAfter, firstWeekdayOnOrAfter,
   addDaysISO, WEEKDAY_NAMES, COUNT_WEEKDAY, DEFAULT_WORK_DAYS, type SiteDays, type StockCount, type StockReceipt,
 } from '../../utils/supplyMath'
 import { isCalendarDate } from '../../utils/localDate'
@@ -38,7 +38,7 @@ export interface CountSummary {
   on_time_until: string
   lines: number
   counted: number
-  /** Lines more than 10% from what was expected (utils/supplyMath.ts needsVarianceNote). */
+  /** Lines far from what was expected (utils/supplyMath.ts isFarOff). */
   off: number
 }
 
@@ -181,7 +181,7 @@ export async function listCounts(db: Queryable, siteId: string, limit = 26): Pro
       on_time_until: countOnTimeUntil(c.due_date, days),
       lines: mine.length,
       counted: mine.filter((l) => l.counted != null).length,
-      off: mine.filter((l) => needsVarianceNote(l.expected, l.counted, l.max)).length,
+      off: mine.filter((l) => isFarOff(l.expected, l.counted, l.max)).length,
     }
   })
 }
@@ -204,6 +204,7 @@ export async function getCount(db: Queryable, siteId: string, countId: string) {
             s.min_qty::float8 AS min_qty, s.max_qty::float8 AS max_qty,
             s.case_pack::float8 AS case_pack, s.pallet_cases, s.order_unit, s.order_unit_size::float8 AS order_unit_size,
             l.expected_qty::float8 AS expected_qty, l.counted_qty::float8 AS counted_qty,
+            -- Written before Dec 2026, when a count far off had to be explained.
             l.note, l.counted_at, l.first_counted_on::text, COALESCE(l.stock_on, l.first_counted_on)::text AS stock_on, up.full_name AS counted_by_name,
             ${DELIVERED_SINCE} AS delivered_since,
             g.qty::float8 AS to_order_qty
@@ -222,24 +223,13 @@ export async function getCount(db: Queryable, siteId: string, countId: string) {
   return { ...count, on_time_until: countOnTimeUntil(count.due_date, days), lines }
 }
 
-/** What still stops a count being complete: lines not counted, and lines >10% off with no note. */
-async function whatsLeft(db: Queryable, countId: string) {
-  const lines = (await db.query(
-    `SELECT s.name, l.expected_qty::float8 AS expected, l.counted_qty::float8 AS counted, l.note, s.max_qty::float8 AS max
-     FROM supply_count_lines l JOIN supplies s ON s.id = l.supply_id
-     WHERE l.count_id = $1 ORDER BY lower(s.name)`,
-    [countId]
-  )).rows
-  return {
-    lines: lines.length,
-    toCount: lines.filter((l) => l.counted == null).length,
-    needNote: lines.filter((l) => needsVarianceNote(l.expected, l.counted, l.max) && !l.note?.trim()).length,
-  }
+/** How many supplies are on the count, and how many are still to count: all that stops it being complete. */
+async function whatsLeft(db: Queryable, countId: string): Promise<{ lines: number; toCount: number }> {
+  return (await db.query(
+    'SELECT count(*)::int AS lines, (count(*) FILTER (WHERE counted_qty IS NULL))::int AS "toCount" FROM supply_count_lines WHERE count_id = $1', [countId]
+  )).rows[0]
 }
-const leftText = (left: { toCount: number; needNote: number }) => [
-  left.toCount ? `${left.toCount} suppl${left.toCount === 1 ? 'y' : 'ies'} still to count` : '',
-  left.needNote ? `${left.needNote} more than 10% off without a note` : '',
-].filter(Boolean).join(' and ')
+const leftText = ({ toCount }: { toCount: number }) => `${toCount} suppl${toCount === 1 ? 'y' : 'ies'} still to count`
 
 /**
  * What each supply should be on `onDate`: its last complete count from before the one due
@@ -433,12 +423,12 @@ async function editableCount(db: Queryable, siteId: string, countId: string) {
 /**
  * Mark the count complete once nothing is left, or not complete again when a correction
  * leaves something to do. It is finished on the day its last supply was first counted — a
- * note or a corrected number days later doesn't make an on-time count late — by whoever
+ * corrected number days later doesn't make an on-time count late — by whoever
  * finished it first. Logged either way.
  */
 async function settleCount(db: Queryable, siteId: string, user: AuthUser, today: string, c: { id: string; due_date: string; finished_at: string | null }) {
   const left = await whatsLeft(db, c.id)
-  const complete = !left.toCount && !left.needNote
+  const complete = !left.toCount
   if (complete && !c.finished_at) {
     const r = (await db.query(
       `UPDATE supply_counts SET finished_at = now(), late_reason = NULL,
@@ -494,8 +484,8 @@ async function countedWhen(db: Queryable, user: AuthUser, today: string, started
 }
 
 /**
- * Save one line: the counted amount (null clears it) and/or its note. The first save of
- * an amount dates the line twice: first_counted_on (the On time / Late badge, never
+ * Save one line: the counted amount (null clears it). The first save of an amount
+ * dates the line twice: first_counted_on (the On time / Late badge, never
  * moved) and stock_on / stock_at (when the amount was true). A later change is either a
  * typing mistake — the stock stays dated as it was — or, with `recount: true`, the supply
  * counted again now. Returns the line and where the count now stands. `was` is what the
@@ -507,7 +497,7 @@ export async function saveCountLine(
   const c = await editableCount(db, siteId, countId)
   if (!UUID.test(lineId)) throw createError({ statusCode: 404, message: 'Line not found' })
   const before = (await db.query(
-    `SELECT l.supply_id, l.counted_qty::float8 AS counted_qty, l.expected_qty::float8 AS expected_qty, l.note, l.counted_at,
+    `SELECT l.supply_id, l.counted_qty::float8 AS counted_qty, l.expected_qty::float8 AS expected_qty, l.counted_at,
             COALESCE(l.stock_on, l.first_counted_on)::text AS stock_on, up.full_name AS counted_by_name,
             s.name, s.uom, s.daily_usage::float8 AS daily_usage
      FROM supply_count_lines l JOIN supplies s ON s.id = l.supply_id LEFT JOIN user_profiles up ON up.id = l.counted_by
@@ -519,69 +509,50 @@ export async function saveCountLine(
   const b = (body ?? {}) as Record<string, unknown>
   // `was`: what the page showed when this was typed. Someone may have counted it since, on
   // another device or while this one had no connection: theirs stands until a person decides.
-  const changedSince = (field: 'counted_qty' | 'note') => field in b && 'was' in b && (b.was ?? null) !== (before[field] ?? null) && (b[field] ?? null) !== (before[field] ?? null)
-  if (changedSince('counted_qty')) {
+  if (!('counted_qty' in b)) throw badRequest('Nothing to change.')
+  const counted = readNumberField(b, 'counted_qty', 'the count', { min: 0, max: MAX_QTY, decimals: 2 })
+  if ('was' in b && (b.was ?? null) !== before.counted_qty && counted !== before.counted_qty) {
     const by = before.counted_by_name ? ` by ${before.counted_by_name}` : ''
     throw createError({ statusCode: 409, message: before.counted_qty == null ? 'Its count was cleared meanwhile. Enter yours again if it is right.' : `Counted as ${qtyText(before.counted_qty)}${by} meanwhile. Enter yours again if it is right.` })
   }
-  if (changedSince('note')) throw createError({ statusCode: 409, message: `The note was changed meanwhile: ${before.note ? `"${before.note}"` : 'removed'}. Enter yours again if it is right.` })
 
-  const sets: string[] = []
-  const params: unknown[] = [lineId, countId, siteId]
-  let counted: number | null | undefined
-  let note: string | null | undefined
+  const params: unknown[] = [lineId, countId, siteId, counted, user.id]
+  const sets = ['counted_qty = $4', 'counted_by = $5', 'counted_at = now()']
   let sentLater = ''
-  let recounted = false
-  if ('counted_qty' in b) {
-    counted = readNumberField(b, 'counted_qty', 'the count', { min: 0, max: MAX_QTY, decimals: 2 })
-    params.push(counted)
-    sets.push(`counted_qty = $${params.length}`)
-    params.push(user.id)
-    sets.push(`counted_by = $${params.length}`, 'counted_at = now()')
-    if (counted == null) {
-      sets.push('stock_on = NULL', 'stock_at = NULL')
-    } else {
-      const when = await countedWhen(db, user, today, c.count_date, b.typed_ago)
-      sentLater = when.sentLater ? ` (typed ${dayLabel(when.on)}, sent when the connection came back)` : ''
-      params.push(when.on)
-      const on = `$${params.length}::date`
-      sets.push(`first_counted_on = COALESCE(first_counted_on, ${on})`)
-      recounted = before.counted_qty != null && b.recount === true
-      if (before.counted_qty == null || recounted || !before.stock_on) {
-        params.push(when.at.toISOString())
-        sets.push(`stock_on = ${on}`, `stock_at = $${params.length}::timestamptz`)
-        const { days } = await countSchedule(db, siteId)
-        params.push((await expectedAmounts(db, siteId, [{ id: before.supply_id, daily_usage: before.daily_usage }], c.due_date, when.on, days))[0] ?? null)
-        sets.push(`expected_qty = $${params.length}`)
-      }
+  const recounted = counted != null && before.counted_qty != null && b.recount === true
+  if (counted == null) {
+    sets.push('stock_on = NULL', 'stock_at = NULL')
+  } else {
+    const when = await countedWhen(db, user, today, c.count_date, b.typed_ago)
+    sentLater = when.sentLater ? ` (typed ${dayLabel(when.on)}, sent when the connection came back)` : ''
+    params.push(when.on)
+    const on = `$${params.length}::date`
+    sets.push(`first_counted_on = COALESCE(first_counted_on, ${on})`)
+    if (before.counted_qty == null || recounted || !before.stock_on) {
+      params.push(when.at.toISOString())
+      sets.push(`stock_on = ${on}`, `stock_at = $${params.length}::timestamptz`)
+      const { days } = await countSchedule(db, siteId)
+      params.push((await expectedAmounts(db, siteId, [{ id: before.supply_id, daily_usage: before.daily_usage }], c.due_date, when.on, days))[0] ?? null)
+      sets.push(`expected_qty = $${params.length}`)
     }
   }
-  if ('note' in b) {
-    note = readTextField(b, 'note', 'the note', 500)
-    params.push(note)
-    sets.push(`note = $${params.length}`)
-  }
-  if (!sets.length) throw badRequest('Nothing to change.')
   const line = (await db.query(
     `UPDATE supply_count_lines l SET ${sets.join(', ')} WHERE id = $1 AND count_id = $2 AND site_id = $3
-     RETURNING ${DELIVERED_SINCE} AS delivered_since, id, expected_qty::float8 AS expected_qty, counted_qty::float8 AS counted_qty, note, counted_at, first_counted_on::text, stock_on::text`,
+     RETURNING ${DELIVERED_SINCE} AS delivered_since, id, expected_qty::float8 AS expected_qty, counted_qty::float8 AS counted_qty, counted_at, first_counted_on::text, stock_on::text`,
     params
   )).rows[0]
 
   const where = `"${before.name}" (count due ${dayLabel(c.due_date)})`
   const logLine = (summary: string) => logSupplyActivity(db, { siteId, actor: user, area: 'count', action: 'edit', entityId: countId, summary })
-  if (counted !== undefined && (counted !== before.counted_qty || recounted)) {
+  if (counted !== before.counted_qty || recounted) {
     const expected = (line.expected_qty == null ? '' : ` — expected ${qtyText(line.expected_qty)}`) + sentLater
     if (counted == null) await logLine(`Cleared the count of ${where}`)
     else if (before.counted_qty == null) await logLine(`Counted ${qtyText(counted)} ${before.uom} of ${where}${expected}`)
     else if (recounted) await logLine(`Counted ${where} again on ${dayLabel(line.stock_on)}: ${qtyText(counted)} ${before.uom}, was ${qtyText(before.counted_qty)} on ${dayLabel(before.stock_on ?? line.first_counted_on)}${expected}`)
     else await logLine(`Changed the count of ${where} from ${qtyText(before.counted_qty)} to ${qtyText(counted)} ${before.uom}${expected}`)
   }
-  if (note !== undefined && (note ?? null) !== (before.note ?? null)) {
-    await logLine(note ? `Note on ${where}: "${note}"` : `Removed the note on ${where}`)
-  }
   // A new amount may put the supply on To order, change it, or take it off (supplySuggestions.ts).
-  const toOrder = counted !== undefined && counted !== before.counted_qty
+  const toOrder = counted !== before.counted_qty
     ? { to_order_qty: await suggestFromCount(db, siteId, user, countId, before.supply_id, counted, before.counted_qty == null || recounted) }
     : {}
   return { ...line, ...toOrder, count: await settleCount(db, siteId, user, today, c) }

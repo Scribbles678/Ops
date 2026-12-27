@@ -145,8 +145,9 @@ test('correcting an on-time count days later leaves it on time, with who finishe
   await db.query('UPDATE supply_count_lines SET expected_qty = 60 WHERE count_id = $1 AND supply_id = $2', [c.id, supply.Glove])
   const l = c.lines.find((x) => x.supply_id === supply.Glove)
   const put = (body) => boss('PUT', `/api/supply-counts/${c.id}/lines/${l.id}`, body)
-  eq(ok(await put({ counted_qty: 40 })).count.finished_at, null, 'needs a note now')
-  const done = ok(await put({ note: 'Miscounted the top shelf' })).count
+  eq(ok(await put({ counted_qty: null })).count.finished_at, null, 'one supply has no number')
+  // A third less than expected: taken as it is, and the count is complete.
+  const done = ok(await put({ counted_qty: 40 })).count
   assert.ok(done.finished_at)
   eq(done.finished_on, due)
   eq(done.finished_by_name, 'Check DC coordinator')
@@ -167,15 +168,13 @@ test('a number kept on the device through lost Wi-Fi is dated when it was typed'
 
 test('a number typed over one the page had not seen is refused, however long ago', { skip }, async () => {
   const l = await line('Label')
-  ok(await boss('PUT', `/api/supply-counts/${l.count_id}/lines/${l.id}`, { counted_qty: 88, note: 'Top shelf' }))
+  ok(await boss('PUT', `/api/supply-counts/${l.count_id}/lines/${l.id}`, { counted_qty: 88 }))
   for (const typed_ago of [2, 3600]) {
     const late = await enter('Label', { counted_qty: 40, was: l.counted_qty, typed_ago })
     eq(late.status, 409)
     assert.match(late.body.message, /Counted as 88 by Check DC supervisor/)
   }
-  eq((await enter('Label', { note: 'Mine', was: null })).status, 409)
   eq((await line('Label')).counted_qty, 88)
-  eq((await line('Label')).note, 'Top shelf')
   ok(await enter('Label', { counted_qty: 87, was: 88 }))
 })
 

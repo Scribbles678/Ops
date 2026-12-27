@@ -1,15 +1,15 @@
 <!--
-  One supply on the weekly count: its name and what to expect, a box to type the count in,
-  and — when it's more than 10% off — a box for why. One layout at every width, with the
-  box always on screen: it's filled in standing in an aisle.
+  One supply on the weekly count: its name, what to expect, and a box to type the count
+  in. One layout at every width, with the box always on screen: it's filled in standing in
+  an aisle. A number far from expected is taken like any other; nobody is asked why.
 -->
 <template>
-  <li class="px-4 py-3" :class="asksWhy && !line.note ? 'bg-amber-50' : ''">
+  <li class="px-4 py-3">
     <div class="flex items-center gap-2 sm:gap-3">
       <div class="min-w-0 flex-1">
         <p class="break-words text-[15px] font-medium leading-5 text-gray-900">{{ line.supply_name }}</p>
         <p class="text-[13px] leading-[18px] text-gray-600">
-          <template v-if="line.expected_qty != null">Expected {{ qtyText(line.expected_qty) }} {{ line.uom }}<template v-if="line.counted_qty != null && !asksWhy && line.counted_qty !== line.expected_qty"> ({{ line.counted_qty > line.expected_qty ? '+' : '−' }}{{ qtyText(Math.abs(Math.round((line.counted_qty - line.expected_qty) * 100) / 100)) }})</template></template><template v-else>First count, in {{ line.uom }}</template>
+          <template v-if="line.expected_qty != null">Expected {{ qtyText(expected) }} {{ line.uom }}<template v-if="difference"> ({{ difference > 0 ? '+' : '−' }}{{ qtyText(Math.abs(difference)) }})</template></template><template v-else>First count, in {{ line.uom }}</template>
           · min {{ qtyText(line.min_qty) }}
           <template v-if="line.counted_qty != null">
             <span v-if="late" class="font-medium text-orange-800"> · Late</span><span v-else class="text-green-800 max-sm:hidden"> · On time</span>
@@ -42,25 +42,6 @@
       <p class="mt-1 text-[13px] text-gray-600">1 case = {{ qtyText(line.case_pack!) }} {{ line.uom }}<template v-if="palletSize">, 1 pallet = {{ qtyText(palletSize) }}</template></p>
     </form>
 
-    <!-- Stays while it holds a note, even once the number is back within 10% -->
-    <div v-if="asksWhy || line.note" class="mt-2">
-      <div class="flex items-center justify-between gap-2">
-        <label :for="`why-${line.id}`" class="text-[13px] font-medium" :class="line.note ? 'text-gray-700' : 'text-orange-800'">{{ asksWhy ? `${difference}. What happened?` : 'Note' }}</label>
-        <span class="text-[13px]" aria-live="polite"><span v-if="notes.stateOf(line.id) === 'saving'" class="text-gray-600">Saving…</span><span v-else-if="notes.stateOf(line.id) === 'saved'" class="font-medium text-green-800">✓ Saved</span></span>
-      </div>
-      <input
-        :id="`why-${line.id}`"
-        type="text"
-        maxlength="500"
-        class="field"
-        :value="notes.draftOf(line.id) ?? ''"
-        @input="notes.setDraft(line.id, ($event.target as HTMLInputElement).value.trim() || null)"
-        @change="notes.commit(line.id)"
-        @keydown.enter.prevent="notes.commit(line.id); emit('next')"
-      />
-      <UiSaveStatus v-if="notes.stateOf(line.id) === 'error'" :state="notes.stateOf(line.id)" :message="notes.messageOf(line.id)" :label="`Note for ${line.supply_name}`" :retryable="notes.retryableOf(line.id)" undoable @retry="notes.retry(line.id)" @undo="notes.undo(line.id)" />
-    </div>
-
     <UiModal v-if="asking" title="Fixing a typo, or counted again?" @close="cancelAsk">
       <p class="text-sm text-gray-700">
         {{ line.supply_name }} was counted on {{ dayLabel(line.stock_on!) }}: {{ qtyText(line.counted_qty!) }} {{ line.uom }}. You entered {{ asking.value == null ? 'nothing' : qtyText(asking.value) }}.
@@ -78,7 +59,7 @@
 <script setup lang="ts">
 import type { SupplyCountLine } from '~/composables/useSupplyData'
 import type { useBoxSave } from '~/composables/useBoxSave'
-import { dayLabel, needsVarianceNote, orderQtyText, packsTotal } from '~/utils/supplyMath'
+import { dayLabel, orderQtyText, packsTotal } from '~/utils/supplyMath'
 import { numOrNull } from '~/utils/supplyFormat'
 import { qtyText } from '~/utils/supplyStatus'
 
@@ -87,20 +68,18 @@ const props = defineProps<{
   today: string
   onTimeUntil: string
   counts: ReturnType<typeof useBoxSave<number | null>>
-  notes: ReturnType<typeof useBoxSave<string | null>>
 }>()
-/** next: Enter was pressed; the sheet moves to the next box. */
-const emit = defineEmits<{ next: [] }>()
+/** next: Enter was pressed; the sheet moves to the next box. asking: a question about this line is open (or answered). */
+const emit = defineEmits<{ next: []; asking: [open: boolean] }>()
 
 const late = computed(() => !!props.line.first_counted_on && props.line.first_counted_on > props.onTimeUntil)
-const asksWhy = computed(() => needsVarianceNote(props.line.expected_qty, props.line.counted_qty, props.line.max_qty))
-const difference = computed(() => {
-  const d = Math.round(((props.line.counted_qty ?? 0) - (props.line.expected_qty ?? 0)) * 100) / 100
-  return `${qtyText(Math.abs(d))} ${d < 0 ? 'less' : 'more'} than expected`
-})
+/** Whole units: the estimate has fractions, and nobody can count a quarter of a printhead. */
+const expected = computed(() => Math.round(props.line.expected_qty ?? 0))
+const difference = computed(() => (props.line.counted_qty == null || props.line.expected_qty == null ? 0 : Math.round(props.line.counted_qty - expected.value)))
 
 // ---- Changed on a later day, or after a delivery: when is the new number true for? -----------
 const asking = ref<{ value: number | null } | null>(null)
+watch(asking, (a) => emit('asking', !!a), { flush: 'sync' })
 const askFirst = (value: number | null) => {
   const l = props.line
   if (value == null || l.counted_qty == null || value === l.counted_qty || !l.stock_on || (l.stock_on >= props.today && !l.delivered_since)) return false
@@ -137,8 +116,9 @@ const usePacks = () => {
   const value = packsValue.value
   if (value == null) return
   props.counts.setDraft(props.line.id, value)
-  if (!askFirst(value)) props.counts.commit(props.line.id)
   packing.value = false
+  if (askFirst(value)) return
+  props.counts.commit(props.line.id)
   emit('next')
 }
 </script>

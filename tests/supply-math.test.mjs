@@ -93,13 +93,16 @@ test('a delivery recorded at the very moment of the count is in it', () => {
   eq(M.inCount({ date: MON, qty: 1, at: at(9) }, { date: MON, qty: 1, at: null }), false)
 })
 
-test('which counts need a note', () => {
-  eq(M.needsVarianceNote(100, 90), false)
-  eq(M.needsVarianceNote(100, 89), true)
-  eq(M.needsVarianceNote(null, 50), false)
-  eq(M.needsVarianceNote(0, 5000, 8000), true)
-  eq(M.needsVarianceNote(0, 3, 50), false)
-  eq(M.needsVarianceNote(0, 0, 50), false)
+test('which counts are far off', () => {
+  eq(M.isFarOff(100, 90), false)
+  eq(M.isFarOff(100, 89), true)
+  eq(M.isFarOff(null, 50), false)
+  // Michael's printhead: a whole one is as close as anyone can count.
+  eq(M.isFarOff(1.75, 2), false)
+  eq(M.isFarOff(1.75, 0), true)
+  eq(M.isFarOff(0, 5000, 8000), true)
+  eq(M.isFarOff(0, 3, 50), false)
+  eq(M.isFarOff(0, 0, 50), false)
 })
 
 /** Usage 100 a day, 5 days to arrive, min 1,000, max 3,000: the table Michael approved. */

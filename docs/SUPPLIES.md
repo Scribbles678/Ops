@@ -75,7 +75,11 @@ file disagrees with this one, this one is right.
   the day the stock is true for (`stock_on` / `stock_at`), never the On time badge
   (`first_counted_on`).
 - **Expected is as of the day a supply is counted**, not the day the count was started.
-- **On time is the day the supplies were counted.** A note or a corrected number later doesn't
+- **Nobody is asked to explain a count** (Michael, Dec 26). Any number is taken, and the count is
+  complete when every supply has one. Expected shows in whole units. A supervisor sees which
+  were far off in Past counts (`isFarOff`: more than 10% and more than one unit), and who
+  counted them. Notes written before stay on the old counts.
+- **On time is the day the supplies were counted.** A corrected number later doesn't
   make a count late, and whoever finished it first stays on record.
 - **Closed days** (`supply_closed_days`, Supervisors, in Settings): nothing is used, lead times
   skip them, and a count due on one is on time until the next working day (`countOnTimeUntil`).
@@ -281,18 +285,19 @@ out once when the count starts and stored on the line. Counts are entered in box
 save on their own (Team Setup standard), grouped by vendor. Once saved, each line shows
 **On time** (green) or **Late** (orange) — the day it was *first* counted against the due
 day (`supply_count_lines.first_counted_on`, migration 034; a later correction doesn't move
-it) — next to Below min / Over max. A count **more than 10% from expected**
-(`VARIANCE_NOTE_SHARE`) asks "why?".
+it) — next to Low / Over max. A number far from expected is taken like any other: until Dec
+26, 2026 one more than 10% off had to be explained before the count could finish. Michael had
+it removed ("as simple as possible"); see the December review above.
 
 **Counting by vendor** (Michael, Oct 25 — supplies are grouped by vendor in the DC, and
 there will be hundreds). The sheet opens on **every vendor's progress**: a row per vendor
-with "12 of 30" counted this week, a bar, how many still need a note, and **Count** (or
+with "12 of 30" counted this week, a bar, and **Count** (or
 **View** once that vendor is done, ✓). A **Vendor** dropdown above it — "All vendors · 16
 of 340 counted", then each vendor with its own "x of y counted" — and Count both show just
 that vendor's supplies; at the bottom, **Next** goes to the next vendor with something
 left (wrapping round) and **← All vendors** goes back. **Find a supply** searches the
 picked vendor, or from All vendors every supply and vendor name, grouped by vendor.
-**Only not counted** hides lines already counted (one that still needs a note stays) and,
+**Only what's left** hides lines already counted and,
 on the overview, vendors that are done; a line counted while it's on stays in view until
 the vendor or the filter changes, so the box being typed in doesn't vanish. Each vendor's
 header counts the whole vendor whatever is filtered. Past counts open grouped by vendor
@@ -316,14 +321,12 @@ supply kept showing one after two more were added). `syncOpenCount`
   it, which caught up counts started before this change.
 
 **No Finish step** (Michael removed the "Finish the count" card, Oct 25). A count is
-**complete** the moment every supply is counted and every line more than 10% off has a
-note — the save that does it records when and by whom, and the sheet says "Complete —
+**complete** the moment every supply is counted — the save that does it records when and by whom, and the sheet says "Complete —
 every supply counted on time" (or late). It **stays correctable until the next count
-starts**, which locks it; a correction that leaves something undone (a number cleared, a
-note removed) makes it not complete again. Every save, completion and un-completion is in
+starts**, which locks it; a correction that leaves something undone (a number cleared) makes it not complete again. Every save, completion and un-completion is in
 the change log. No late reason is asked for any more (older counts keep theirs). The next
 count can't start until the last one is complete — the message says what's left. Past
-counts are listed (completed when, by whom, on time or late, how many were >10% off) and
+counts are listed (completed when, by whom, on time or late, how many were far off) and
 open read-only, with each line's counted-on date.
 
 **The count day** (Supplies → Settings, or "change" next to "Counts are due every …" on
