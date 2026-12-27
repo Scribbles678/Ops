@@ -49,13 +49,14 @@ const UNPLANNED_MEANS: HelpLine = {
 }
 const EVERYONE = 'Employees and contractors are counted the same way.'
 const NOT_COUNTED =
-  'Not counted at all: requests still waiting or turned down, and leaves of absence (those are shown under On leave).'
+  'Not counted at all: anything on a holiday or other closed day, requests still waiting or turned down, and leaves of absence (those are shown under On leave).'
 const OLD_ENTRIES =
   'Time off entered on the schedule page before it asked “planned or unplanned?” counts as planned. Call-ins have always been unplanned.'
 const SCHEDULED_HOURS: HelpLine = {
   lead: 'Scheduled hours count:',
   items: [
     'every working day: Monday to Friday, plus any weekend day the team has opened',
+    'but not the site’s holidays and other closed days (Supplies → Settings → Closed days)',
     'for each person on the books that day who isn’t on a leave of absence',
     'at their shift’s paid hours (the shift minus the unpaid lunch; 8 h if they have no shift)',
     'from the team’s first schedule, time off or request in the app (there’s no record of time off before that)',
@@ -261,7 +262,7 @@ export const personRateHelp = (
     numbers.push(`Counted from ${shortDay(r.from)}, ${r.from.slice(0, 4)}: ${r.team.name}’s first record in the app.`)
   }
   if (ctx.notInRate >= 0.05) {
-    numbers.push(`Not in the rate: ${hours(ctx.notInRate)} of time off on days not counted as scheduled (before the team’s first record, a closed weekend day, a leave of absence).`)
+    numbers.push(`Not in the rate: ${hours(ctx.notInRate)} of time off on days not counted as scheduled (before the team’s first record, a holiday, a closed weekend day, a leave of absence).`)
   }
   return { title, how, numbersTitle: `This period · ${span(r.from, r.through)}`, numbers }
 }

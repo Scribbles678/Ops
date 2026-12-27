@@ -96,6 +96,16 @@ test('the site has a target once every team has one', { skip }, async () => {
   assert.deepEqual([m.settings.goalUnplannedPct, m.settings.goalAttritionPct], [1.5, null])
 })
 
+test('a holiday is no absence, and no scheduled hours', { skip }, async () => {
+  const before = await get(MARCH)
+  assert.equal(before.gaps.noHolidays, true)
+  // Monday the 2nd, when Ana called in: 4 people of 8 h less, and her call-in with it.
+  await db.query("INSERT INTO supply_closed_days (site_id, day, name) VALUES ($1, '2026-03-02', 'Founders Day')", [site.siteId])
+  const m = await get(MARCH)
+  assert.deepEqual([m.total.scheduledHours, m.total.unplannedHours, m.total.callIns, m.gaps.noHolidays], [568 - 32, 2, 0, false])
+  await db.query('DELETE FROM supply_closed_days WHERE site_id = $1', [site.siteId])
+})
+
 test('what a period is compared with', { skip }, async () => {
   const prior = async (q) => { const { kind, from, to } = (await get(q)).prior; return [kind, from, to] }
   assert.deepEqual(await prior(MARCH), ['month', '2026-02-01', '2026-02-28'])

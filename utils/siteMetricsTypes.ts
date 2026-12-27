@@ -95,7 +95,7 @@ export interface SiteMetrics {
   /** What the period is compared with: the month before, the same dates a year earlier, or the same number of days just before. */
   prior: { kind: 'month' | 'year' | 'days'; from: string; to: string; plannedPct: number | null; unplannedPct: number | null; contractorPct: number | null; attritionPct: number | null }
   /** Data that's missing, so the page can say what the numbers don't include. */
-  gaps: { withoutStartDate: number; untracked: number }
+  gaps: { withoutStartDate: number; untracked: number; /** The site has no closed day in the period's year, so its holidays count as working days. */ noHolidays: boolean }
 }
 
 /** What GET /api/site-metrics answers: the metrics, plus what the page's menus need. */

@@ -60,7 +60,7 @@
             </button>
           </h4>
           <div v-if="opened === 'closed'" class="px-4 pb-4">
-            <p class="text-sm text-gray-700">Nothing is used and no count is late on a closed day.</p>
+            <p class="text-sm text-gray-700">Nothing is used and no count is late on a closed day, and Site Metrics counts nobody as absent.</p>
             <ul v-if="settings.closed_days.length" class="mt-2 divide-y divide-gray-200">
               <li v-for="d in settings.closed_days" :key="d.day" class="flex items-center gap-3 py-1.5 text-sm">
                 <span class="min-w-0 flex-1 break-words text-gray-900">{{ closedLabel(d.day) }}<span class="block text-[13px] text-gray-600">{{ d.name }}</span></span>

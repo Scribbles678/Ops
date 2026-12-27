@@ -66,6 +66,7 @@ team elsewhere). "Today" is on the shown site's clock. The answer also lists eve
 | Came back | `employee_separations.reactivated_on` | Reactivate. If the last day is today or later, or the leaving was recorded today, it was a mistake: the record is removed instead |
 | Protected sick time | `schedule_requests.is_protected_sick`, `pto_days.is_protected_sick` (037) | Request form (time-off types only), schedule page time-off popup, call-in window |
 | Planned or unplanned | `pto_days.is_unplanned` (037) | Schedule page time-off popup: "Was this arranged ahead?" — starts on Unplanned for today or earlier, Planned for later. Not asked for a day a request created (that follows when the request was made) |
+| Holidays, shutdowns | `supply_closed_days` (045), per site | Supplies → Settings → Closed days (Supervisors and up) |
 | Leave of absence | `employee_leaves` (028) | Team Setup → Leave (unchanged) |
 | Attrition counts, goals | `sites.attrition_counts`, `goal_unplanned_pct`, `goal_attrition_pct` (038) | Site Metrics → Settings (Super Admin) |
 | Target headcount | `teams.target_headcount` (038) | Site Metrics → Settings (Super Admin) |
@@ -97,10 +98,16 @@ weekday's part of the unplanned-absence count.
   **before migration 036** has no last day on record, so they're left out entirely rather
   than counted forever — the page says how many.
 - **Contractor on a day**: `is_contractor`, or before `became_employee_on`.
-- **Scheduled hours**: each working day (Mon–Fri plus the team's open weekend days) a
+- **Scheduled hours**: each working day (Mon–Fri plus the team's open weekend days, less the
+  site's closed days) a
   person is on the books and **not on a leave of absence**, at their regular shift's
   full-day paid hours — `hoursForPtoDay('full_day')`, the same pricing as the PTO limit
   (8 h when someone has no shift).
+- **Holidays** (Michael, Dec 26 2026: "holidays should not count towards an absence"): a day in
+  `supply_closed_days` is left out altogether. Nobody is scheduled, so nobody is absent, and
+  time off or a call-in recorded on it is ignored. They're entered once per site, in Supplies →
+  Settings → Closed days (up to two months back). The page says so while a site has none for
+  the year: its holidays then count as working days, which makes every rate read low.
 - **Not before the team's first record** (Oct 25): days before a team's first schedule,
   time off or request in the app aren't counted. There's no record of time off before
   then, and a start date entered years back would otherwise count those years as
@@ -111,7 +118,8 @@ weekday's part of the unplanned-absence count.
 - **Absent hours**: approved requests plus hand-entered time off and call-ins on exactly
   those person-days, priced by `getPricedAbsences()` in `server/utils/ptoUsage.ts` — the
   same query the Employee Overview uses and the same accounting as the daily limit.
-  Time off on a leave day, after someone's last day, or on a closed weekend is ignored.
+  Time off on a leave day, on a holiday, after someone's last day, or on a closed weekend is
+  ignored.
 - **Planned vs unplanned** — Michael's definition (Oct 25): **planned** was asked for and
   approved **before the day**; **unplanned** wasn't. Unplanned = every call-in, a request
   made on the day itself or after it (`created_at` on the site's clock), or hand-entered

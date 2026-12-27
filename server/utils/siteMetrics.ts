@@ -20,7 +20,8 @@ import type {
  *    again from a reactivation. Someone deactivated before migration 036 has no last day
  *    on record, so they're left out entirely rather than counted for ever.
  *  - Contractor on a day: employees.is_contractor, or before became_employee_on.
- *  - Scheduled hours: every working day (Mon–Fri plus the team's open weekend days) a
+ *  - Scheduled hours: every working day (Mon–Fri plus the team's open weekend days, less
+ *    the site's closed days: a holiday is no absence for anyone, whatever is recorded) a
  *    person is on the books and not on a leave of absence, at their regular shift's
  *    full-day hours. Absent hours: their approved requests and hand-entered time off on
  *    those days, priced by ptoUsage/ptoHours exactly as the daily PTO limit prices them.
@@ -128,6 +129,8 @@ interface Team {
   name: string
   target: number | null
   openWeekend: WeekendKey[]
+  /** The site's holidays and shutdowns (supply_closed_days, entered in Supplies → Settings). */
+  closed: Set<string>
   /** The first day the app has a schedule, time off or a request for the team. */
   firstRecord: string | null
 }
@@ -146,6 +149,7 @@ async function loadTeams(db: Queryable, where: { siteId: string } | { teamId: st
   const [column, value] = 'siteId' in where ? ['t.site_id', where.siteId] : ['t.id', where.teamId]
   const rows = (await db.query(
     `SELECT t.id, t.name, t.target_headcount, s.setting_value AS open_weekend,
+            ARRAY(SELECT day::text FROM supply_closed_days c WHERE c.site_id = t.site_id) AS closed,
             LEAST(
               (SELECT MIN(schedule_date) FROM schedule_assignments WHERE team_id = t.id),
               (SELECT MIN(schedule_date) FROM schedule_assignments_archive WHERE team_id = t.id),
@@ -162,6 +166,7 @@ async function loadTeams(db: Queryable, where: { siteId: string } | { teamId: st
     name: t.name,
     target: t.target_headcount,
     openWeekend: openWeekendDays(t.open_weekend),
+    closed: new Set<string>(t.closed),
     firstRecord: t.first_record,
   }))
 }
@@ -287,6 +292,7 @@ export async function getSiteMetrics(
     gaps: {
       withoutStartDate: people.filter((p) => !p.hasStartDate && onBooks(p, through)).length,
       untracked: people.filter((p) => p.untracked).length,
+      noHolidays: teams.length > 0 && ![...teams[0]!.closed].some((d) => d.startsWith(through.slice(0, 4))),
     },
   }
 }
@@ -376,13 +382,13 @@ function computeRange(input: {
   }
   let leaveDays = 0
 
-  // Scheduled hours: each working day someone is on the books and not on leave, from
-  // the team's first record in the app.
+  // Scheduled hours: each working day the site is open and someone is on the books and not
+  // on leave, from the team's first record in the app.
   const counted = new Set<string>()
   for (const t of teams) {
     const agg = byTeam.get(t.id)!
     for (const d of days) {
-      if (!isWorkingDay(d, t.openWeekend) || (t.firstRecord !== null && d < t.firstRecord)) continue
+      if (!isWorkingDay(d, t.openWeekend) || t.closed.has(d) || (t.firstRecord !== null && d < t.firstRecord)) continue
       const bar = bars.get(barOf(d))!
       for (const p of peopleByTeam.get(t.id)!) {
         if (!onBooks(p, d)) continue
