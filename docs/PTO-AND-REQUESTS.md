@@ -523,6 +523,11 @@ admin pending panel are **dead UI** — see the note above: no code path leaves 
 request pending, so they cannot render from real data. An admin reverses a decision
 from the Requests table.
 
+**Holidays.** The site's closed days (Supplies → Settings → Closed days) carry a dark badge with
+the holiday's name, in both views (`closed_days` in the answer, `UiHolidayBadge`; the Staffing
+Outlook has the same one). It's a label only: requests and hours work as on any other day. To
+refuse requests on a holiday, block the date.
+
 **Per-day hours summary.** Each day column in the week view foots with the hours
 off that day, itemised: **Approved** (came through the request workflow),
 **Call-ins** (`pto_days` with `pto_type = 'call_in'` and no originating request),

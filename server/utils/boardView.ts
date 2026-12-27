@@ -45,19 +45,17 @@ const offOnly = (p: any, i: number) => {
 export const limitedTimeOff = (user: AuthUser, rows: any[]): any[] =>
   isViewer(user) ? rows.map(offOnly).filter(Boolean) : rows.map(boardTimeOff)
 
-/** The Staffing Outlook for a View only account: a leave is a day off like any other. */
+/** The Staffing Outlook for a View only account: a leave or a call-in is a day off like any other. */
 export const outlookForViewer = (o: StaffingOutlook): StaffingOutlook => ({
   ...o,
   days: o.days.map((d) => ({
     ...d,
-    summary: d.summary.replace(/, \d+ on leave/, ''),
     off: {
       leave: [],
-      allDay: [...d.off.leave, ...d.off.allDay].map((p) => ({ ...p, what: 'full day' })).sort((a, b) => a.name.localeCompare(b.name)),
+      allDay: [...d.off.leave, ...d.off.allDay].map((p) => ({ name: p.name, what: 'All day' })).sort((a, b) => a.name.localeCompare(b.name)),
       partDay: d.off.partDay,
     },
   })),
-  summary: { ...o.summary, peopleOnLeave: 0 },
 })
 
 /** Time off as the board shows it: when and what kind. Never the note, how long a leave runs, or the sick-time and planning flags. */

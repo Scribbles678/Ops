@@ -52,6 +52,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiModal`, `UiConfirmDialog` | windows. Never `alert()` or `confirm()` | |
 | `UiNumberBox` | a number that saves on its own | Count, Setup |
 | `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
+| `UiHolidayBadge` | a holiday on any calendar: a dark strip with its name; `short` says "Holiday" on a phone | Staffing Outlook, PTO Calendar |
 | `SettingsRoleHelp` | the ⓘ beside a role: what it can change, only see, and not open | Settings › Users |
 | `.panel` | white box, gray border, no shadow | |
 | `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
@@ -90,3 +91,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 |---|---|
 | Supplies: every tab, a supply's page | Dec 26, 2026 |
 | Purchase requests (Team Leads) | Dec 26, 2026 |
+| Staffing Outlook | Dec 26, 2026 |

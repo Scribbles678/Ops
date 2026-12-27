@@ -81,24 +81,23 @@ test('the schedule says Off and its hours, never why, and nothing private', { sk
 })
 
 test('the outlook names who is off, not who is on leave', { skip }, async () => {
-  // Next month, so there are always working days in it: one person on leave all through, one called in.
+  // Five weeks, so there are always working days in it: one person on leave all through, one called in.
   const [job] = await sql('SELECT id FROM job_functions WHERE team_id = $1', [a.teamId])
   await db.query("INSERT INTO staffing_targets (team_id, job_function_id, hour_start, headcount) VALUES ($1, $2, '08:00', 9)", [a.teamId, job.id])
   const people = Object.fromEntries((await sql('SELECT last_name, id FROM employees WHERE team_id = $1', [a.teamId])).map((e) => [e.last_name, e.id]))
   await db.query("INSERT INTO employee_leaves (employee_id, team_id, start_date) VALUES ($1, $2, '2026-11-02')", [people.Awaylong, a.teamId])
   await db.query("INSERT INTO pto_days (employee_id, team_id, pto_date, pto_type) SELECT $1, $2, d::date, 'call_in' FROM generate_series(now()::date, now()::date + 70, '1 day') d", [people.Calledin, a.teamId])
-  const period = '/api/staffing-outlook?period=next-month'
-  const lead = JSON.stringify(ok(await (await as(a.lead))('GET', period)))
-  assert.ok(/on leave/.test(lead) && /call-in/.test(lead), 'a Team Lead is told, so there is something to hide')
+  const lead = JSON.stringify(ok(await (await as(a.lead))('GET', '/api/staffing-outlook')))
+  assert.ok(/On leave/.test(lead) && /Call-in/.test(lead), 'a Team Lead is told, so there is something to hide')
   await tick(a.viewer, a.teamId, ['staffing_outlook'])
-  const o = ok(await viewer('GET', period))
+  const o = ok(await viewer('GET', '/api/staffing-outlook'))
   assert.ok(o.days.length > 10)
   for (const d of o.days) {
-    assert.deepEqual(d.off.allDay.map((p) => [p.name.replace(/Pat|,| /g, ''), p.what]).sort(), [['Awaylong', 'full day'], ['Calledin', 'full day']])
+    assert.deepEqual(d.off.allDay.map((p) => [p.name.replace(/Pat|,| /g, ''), p.what]).sort(), [['Awaylong', 'All day'], ['Calledin', 'All day']])
     eq(d.offCount, 2)
+    eq(d.off.leave.length, 0)
   }
-  eq(o.summary.peopleOnLeave, 0)
-  assert.ok(!/on leave|call-in/.test(JSON.stringify(o)))
+  assert.ok(!/on leave|call-in/i.test(JSON.stringify(o)))
 })
 
 test('opening the weekly count leaves it exactly as it was', { skip }, async () => {

@@ -384,9 +384,9 @@ to Team Setup and then, at Michael's request, became the **Training Matrix** —
 static view of training depth from regular shifts, with a per-job training target
 ([CONTEXT.md](./CONTEXT.md#training-matrix-team-setup)). The endpoint went with it;
 nothing in the builder used either. A dated view did come back, built on these lessons: the
-**Staffing Outlook** ([STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md), Oct 2026) runs this engine
-as a dry run for each coming day, with and without that day's time off. Lessons for any dated
-view:
+**Staffing Outlook** ([STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md)). It reads each day through
+this builder's `prepare()`, then counts the places nobody could fill; since Dec 2026 it no
+longer runs the engine. Lessons for any dated view:
 
 - **Keep it in people, not hours.** A day-long hours total read *+59h spare* on
   2026-09-01 while the floor was *3 people short at 11AM*.

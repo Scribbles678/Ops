@@ -75,10 +75,11 @@
             class="p-1.5 border-r last:border-r-0 relative flex flex-col"
             :class="[
               day.isToday ? 'bg-blue-50/30' : '',
-              getBlockForDate(day.date) ? 'bg-red-50' : ''
+              getBlockForDate(day.date) ? 'bg-red-50' : holidayOn(day.date) ? 'bg-gray-100' : ''
             ]"
           >
             <div class="space-y-1 flex-1">
+            <UiHolidayBadge v-if="holidayOn(day.date)" :name="holidayOn(day.date)" short class="max-sm:!px-0 max-sm:text-center max-sm:!text-[10px]" />
             <div
               v-if="getBlockForDate(day.date)"
               class="text-[10px] font-semibold text-red-700 bg-red-100 border border-red-200 rounded px-1.5 py-0.5 mb-1"
@@ -149,7 +150,7 @@
             :class="[
               day.isCurrentMonth ? '' : 'bg-gray-50/50',
               day.isToday ? 'bg-blue-50/40' : '',
-              getBlockForDate(day.date) ? 'bg-red-50' : ''
+              getBlockForDate(day.date) ? 'bg-red-50' : holidayOn(day.date) ? 'bg-gray-100' : ''
             ]"
             :title="getBlockForDate(day.date) ? `Blocked: ${getBlockForDate(day.date)?.reason || 'No requests allowed'}` : ''"
           >
@@ -162,6 +163,7 @@
               <span v-if="getBlockForDate(day.date)" class="text-[9px] text-red-600 font-semibold">🚫</span>
             </div>
             <div class="space-y-0.5">
+              <UiHolidayBadge v-if="holidayOn(day.date)" :name="holidayOn(day.date)" short class="max-sm:!px-0 max-sm:text-center max-sm:!text-[10px]" />
               <!-- The name alone said nothing: "Lor, Xai" gave no clue whether that
                    was a full day, a call-in or a 20-minute late start. -->
               <div
@@ -388,7 +390,7 @@ const onRequestSubmitted = () => {
 const isAdmin = computed(() => canLead(user.value))
 
 // Calendar data from the PTO calendar API
-const calendarData = ref<{ pto_days: any[]; leave_days?: any[]; requests: any[]; hours_by_date?: Record<string, DayHours> }>({ pto_days: [], requests: [] })
+const calendarData = ref<{ pto_days: any[]; leave_days?: any[]; requests: any[]; hours_by_date?: Record<string, DayHours>; closed_days?: { day: string; name: string }[] }>({ pto_days: [], requests: [] })
 
 const todayStr = computed(() => {
   const d = new Date()
@@ -535,6 +537,9 @@ const entriesByDate = computed(() => {
 const getEntriesForDate = (date: string): CalendarEntry[] => {
   return entriesByDate.value[date] || []
 }
+
+/** The holiday's name when the site is closed that day (server/utils/closedDays.ts). */
+const holidayOn = (date: string): string => calendarData.value.closed_days?.find((d) => d.day === date)?.name ?? ''
 
 interface DayHours { approved: number; callIn: number; manual: number; leave: number; total: number }
 const NO_HOURS: DayHours = { approved: 0, callIn: 0, manual: 0, leave: 0, total: 0 }
