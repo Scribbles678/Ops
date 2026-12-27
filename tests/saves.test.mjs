@@ -1,0 +1,102 @@
+/**
+ * What people save every day outside Supplies — the team's setup, the schedule, time off,
+ * requests, accounts — through the real API and read back. `npm run check`; also how a new
+ * Node version is tried before it ships (docs/TESTING.md).
+ */
+import test, { before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { ready, db, one, as, makeSite } from './helpers.mjs'
+
+const eq = assert.equal
+const ok = (r, status = 200) => { eq(r.status, status, JSON.stringify(r.body)); return r.body }
+const skip = ready ? false : 'needs a running app: npm run check'
+
+/** A Wednesday some five weeks ahead, and days from it. */
+const WED = (() => { const d = new Date(Date.now() + 35 * 86_400_000); d.setUTCDate(d.getUTCDate() + ((3 - d.getUTCDay() + 7) % 7)); return d })()
+const day = (n = 0) => new Date(WED.getTime() + n * 86_400_000).toISOString().slice(0, 10)
+
+let boss, lead, kiosk, site
+const made = {}
+before(async () => {
+  if (!ready) return
+  await db.connect()
+  site = await makeSite('Saves DC', ['supervisor', 'lead', 'kiosk'])
+  ;[boss, lead, kiosk] = await Promise.all([as(site.supervisor), as(site.lead), as(site.kiosk)])
+})
+after(() => db?.end())
+
+test('team setup: shifts, jobs, people, training', { skip }, async () => {
+  made.shift = ok(await lead('POST', '/api/shifts', { name: 'Day', start_time: '07:00', end_time: '15:30', lunch_start: '11:00', lunch_end: '11:30' })).id
+  made.late = ok(await lead('POST', '/api/shifts', { name: 'Late', start_time: '09:00', end_time: '17:30' })).id
+  made.pick = ok(await lead('POST', '/api/job-functions', { name: 'Pick', color_code: '#22AA66', productivity_rate: 42 })).id
+  made.pack = ok(await lead('POST', '/api/job-functions', { name: 'Pack' })).id
+  // Accents and an apostrophe, all the way there and back.
+  const p = ok(await lead('POST', '/api/employees', { first_name: 'Zoë', last_name: "O'Brien-Núñez", shift_id: made.shift, upi: '90001', start_date: day(-300) }))
+  made.zoe = p.id
+  eq(p.start_date, day(-300))
+  made.sam = ok(await lead('POST', '/api/employees', { first_name: 'Sam', last_name: 'Lee', shift_id: made.shift })).id
+  eq((await lead('POST', '/api/employees', { first_name: 'Copy', last_name: 'Cat', upi: '90001' })).status, 409)
+  assert.deepEqual(ok(await lead('POST', `/api/employees/${made.zoe}/training`, { add: [made.pick, made.pack] })).job_function_ids.sort(), [made.pick, made.pack].sort())
+  ok(await lead('POST', `/api/employees/${made.sam}/training`, { add: [made.pick] }))
+  ok(await lead('PUT', `/api/employees/${made.zoe}`, { shift_id: made.late }))
+  const back = ok(await lead('GET', '/api/employees')).find((e) => e.id === made.zoe)
+  assert.deepEqual([back.first_name, back.last_name, back.shift_id], ['Zoë', "O'Brien-Núñez", made.late])
+  ok(await lead('POST', '/api/staffing-targets', { items: [{ job_function_id: made.pick, hour_start: '08:00:00', headcount: 2 }] }))
+})
+
+test('the schedule: saved whole, copied, changed, and refused whole', { skip }, async () => {
+  const row = (employee_id, job_function_id, start_time, end_time) => ({ employee_id, job_function_id, shift_id: made.shift, schedule_date: day(), start_time, end_time })
+  const rows = [row(made.zoe, made.pick, '09:00', '11:00'), row(made.zoe, made.pack, '11:30', '14:00'), row(made.sam, made.pick, '07:00', '11:00')]
+  ok(await lead('POST', '/api/schedule/replace', { date: day(), assignments: rows }))
+  const saved = ok(await lead('GET', `/api/schedule/${day()}`))
+  eq(saved.length, 3)
+  eq(saved.find((a) => a.employee_id === made.zoe).employee.last_name, "O'Brien-Núñez")
+  // Sam isn't trained to pack: nothing of this save goes in, and the day is as it was.
+  const bad = await lead('POST', '/api/schedule/replace', { date: day(), assignments: [rows[0], row(made.sam, made.pack, '07:00', '11:00')] })
+  assert.ok(bad.status >= 400 && bad.status < 600)
+  eq(ok(await lead('GET', `/api/schedule/${day()}`)).length, 3)
+  ok(await lead('POST', '/api/schedule/copy', { from_date: day(), to_date: day(1) }))
+  const copied = ok(await lead('GET', `/api/schedule/${day(1)}`))
+  eq(copied.length, 3)
+  ok(await lead('DELETE', `/api/schedule/${day(1)}`))
+  eq(ok(await lead('GET', `/api/schedule/${day(1)}`)).length, 0)
+})
+
+test('time off: once per person per day, and changed or removed', { skip }, async () => {
+  const pto = ok(await lead('POST', '/api/pto', { employee_id: made.sam, pto_date: day(2), pto_type: 'full_day', notes: 'Dentist — 2 pm' }))
+  eq((await lead('POST', '/api/pto', { employee_id: made.sam, pto_date: day(2), pto_type: 'full_day' })).status, 409)
+  const list = ok(await lead('GET', `/api/pto/${day(2)}`))
+  eq((Array.isArray(list) ? list : list.rows ?? list.pto).find((x) => x.id === (pto.id ?? pto.pto?.id)).notes, 'Dentist — 2 pm')
+})
+
+test('a request from the kiosk, approved by a lead, becomes time off', { skip }, async () => {
+  ok(await kiosk('POST', '/api/schedule-requests', { employee_id: made.zoe, request_type: 'pto_full_day', request_date: day(5) }))
+  const r = await one('SELECT id, status FROM schedule_requests WHERE employee_id = $1 AND request_date = $2', [made.zoe, day(5)])
+  if (r.status !== 'approved') ok(await lead('PUT', `/api/schedule-requests/${r.id}`, { status: 'approved' }))
+  eq((await one('SELECT count(*)::int AS n FROM pto_days WHERE employee_id = $1 AND pto_date = $2', [made.zoe, day(5)])).n, 1)
+  eq((await kiosk('POST', '/api/schedule-requests', { employee_id: made.zoe, request_type: 'pto_full_day', request_date: day(5) })).status, 409)
+})
+
+test('accounts: a new password signs in, the old one does not, and is never sent back', { skip }, async () => {
+  const me = await as(site.lead)
+  // Sign-ins are dated in whole seconds: one from the same second as the change would still count.
+  await new Promise((r) => setTimeout(r, 1100))
+  const next = 'Näw-pass-2026!'
+  eq((await me('POST', '/api/auth/change-password', { current_password: 'wrong-one', new_password: next })).status, 400)
+  ok(await me('POST', '/api/auth/change-password', { current_password: 'testpass123', new_password: next }))
+  await assert.rejects(as(site.lead))
+  const again = await as(site.lead, next)
+  const profile = JSON.stringify(ok(await again('GET', '/api/auth/me')))
+  assert.ok(!/password_hash|\$2[aby]\$/.test(profile))
+  // Everywhere else this account was signed in is signed out.
+  eq((await lead('GET', '/api/employees')).status, 401)
+  lead = again
+})
+
+test('rules a Supervisor sets, and days nobody can ask for', { skip }, async () => {
+  eq(ok(await boss('POST', '/api/team-blocked-dates', { dates: [day(9)], reason: 'Inventory' })).count, 1)
+  const refused = await kiosk('POST', '/api/schedule-requests', { employee_id: made.sam, request_type: 'pto_full_day', request_date: day(9) })
+  const status = refused.body?.status ?? refused.body?.request?.status
+  assert.ok(refused.status >= 400 || status === 'rejected', JSON.stringify(refused.body))
+  eq((await lead('POST', '/api/team-blocked-dates', { dates: [day(10)] })).status, 403)
+})

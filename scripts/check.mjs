@@ -6,7 +6,8 @@
  *   3. the real build
  *   4. on an empty throwaway Postgres (Docker): that the built app refuses to set it up
  *      unasked, then every migration, twice, by starting it twice — then Supplies' rules,
- *      who can read what, and that a stuck query is stopped
+ *      the rest of the app's everyday saves, who can read what, and that a stuck query is
+ *      stopped
  *   5. in a browser: every screen at eight widths (nothing scrolls sideways, no errors), then
  *      the Supplies jobs a mistake would hurt most, lost Wi-Fi included
  *
@@ -20,9 +21,11 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '')
+// A VS Code terminal says c:, the build insists on C:.
+const tidy = (p) => p.replace(/\\/g, '/').replace(/\/$/, '').replace(/^[a-z]:/, (d) => d.toUpperCase())
+const ROOT = tidy(fileURLToPath(new URL('..', import.meta.url)))
 // Under the real node_modules (it may be a link): the build resolves packages from its folder.
-const WORK = `${realpathSync(`${ROOT}/node_modules`).replace(/\\/g, '/')}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
+const WORK = `${tidy(realpathSync(`${ROOT}/node_modules`))}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
 /** The errors vue-tsc already reports. Lower it when you fix some; never raise it. */
 const TYPE_ERRORS = 194
 const SCREENS = !process.argv.includes('--skip-screens')
@@ -46,7 +49,8 @@ const report = (name, ok, detail = '') => {
   if (!ok) failures++
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  (${Math.round((Date.now() - started) / 1000)} s)${detail ? `\n${detail.trim().replace(/^/gm, '      ')}` : ''}`)
 }
-const tests = (out) => out.split('\n').filter((l) => /^not ok|^\s+(error|expected|actual):|^# (pass|fail)/.test(l)).join('\n')
+/** What failed, with the app's own words for it: they come on the line after "error: |-". */
+const tests = (out) => out.split('\n').filter((l, i, all) => /^not ok|^\s+(error|expected|actual):|^# (pass|fail)/.test(l) || /^\s+error: \|-/.test(all[i - 1] ?? '')).map((l) => l.slice(0, 300)).join('\n')
 
 const container = `ops-check-${process.pid}`
 let app = null
@@ -127,8 +131,9 @@ try {
   // Site Metrics needs the team to be in a site, which only a Super Admin decides.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH s AS (INSERT INTO sites (name) VALUES (\'Demo site\') RETURNING id) UPDATE teams SET site_id = s.id FROM s WHERE site_id IS NULL"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }
-  const [supplies, access, limit] = await Promise.all(['supplies', 'access', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
+  const [supplies, saves, access, limit] = await Promise.all(['supplies', 'saves', 'access', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
   report("Supplies' rules", supplies.code === 0, tests(supplies.out))
+  report('everyday saves', saves.code === 0, tests(saves.out))
   report('who can read what', access.code === 0, tests(access.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {

@@ -9,6 +9,7 @@
  * deliberately not in package.json:  npm i --no-save playwright-core
  */
 import { existsSync, mkdirSync } from 'node:fs'
+import { freemem } from 'node:os'
 
 const argv = process.argv.slice(2)
 const flag = (n, d = null) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d }
@@ -16,7 +17,9 @@ const BASE = flag('base', 'http://localhost:3000')
 const ONLY = flag('only') && new RegExp(flag('only'))
 const SHOTS = flag('shots')
 const WIDTHS = [1440, 1280, 1024, 768, 430, 390, 360, 320]
-const AT_ONCE = 8
+/** Screens open together: as many as the free memory takes. On a starved computer they time out, which looks like a broken page. */
+const AT_ONCE = Math.max(2, Math.min(8, Math.floor(freemem() / 400e6)))
+const LOAD_MS = 60_000
 
 const { chromium } = await import('playwright-core').catch(() => {
   console.error('playwright-core is not installed. Run:\n  npm i --no-save playwright-core'); process.exit(1)
@@ -109,7 +112,7 @@ const worker = async (n) => {
     page.on('pageerror', (e) => broken.push(`${name} at ${width}: ${e.message.split('\n')[0]}`))
     page.on('console', (m) => { if (m.type() === 'error') broken.push(`${name} at ${width}: ${m.text().split('\n')[0].slice(0, 200)}`) })
     try {
-      await page.goto(BASE + path, { waitUntil: 'networkidle', timeout: 30000 })
+      await page.goto(BASE + path, { waitUntil: 'networkidle', timeout: LOAD_MS })
       if (act) { await act(page); await page.waitForLoadState('networkidle') }
       await page.waitForTimeout(250)
       const found = await page.evaluate(tooWide, width)
@@ -124,7 +127,7 @@ await browser.close()
 
 const failed = [...wide].filter(([name]) => !NOT_YET.includes(name))
 const fixed = NOT_YET.filter((n) => SCREENS.some(([name]) => name === n) && !wide.has(n))
-console.log(`${done} screens opened (${SCREENS.length} at ${WIDTHS.length} widths)`)
+console.log(`${done} screens opened (${SCREENS.length} at ${WIDTHS.length} widths, ${AT_ONCE} at a time)`)
 for (const [name, at] of wide) if (NOT_YET.includes(name)) console.log(`  not yet    ${name}: ${at.length} widths, first ${at[0]}`)
 for (const [name, at] of failed) console.log(`  SIDEWAYS   ${name}\n             ${at.join('\n             ')}`)
 for (const b of new Set(broken)) console.log(`  ERROR      ${b}`)

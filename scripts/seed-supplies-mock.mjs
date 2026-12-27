@@ -195,8 +195,6 @@ supplies.forEach((s) => say(s.row.created_at, coord, 'supply', 'add', s.row.id, 
 // ---- Week by week ----------------------------------------------------------------------------
 const counts = [], lines = [], orders = [], orderLines = [], receipts = [], moves = [], suggestions = [], changes = []
 const missedWeek = WEEKS - 5, lateWeeks = new Set([4, 11, WEEKS - 8]), coverWeeks = new Set([9, WEEKS - 8])
-const REASONS_DOWN = ['Big kit order on Thursday used more than usual', 'Two cases damaged in the aisle, thrown out', 'Night shift borrowed some for the returns area', 'Used up on the relabel project']
-const REASONS_UP = ['Found a full case behind the baler', 'Slow week, fewer shipments', 'Returned from the pack line at end of shift', 'Last count missed the overflow rack']
 const lastWeek = WEEKS - 1
 const open = []
 let po = 45001
@@ -266,10 +264,9 @@ for (let d = firstDue; d <= today; d = M.addDaysISO(d, 1)) {
       const line = { id: randomUUID(), site_id: siteId, count_id: id, supply_id: s.row.id, expected_qty: expected, counted_qty: null, note: null, counted_by: null, counted_at: null, first_counted_on: null, stock_on: null, stock_at: null }
       lines.push(line)
       if (!counted(s)) return
-      const onDay = current && s.v >= 3 ? M.addDaysISO(d, 1) : d
+      const onDay = current && s.v >= 3 && d < today ? M.addDaysISO(d, 1) : d
       const qty = Math.max(0, Math.round(s.level))
       Object.assign(line, { counted_qty: qty, counted_by: who.id, counted_at: at(onDay, 8 + Math.floor(n / 35), n % 60), first_counted_on: onDay, stock_on: onDay, stock_at: at(onDay, 8 + Math.floor(n / 35), n % 60) })
-      if (M.needsVarianceNote(expected, qty, s.row.max_qty)) line.note = current && s.i % 4 === 1 ? null : pick(qty < expected ? REASONS_DOWN : REASONS_UP)
       s.counts.push({ date: d, qty }); s.level = qty
       say(line.counted_at, who, 'count', 'edit', id, `Counted ${q(qty)} ${s.row.uom} of "${s.row.name}" (count due ${M.dayLabel(due)})${expected == null ? '' : ` — expected ${q(expected)}`}`)
       const onOrder = open.flatMap((o) => o.lines).filter((l) => l.s === s).reduce((t, l) => t + l.qty - l.got, 0)

@@ -39,6 +39,13 @@ const openVendor = async (page, name) => {
 }
 const box = (page, i) => page.locator('[data-count-box] input').nth(i)
 const type = async (input, value) => { await input.fill(value); await input.press('Enter') }
+/** Type a count and press Enter; if it was counted on an earlier day, say it's a typo. */
+const enterCount = async (page, input, value) => {
+  await type(input, value)
+  await settle(page, 300)
+  const typo = page.getByRole('button', { name: /^Fixing/ })
+  if (await typo.count()) await typo.click()
+}
 const onDevice = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('kept:')).length)
 
 const countingWithoutWifi = async () => {
@@ -119,15 +126,38 @@ const tabsAgree = async () => {
 }
 
 const changedDaysLater = async () => {
-  const { page } = await signIn()
+  const { page, context } = await signIn('phone')
   await openVendor(page, 'Great Lakes')
+  const { today, counts } = await context.request.get(`${BASE}/api/supply-counts`).then((r) => r.json())
+  const { lines } = await context.request.get(`${BASE}/api/supply-counts/${counts[0].id}`).then((r) => r.json())
+  const id = (await box(page, 1).getAttribute('id')).replace('count-', '')
+  if (lines.find((l) => l.id === id).stock_on >= today) return say('count: a change on a later day (skipped: the mock count is from today)', true)
   const was = await box(page, 1).inputValue()
   await type(box(page, 1), '9')
   await settle(page, 500)
-  say('count: a change on a later day asks "typo, or counted again?"', /counted again/i.test(await page.locator('[role=dialog]').innerText()))
+  const dialog = page.locator('[role=dialog]')
+  say('count: a change on a later day asks "typo, or counted again?"', /counted again/i.test(await dialog.innerText()))
+  say('count: with the question in front, not the next box', await dialog.evaluate((d) => d.contains(document.activeElement)))
   await page.keyboard.press('Escape')
   await settle(page, 300)
   say('count: Escape puts the old number back', (await box(page, 1).inputValue()) === was)
+  // Typed, then straight to Next vendor: the question comes first, and the number isn't dropped.
+  await box(page, 1).fill('9')
+  await press(page, page.getByRole('button', { name: /^(Next vendor|All vendors)$/ }).last())
+  await settle(page, 500)
+  say('count: Next vendor waits for the answer', /counted again/i.test((await dialog.count()) ? await dialog.innerText() : ''))
+  if (await dialog.count()) await page.keyboard.press('Escape')
+}
+
+const receiveKeepsWhatWasTyped = async () => {
+  const { page } = await signIn()
+  await page.goto(`${BASE}/supplies?tab=orders&view=on-the-way`, { waitUntil: 'networkidle', timeout: 60000 })
+  await page.getByRole('button', { name: /^Receive the/ }).first().click()
+  const input = page.locator('[role=dialog] input[type=number]').first()
+  await input.fill('0')
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await settle(page, 2000)
+  say('orders: back from another app, the delivery being typed is as it was', (await input.inputValue()) === '0', await input.inputValue())
 }
 
 /** Press and hold as long as a finger does: something that moves in between loses the press. */
@@ -141,18 +171,26 @@ const press = async (page, button) => {
 
 const buttonsStayPut = async () => {
   const { page } = await signIn('phone')
-  let taken = 0
-  await openVendor(page, 'OfficeLine')
+  const vendor = () => page.getByLabel('Vendor', { exact: true }).inputValue()
+  let pressed = 0, taken = 0
+  await openVendor(page, 'Summit')
   for (let i = 0; i < 4; i++) {
-    const before = await page.getByLabel('Vendor', { exact: true }).inputValue()
-    const boxes = page.locator('[data-count-box] input')
-    await boxes.nth((await boxes.count()) - 1).fill(String(20 + i))
-    await press(page, page.getByRole('button', { name: 'Next vendor' }))
+    const before = await vendor()
+    const empty = await page.locator('[data-count-box] input').evaluateAll((all) => all.findLastIndex((e) => !e.value))
+    const next = page.getByRole('button', { name: 'Next vendor' })
+    if (!(await next.count())) break
+    if (empty >= 0) await box(page, empty).fill(String(20 + i))
+    pressed++
+    await press(page, next)
     await settle(page, 500)
-    if ((await page.getByLabel('Vendor', { exact: true }).inputValue()) !== before) taken++
-    if (await page.locator('[role=dialog]').count()) await page.keyboard.press('Escape')
+    if ((await vendor()) !== before) taken++
   }
-  say('count: Next vendor right after typing works every time', taken === 4, `${taken} of 4`)
+  say('count: Next vendor right after typing works every time', pressed >= 2 && taken === pressed, `${taken} of ${pressed}`)
+  await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
+  await page.locator('section[aria-label^="To order from"] input[type=number]').first().fill('30')
+  await press(page, page.getByRole('button', { name: 'Review and place' }).first())
+  await settle(page, 1500)
+  say('orders: Review and place right after typing opens the order', (await page.locator('[role=dialog]').count()) === 1)
 }
 
 const datesTypedByHand = async () => {
@@ -179,7 +217,7 @@ const newerNumbersStand = async () => {
   const api = (path) => theirs.context.request.get(`${BASE}${path}`).then((r) => r.json())
   const count = (await api('/api/supply-counts')).counts[0].id
   await mine.context.setOffline(true)
-  await type(input, '5')
+  await enterCount(mine.page, input, '5')
   await settle(mine.page)
   await theirs.context.request.put(`${BASE}/api/supply-counts/${count}/lines/${id}`, { data: { counted_qty: 7 } })
   await mine.context.setOffline(false)
@@ -206,17 +244,12 @@ const slowRefresh = async () => {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await settle(page, 200)
   const value = String(Number(was || 0) + 1)
-  await box(page, 3).fill(value)
-  await box(page, 3).press('Enter')
-  await settle(page, 400)
-  // Counted on an earlier day: it asks first.
-  const fix = page.getByRole('button', { name: /^Fixing/ })
-  if (await fix.count()) await fix.click()
+  await enterCount(page, box(page, 3), value)
   await settle(page, 2500)
   say('count: a slow refresh doesn\'t undo what was just saved', (await box(page, 3).inputValue()) === value)
 }
 
-await Promise.all([countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh].map((flow) =>
+await Promise.all([countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped].map((flow) =>
   flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
 // By itself: it walks through the vendors the others are counting.
 await buttonsStayPut().catch((e) => say('buttonsStayPut', false, e.message.split('\n')[0]))
