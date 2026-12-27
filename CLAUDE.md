@@ -5,7 +5,7 @@ alwaysApply: true
 # CLAUDE.md — Operations Scheduling Tool
 
 Guidance for working in this repo. Keep this file tight and high-signal; put depth in `docs/`.
-**When architecture, the data model, or the builder changes, update this file and the matching `docs/` file in the same change.**
+**Every change updates the matching `docs/` file in the same commit** (and this file, when architecture, the data model or the builder changes). Git refuses a commit that doesn't: section 6 below.
 
 ## What this is
 
@@ -85,6 +85,13 @@ compiles; it says nothing about whether the screen renders correctly or the sche
 got worse.
 
 There is **no SSH/PM2 and no unit tests** here. Changes reach prod only via git → GitHub org → ARC runner → Rancher (pipeline still being finalized). Never claim something is "verified in prod" you didn't run.
+
+### 6. The document is part of the change
+**A commit with code and no document is refused** (`.githooks/commit-msg` → `scripts/check-docs.mjs`, which knows which document covers which code). It applies to every agent and person.
+- Write what is now true, in the topic's one home, not a diary of what you did. Correct what your change made wrong; delete what it made obsolete.
+- Nothing a document says has changed? One line in the commit message: `Docs: none needed, <why>`. Not a way around writing it.
+- Never use `--no-verify`. If the hook is silent in your clone, turn it on: `git config core.hooksPath .githooks`.
+- A new part of the app gets a document, a row in the table above and in `docs/README.md`, and a line in `AREAS` in `scripts/check-docs.mjs`.
 
 *These guidelines are working if: fewer unrequested changes in diffs, fewer rewrites from overcomplication, and clarifying questions arrive before implementation rather than after a bad deploy.*
 

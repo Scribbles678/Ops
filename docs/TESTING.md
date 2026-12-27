@@ -11,6 +11,14 @@ screen at eight widths. It uses its own container, port and build folder and rem
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer.
 
+**Documents go in the same commit as the code.** `scripts/check-docs.mjs` knows which document
+covers which part of the app. Git runs it before every commit (`.githooks/commit-msg`), for a
+person and for any agent, and refuses code whose document isn't in the commit. When nothing a
+document says has changed, say so in the message on its own line: `Docs: none needed, <why>`.
+`npm run check` runs it too: links that go nowhere, and migrations, pages, gates or roles no
+document names, fail. Turned on once per clone: `git config core.hooksPath .githooks`. A new
+part of the app gets a line in its `AREAS` list.
+
 | Tier | Command | Catches |
 |---|---|---|
 | 1. Build + type check | `npm run build`, then `vue-tsc` (below) | broken imports and syntax; type errors |

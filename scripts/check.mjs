@@ -1,6 +1,7 @@
 /**
  * Everything that can be checked without a person, in one command:  npm run check
  *
+ *   0. the documents: no dead links, nothing undocumented (scripts/check-docs.mjs)
  *   1. the stock math, against numbers worked out by hand (tests/supply-math.test.mjs)
  *   2. types: no more errors than there already are
  *   3. the real build
@@ -77,11 +78,13 @@ try {
   docker = run('docker', ['run', '-d', '--name', container, '-e', 'POSTGRES_PASSWORD=postgres', '-e', 'POSTGRES_DB=scheduling', '-p', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql/data', 'postgres:16-alpine',
     // Thrown away in a minute: in memory, and no waiting for a disk.
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
-  const [math, appTypes, serverTypes, build] = await Promise.all([
+  const [documents, math, appTypes, serverTypes, build] = await Promise.all([
+    run('node', ['scripts/check-docs.mjs']),
     run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
+  report('documents', documents.code === 0, documents.out)
   report('stock math and downloads', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]

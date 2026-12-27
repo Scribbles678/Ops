@@ -1,0 +1,3 @@
+#!/bin/sh
+# Code and the document that describes it go in the same commit. See scripts/check-docs.mjs.
+exec node "$(git rev-parse --show-toplevel)/scripts/check-docs.mjs" --commit "$1"

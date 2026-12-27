@@ -2,6 +2,9 @@
 
 Documentation for the Operations Scheduling Tool (scheduling-app-v2).
 
+**A change and its document go in the same commit**, and git checks it
+([TESTING.md](./TESTING.md)).
+
 **Each topic has exactly one home.** If something needs saying in two places, link
 instead of restating — the schedule builder was once documented in three files and
 all three drifted apart.
