@@ -1,7 +1,8 @@
 import { verifyToken, setSessionCookie, COOKIE_NAME, SESSION_RENEW_AFTER_SECONDS } from '../utils/jwt'
 import { query } from '../utils/db'
-import type { AuthUser } from '../utils/authorize'
+import { refuseViewer, type AuthUser } from '../utils/authorize'
 
+const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
@@ -23,6 +24,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  *
  * An account may work in several teams (migration 027), one at a time: the token
  * carries which, per device, and the sliding renewal below keeps it.
+ *
+ * A View only account (migration 047) is stopped here from every request that isn't a
+ * read, before any route runs: one rule for every save there is or will be. Its own
+ * session and password (/api/auth/) are the exception.
  */
 export default defineEventHandler(async (event) => {
   // Only the API needs a user; pages and assets don't warrant a database lookup, and
@@ -44,14 +49,19 @@ export default defineEventHandler(async (event) => {
   const result = await query<AuthUser & { password_changed_at: Date | null }>(
     `SELECT up.id, up.email, up.username, up.full_name, up.team_id AS home_team_id,
             up.is_admin, up.is_super_admin, up.is_site_manager, up.is_team_lead, up.is_supplies_coordinator,
-            up.is_display_user, up.is_active, up.employee_id, up.password_changed_at,
-            act.id AS team_id, act.timezone AS team_timezone, act.site_id
+            up.is_viewer, up.is_display_user, up.is_active, up.employee_id, up.password_changed_at,
+            act.id AS team_id, act.timezone AS team_timezone, act.site_id,
+            CASE WHEN up.is_viewer THEN ARRAY(
+              SELECT v.page FROM user_view_access v WHERE v.user_id = up.id AND v.team_id = act.id ORDER BY v.page
+            ) END AS view_pages
      FROM user_profiles up
      LEFT JOIN teams act ON act.id = COALESCE($2::uuid, up.team_id)
        AND (act.id = up.team_id
             OR up.is_super_admin
             OR ((up.is_admin OR up.is_site_manager OR up.is_team_lead)
-                AND EXISTS (SELECT 1 FROM user_teams ut WHERE ut.user_id = up.id AND ut.team_id = act.id)))
+                AND EXISTS (SELECT 1 FROM user_teams ut WHERE ut.user_id = up.id AND ut.team_id = act.id))
+            OR (up.is_viewer
+                AND EXISTS (SELECT 1 FROM user_view_access v WHERE v.user_id = up.id AND v.team_id = act.id)))
      WHERE up.id = $1`,
     [claims.id, wanted]
   )
@@ -67,6 +77,8 @@ export default defineEventHandler(async (event) => {
   const { password_changed_at: changedAt, ...user } = row
   if (changedAt && (claims.iat ?? 0) < Math.floor(new Date(changedAt).getTime() / 1000)) return
   event.context.user = user
+
+  if (!READS.has(event.method) && !event.path.startsWith('/api/auth/')) refuseViewer(user)
 
   // Login and logout set or clear the cookie themselves.
   const ownsCookie = event.path.startsWith('/api/auth/login') || event.path.startsWith('/api/auth/logout')

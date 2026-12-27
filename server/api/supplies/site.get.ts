@@ -1,5 +1,5 @@
 import { query } from '../../utils/db'
-import { requireSupplies, getSiteFilter } from '../../utils/authorize'
+import { requireSuppliesView, getSiteFilter } from '../../utils/authorize'
 
 /**
  * The site whose supplies this session sees — the site of the team it works in —
@@ -7,7 +7,7 @@ import { requireSupplies, getSiteFilter } from '../../utils/authorize'
  * getSiteFilter's 403, which says what to do.
  */
 export default defineEventHandler(async (event) => {
-  const user = requireSupplies(event)
+  const user = requireSuppliesView(event)
   const siteId = getSiteFilter(user)
   const result = await query<{ id: string; name: string; teams: string[] }>(
     `SELECT s.id, s.name,

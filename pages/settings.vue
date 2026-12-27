@@ -7,7 +7,7 @@
           <h1 class="text-2xl md:text-3xl font-semibold text-gray-800">Settings</h1>
           <p class="mt-1 text-sm text-gray-600">{{ subtitle }}</p>
         </div>
-        <NuxtLink :to="homePath(user)" class="btn-secondary">{{ roleOf(user) === 'supplies_coordinator' ? '← Back to Supplies' : '← Back to Home' }}</NuxtLink>
+        <NuxtLink v-if="homePath(user) !== '/settings'" :to="homePath(user)" class="btn-secondary">← Back to {{ backTo }}</NuxtLink>
       </div>
 
       <!-- Tabs (only when there is more than one) -->
@@ -49,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { canLead, canManageTeam, homePath, roleOf } from '~/utils/roles'
+import { canLead, canManageTeam, homePath, viewPageAt, VIEW_PAGES } from '~/utils/roles'
 
 /**
  * Settings, in tabs (Oct 2026), each addressable as ?tab=:
@@ -75,6 +75,8 @@ const toast = useToast()
 useLeaveGuard('Your Request Rules changes are not saved. Leave without saving?')
 
 const isSuperAdmin = computed(() => !!user.value?.is_super_admin)
+/** What Back goes to, by name: a Supplies Coordinator and a View only account with one page have no home page. */
+const backTo = computed(() => VIEW_PAGES.find((p) => p.key === viewPageAt(homePath(user.value)))?.label ?? 'Home')
 const tabs = computed(() => [
   { key: 'account' as const, label: 'My account' },
   ...(canLead(user.value) ? [{ key: 'rules' as const, label: 'Request rules' }] : []),

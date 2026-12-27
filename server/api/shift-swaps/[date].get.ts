@@ -1,14 +1,15 @@
 import { query } from '../../utils/db'
-import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { requireView, getTeamFilter } from '../../utils/authorize'
+import { boardPerson, isLimited } from '../../utils/boardView'
 
 export default defineEventHandler(async (event) => {
-  const user = requireAuth(event)
+  const user = requireView(event, 'schedule')
   const teamId = getTeamFilter(user)
   const date = getRouterParam(event, 'date')
 
   let sql = `
     SELECT ss.*,
-      row_to_json(e.*) AS employee,
+      to_jsonb(e.*) - 'upi' AS employee,
       row_to_json(os.*) AS original_shift,
       row_to_json(ns.*) AS swapped_shift
     FROM shift_swaps ss
@@ -25,5 +26,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const result = await query(sql, params)
+  // The kiosk and View only get who swapped and the shifts, not the note or the rest of their record.
+  if (isLimited(user)) return result.rows.map(({ notes, employee, ...rest }: any) => ({ ...rest, employee: boardPerson(employee) }))
   return result.rows
 })

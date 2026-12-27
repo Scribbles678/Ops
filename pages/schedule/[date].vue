@@ -4,24 +4,21 @@
       <!-- Header -->
       <div class="flex items-center justify-between mb-2">
         <div class="flex flex-col">
-          <h1 class="text-2xl font-bold text-gray-800">View/Edit Schedule</h1>
+          <h1 class="text-2xl font-bold text-gray-800">{{ viewOnly ? 'Schedule' : 'View/Edit Schedule' }} <UiBadge v-if="viewOnly" class="align-middle">View only</UiBadge></h1>
           <p class="text-gray-600 mt-0.5 text-sm">
             <ClientOnly>
               {{ formatDate(scheduleDate || '') }}
             </ClientOnly>
           </p>
           <!-- KPI strip under title -->
-          <div class="hidden md:flex gap-1.5 mt-1.5">
+          <div class="hidden md:flex items-center gap-1.5 mt-1.5">
             <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
               <div class="text-xs font-bold text-blue-600">{{ totalEmployees }}</div>
-              <div class="text-[10px] text-gray-600" title="People on a shift today who aren't off for all of it">Employees</div>
+              <div class="text-[10px] text-gray-600">Employees</div>
             </div>
             <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
               <div class="text-xs font-bold text-green-600">{{ fmtHours(laborHoursAvailable) }}h</div>
-              <div
-                class="text-[10px] text-gray-600"
-                title="Hours people are on the floor today: their shift minus lunch, breaks and time off"
-              >Labor Hours Available</div>
+              <div class="text-[10px] text-gray-600">Labor Hours Available</div>
             </div>
             <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
               <div class="text-xs font-bold text-purple-600">{{ totalShifts }}</div>
@@ -29,19 +26,18 @@
             </div>
             <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
               <div class="text-xs font-bold text-orange-600">{{ unassignedEmployees }}</div>
-              <div class="text-[10px] text-gray-600" title="Working today with nothing assigned yet">Unassigned</div>
+              <div class="text-[10px] text-gray-600">Unassigned</div>
             </div>
-            <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
+            <div v-if="!viewOnly" class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
               <div class="text-xs font-bold text-red-600">{{ ptoUsed ? fmtHours(ptoUsed.used) : '—' }}</div>
-              <div
-                class="text-[10px] text-gray-600"
-                :title="ptoUsed?.cap ? `Paid hours off today, of the ${fmtHours(ptoUsed.cap)}h daily PTO cap` : 'Paid hours off today'"
-              >PTO Hours</div>
+              <div class="text-[10px] text-gray-600">PTO Hours</div>
             </div>
+            <UiHelpButton title="What these numbers mean" :how="kpiHelp" />
           </div>
         </div>
         <div class="flex space-x-2">
-          <button 
+          <button
+            v-if="!viewOnly"
             @click="saveSchedule()"
             :disabled="isSaving"
             class="btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center text-sm px-3 py-1.5"
@@ -59,9 +55,7 @@
           >
             Export CSV
           </button>
-          <NuxtLink to="/" class="btn-secondary text-sm px-3 py-1.5">
-            ← Back to Home
-          </NuxtLink>
+          <ViewOnlyNav path="/schedule" small />
         </div>
       </div>
 
@@ -305,7 +299,7 @@
       </div>
       
       <div v-else-if="!employees.length" class="card text-center py-8">
-        <p class="text-gray-600">No employees found. Please add employees first.</p>
+        <p class="text-gray-600">No employees found.{{ viewOnly ? '' : ' Please add employees first.' }}</p>
       </div>
       
       <!-- Full-width schedule container with horizontal scroll -->
@@ -321,6 +315,7 @@
             :pto-by-employee-id="ptoByEmployeeId"
             :shift-swaps-by-employee-id="swapByEmployeeId"
             :preferred-assignments-map="preferredBadgeMap"
+            :read-only="viewOnly"
             @add-assignment="handleAddAssignment"
             @addPTO="openPTOModal"
             @addShiftSwap="openShiftSwapModal"
@@ -629,6 +624,13 @@ import { toLocalISO, addDays } from '~/utils/localDate'
 import { describePto, formatTimeOfDay, MINUTES_IN_DAY, ptoTypeLabel, ptoTimeLabel } from '~/utils/ptoDisplay'
 import { workableSlots, type WorkableSlots } from '~/utils/workableSlots'
 import { downloadCsv } from '~/utils/csv'
+
+/**
+ * View only accounts (utils/roles.ts) get this same page with nothing to press that saves:
+ * no Save, no PTO / SS / CI buttons, no assign window, and time off that says just "Off" —
+ * the server sends them no more than that (server/utils/boardView.ts).
+ */
+const { viewOnly } = useAuth()
 
 // Use real composables instead of mock data
 const { 
@@ -1046,10 +1048,13 @@ onMounted(async () => {
       fetchScheduleForDate(scheduleDate.value),
       fetchPTOForDate(scheduleDate.value),
       fetchShiftSwapsForDate(scheduleDate.value),
-      fetchPreferredAssignments(),
       loadTargetHours(),
-      loadPtoUsed(),
-      getAllEmployeeTraining().then((training) => { trainingByEmployee.value = training || {} }),
+      // For the assign window and the PTO Hours tile, which View only accounts don't have.
+      ...(viewOnly.value ? [] : [
+        fetchPreferredAssignments(),
+        loadPtoUsed(),
+        getAllEmployeeTraining().then((training) => { trainingByEmployee.value = training || {} }),
+      ]),
     ])
     await nextTick()
     initializeScheduleData()
@@ -1125,6 +1130,16 @@ const loadPtoUsed = async () => {
     ptoUsed.value = null
   }
 }
+
+/** Behind the ⓘ beside the tiles. These were hover tooltips until Dec 2026, which a tablet never shows. */
+const kpiHelp = computed(() => [
+  'Employees: people on a shift today who aren\'t off for all of it.',
+  'Labor Hours Available: the hours people are on the floor today. Their shift, minus lunch, breaks and time off.',
+  'Active Shifts: the shifts this team has.',
+  'Unassigned: people working today with nothing assigned yet.',
+  ...(viewOnly.value ? [] : [`PTO Hours: paid hours off today${ptoUsed.value?.cap ? `, of the ${fmtHours(ptoUsed.value.cap)} hours a day the request rules allow` : ''}.`]),
+  'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job. Target Hours are the usual hours set for it in Team Setup.',
+])
 
 /** Re-read the day's absences after one changes — the rows and the paid hours. */
 const refreshAbsences = () => Promise.all([fetchPTOForDate(scheduleDate.value), loadPtoUsed()])

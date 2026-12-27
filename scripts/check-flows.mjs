@@ -264,7 +264,52 @@ const batteryFollowsTheSetting = async () => {
   say('stock: the batteries follow the setting at once', right(await read(), 2))
 }
 
-await Promise.all([countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
+/** A supervisor makes a View only account with one page; that person gets the page, and nothing to press on it. */
+const viewOnlyFromScratch = async () => {
+  const { page: boss } = await signIn(null, 'supervisor@mock.dc.example.com')
+  await boss.goto(`${BASE}/settings?tab=users`, { waitUntil: 'networkidle' })
+  await boss.getByRole('button', { name: '+ Create user' }).click()
+  const email = `look.${Date.now()}@mock.dc.example.com`
+  await boss.locator('#new-user-email').fill(email)
+  await boss.locator('#new-user-password').fill('testpass123')
+  await boss.locator('#new-user-name').fill('Lou Looker')
+  await boss.locator('#new-user-role').selectOption('viewer')
+  const create = boss.getByRole('button', { name: 'Create user', exact: true })
+  say('view only: no page ticked, no account', await create.isDisabled())
+  await boss.getByLabel(/^Supplies/).check()
+  await create.click()
+  await boss.getByText('Lou Looker').waitFor({ timeout: 8000 })
+  await boss.getByRole('button', { name: 'What Lou Looker can do' }).click()
+  say('view only: the i beside them says what they have', await boss.getByRole('dialog').getByText('Supplies, all of Mock DC').isVisible())
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-real-ip': `10.70.0.${++people}` } })
+  const page = await context.newPage()
+  const refused = []
+  page.on('response', (r) => { if (r.status() === 403) refused.push(r.url().replace(BASE, '')) })
+  await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' })
+  await page.locator('input[type=email]').fill(email)
+  await page.locator('input[type=password]').fill('testpass123')
+  await page.keyboard.press('Enter')
+  await page.waitForURL(/\/supplies/, { timeout: 15000 }).catch(() => {})
+  say('view only: signs in straight to the one page', new URL(page.url()).pathname === '/supplies', page.url())
+  const saves = /^(Receive|New order|Settings|Request a purchase|Add |Start |Edit |Change|Review and place|Take |Mark |Decline|Correct|Cancel |Reactivate|Cases)/
+  const found = []
+  for (const q of ['', '?tab=count', '?tab=orders&view=to-order', '?tab=orders&view=on-the-way', '?tab=orders&view=requests', '?tab=supplies', '?tab=supplies&view=setup', '?tab=supplies&view=vendors', '?tab=reports']) {
+    await page.goto(`${BASE}/supplies${q}`, { waitUntil: 'networkidle' })
+    for (const b of await page.getByRole('button', { name: saves }).allInnerTexts()) found.push(`${q || 'overview'}: ${b}`)
+    if (await page.locator('input[type=number], input[type=date]').count()) found.push(`${q || 'overview'}: a box`)
+  }
+  say('view only: nothing to press or type in on any tab', !found.length, found.slice(0, 4).join('; '))
+  say('view only: the pages ask for nothing they may not have', !refused.length, refused.slice(0, 3).join(' '))
+  for (const path of ['/', '/details', '/employee-overview', '/schedule/tomorrow', '/pto-calendar', '/display']) {
+    await page.goto(BASE + path, { waitUntil: 'networkidle' })
+    const now = new URL(page.url()).pathname
+    if (now !== '/supplies') say(`view only: ${path} goes back to Supplies`, false, now)
+  }
+  say('view only: every other address goes back to it', true)
+}
+
+await Promise.all([viewOnlyFromScratch, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
   flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
 // By itself: it walks through the vendors the others are counting.
 await buttonsStayPut().catch((e) => say('buttonsStayPut', false, e.message.split('\n')[0]))

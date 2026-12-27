@@ -1,6 +1,8 @@
 /** Talks to a running app and its database, both given by scripts/check.mjs. Never point these at a database you care about. */
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
+import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 const { Client } = require('pg')
@@ -40,7 +42,7 @@ export async function as(email, password = 'testpass123') {
   return call
 }
 
-const ROLE = { super: 'is_super_admin', supervisor: 'is_admin', lead: 'is_team_lead', coordinator: 'is_supplies_coordinator', kiosk: 'is_display_user' }
+const ROLE = { super: 'is_super_admin', supervisor: 'is_admin', lead: 'is_team_lead', coordinator: 'is_supplies_coordinator', viewer: 'is_viewer', kiosk: 'is_display_user' }
 /** A site of its own with one team and the accounts asked for; returns their emails. */
 export async function makeSite(name, roles) {
   const siteId = randomUUID(), teamId = randomUUID()
@@ -51,11 +53,28 @@ export async function makeSite(name, roles) {
   for (const role of roles) {
     const email = `${role}@${name.toLowerCase().replace(/\W+/g, '')}.check`
     await db.query(
-      `INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, is_super_admin, is_admin, is_team_lead, is_supplies_coordinator, is_display_user)
-       VALUES ($1, $1, $2, $3, $4, true, $5, $6, $7, $8, $9)`,
-      [email, hash, `${name} ${role}`, teamId, ...['super', 'supervisor', 'lead', 'coordinator', 'kiosk'].map((r) => r === role)]
+      `INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, ${Object.values(ROLE).join(', ')})
+       VALUES ($1, $1, $2, $3, $4, true, $5, $6, $7, $8, $9, $10)`,
+      [email, hash, `${name} ${role}`, teamId, ...Object.keys(ROLE).map((r) => r === role)]
     )
     out[role] = email
   }
   return out
 }
+
+/** What a View only account may open on a team: replaces its ticks there. */
+export async function tick(email, teamId, pages) {
+  await db.query('DELETE FROM user_view_access v USING user_profiles u WHERE u.id = v.user_id AND u.email = $1 AND v.team_id = $2', [email, teamId])
+  for (const page of pages) await db.query('INSERT INTO user_view_access (user_id, team_id, page) SELECT id, $2, $3 FROM user_profiles WHERE email = $1', [email, teamId, page])
+}
+
+// ---- Every address the app has, found by its files, so a new one can't be forgotten -------------
+const API = fileURLToPath(new URL('../server/api', import.meta.url))
+const files = (dir, at = '') => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${dir}/${f.name}`, `${at}/${f.name}`) : [`${at}/${f.name}`]))
+/** Ids that exist nowhere; a date where a name asks for one. */
+const fill = (path) => path.replace(/\[date\]/g, '2026-09-18').replace(/\[[^\]]+\]/g, '00000000-0000-4000-8000-000000000000')
+/** [{ method, path }]. A file with no method in its name is a POST here (admin/users/create, reset-password). */
+export const routes = files(API).filter((f) => f.endsWith('.ts')).map((f) => {
+  const [, name, method] = f.match(/^(.*?)(?:\.(get|post|put|delete|patch))?\.ts$/)
+  return { method: (method ?? 'post').toUpperCase(), path: `/api${fill(name)}`.replace(/\/index$/, '') }
+})

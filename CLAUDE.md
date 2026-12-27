@@ -5,7 +5,7 @@ alwaysApply: true
 # CLAUDE.md — Operations Scheduling Tool
 
 Guidance for working in this repo. Keep this file tight and high-signal; put depth in `docs/`.
-**When architecture, the data model, or the builder changes, update this file and the matching `docs/` file in the same change.**
+**Every change updates the matching `docs/` file in the same commit** (and this file, when architecture, the data model or the builder changes). Git refuses a commit that doesn't: section 6 below.
 
 ## What this is
 
@@ -18,7 +18,7 @@ A self-hosted, multi-tenant **distribution-center workforce scheduling app** (in
 | `docs/CONTEXT.md` | Architecture, directory map, data model, triggers, migrations ledger, env vars |
 | `docs/SCHEDULE-BUILDER.md` | **Anything touching the schedule builder.** The pipeline, the cost function, `staffing_priority`, required assignments, how to validate a change |
 | `docs/PTO-AND-REQUESTS.md` | **Anything touching PTO, requests, availability or the Employee Overview.** The hours model and the shared modules |
-| `docs/ROLES.md` | Permissions, team isolation |
+| `docs/ROLES.md` | **Anything touching roles, access or accounts.** Who may do what, the View only role and its pages, team isolation |
 | `docs/SUPPLIES.md` | **Anything touching Supplies Management, sites or the Supplies Coordinator role.** Decisions, access, the plan, the projection rules |
 | `docs/STAFFING-OUTLOOK.md` | **The Staffing Outlook** (home card, Oct 2026): the coming days as the builder would staff them, what time off adds to a normal day, and training gaps. Runs the builder engine per day — keep it calling the engine exactly as the builder does |
 | `docs/SITE-METRICS.md` | **Anything touching Site Metrics, the Site Manager role, contractors / start dates / leaving reasons, protected sick time or planned vs unplanned.** Decisions, the data and where it's entered, how every number is worked out |
@@ -86,6 +86,13 @@ got worse.
 
 There is **no SSH/PM2 and no unit tests** here. Changes reach prod only via git → GitHub org → ARC runner → Rancher (pipeline still being finalized). Never claim something is "verified in prod" you didn't run.
 
+### 6. The document is part of the change
+**A commit with code and no document is refused** (`.githooks/commit-msg` → `scripts/check-docs.mjs`, which knows which document covers which code). It applies to every agent and person.
+- Write what is now true, in the topic's one home, not a diary of what you did. Correct what your change made wrong; delete what it made obsolete.
+- Nothing a document says has changed? One line in the commit message: `Docs: none needed, <why>`. Not a way around writing it.
+- Never use `--no-verify`. If the hook is silent in your clone, turn it on: `git config core.hooksPath .githooks`.
+- A new part of the app gets a document, a row in the table above and in `docs/README.md`, and a line in `AREAS` in `scripts/check-docs.mjs`.
+
 *These guidelines are working if: fewer unrequested changes in diffs, fewer rewrites from overcomplication, and clarifying questions arrive before implementation rather than after a bad deploy.*
 
 ---
@@ -122,7 +129,7 @@ docker exec -i throwaway-pg psql -v ON_ERROR_STOP=1 -U postgres -d scheduling
 - **Nuxt 4, SSR disabled** (`ssr: false`). Pages in `pages/`, shared logic in `composables/`, server in `server/`.
 - **Nitro file-based API**, method-suffixed: `server/api/<resource>/index.get.ts`, `[id].put.ts`, etc.
 - **Raw `pg`, no ORM.** All SQL hand-written and **parameterized** (`$1,$2…`) — never string-concatenate input into SQL. Pool + `query()` + `transaction()` in `server/utils/db.ts`.
-- **Auth:** custom JWT in an HttpOnly cookie. `server/middleware/auth.ts` populates `event.context.user` **from `user_profiles` on every `/api` call** — the token only says who you are, so deactivation and team/role changes apply at once — and re-issues the cookie while it's in use (8 h idle; kiosk 30 d). A token issued before `password_changed_at` is refused (migration 026): change a password only through `setPassword()` in `server/utils/password.ts`, which signs the person out everywhere else. The cookie's `Secure` flag follows the request's real protocol (`setSessionCookie` in `server/utils/jwt.ts`); never key it off `NODE_ENV`, which the build fixes to production. `plugins/session.client.ts` turns any 401 into a "sign in again" modal, so a 401 must mean "session gone" — return 400 for a wrong password. Routes gate with `requireAuth` / `requireTeamLead` / `requireSupervisor` / `requireSupplies` / `requireSiteMetrics` / `requireSuperAdmin` from `server/utils/authorize.ts`. Six exclusive roles (Super Admin, Site Manager, Supervisor, Team Lead / Coordinator, Supplies Coordinator, Kiosk) defined once in `utils/roles.ts`; no role = no access. A Site Manager (migration 035) passes every Supervisor check (`canManageTeam`) and only a Super Admin gives or changes that role. The Supplies Coordinator (migration 030) reaches Supplies Management only: `getTeamFilter` / `getWriteTeamId` refuse it, so no team route needs its own check. The kiosk (`requireAuth` only) reads the board and files requests; gate anything else with `requireTeamLead`. Supervisors manage their own team's accounts, never a Super Admin's (`assertAccountManageable`). See `docs/ROLES.md`.
+- **Auth:** custom JWT in an HttpOnly cookie. `server/middleware/auth.ts` populates `event.context.user` **from `user_profiles` on every `/api` call** — the token only says who you are, so deactivation and team/role changes apply at once — and re-issues the cookie while it's in use (8 h idle; kiosk 30 d). A token issued before `password_changed_at` is refused (migration 026): change a password only through `setPassword()` in `server/utils/password.ts`, which signs the person out everywhere else. The cookie's `Secure` flag follows the request's real protocol (`setSessionCookie` in `server/utils/jwt.ts`); never key it off `NODE_ENV`, which the build fixes to production. `plugins/session.client.ts` turns any 401 into a "sign in again" modal, so a 401 must mean "session gone" — return 400 for a wrong password. Routes gate with `requireAuth` / `requireTeamLead` / `requireSupervisor` / `requireSupplies` / `requireSiteMetrics` / `requireSuperAdmin` from `server/utils/authorize.ts`. Seven exclusive roles (Super Admin, Site Manager, Supervisor, Team Lead / Coordinator, Supplies Coordinator, View only, Kiosk) defined once in `utils/roles.ts`; no role = no access. **View only** (migration 047) opens just the pages ticked per team (`user_view_access`, `VIEW_PAGES`) and saves nothing: `server/middleware/auth.ts` refuses every non-GET, and `getTeamFilter` / `getSiteFilter` refuse its reads unless the route opens itself with `requireView(event, page, gate)`. A GET that saves must skip that when `user.viewing` is set; a screen it can open hides every button and box that saves (`viewOnly` from `useAuth()`). A Site Manager (migration 035) passes every Supervisor check (`canManageTeam`) and only a Super Admin gives or changes that role. The Supplies Coordinator (migration 030) reaches Supplies Management only: `getTeamFilter` / `getWriteTeamId` refuse it, so no team route needs its own check. The kiosk (`requireAuth` only) reads the board and files requests; gate anything else with `requireTeamLead`. What it and View only accounts are sent about people goes through `server/utils/boardView.ts`. Supervisors manage their own team's accounts, never a Super Admin's (`assertAccountManageable`). See `docs/ROLES.md`.
 - **Frontend talks to the API via `$fetch`** inside composables; components stay thin.
 
 ## ⚠️ Multi-tenancy: the #1 gotcha

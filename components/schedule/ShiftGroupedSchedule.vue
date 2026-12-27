@@ -52,7 +52,7 @@
           <!-- Employee name -->
           <div class="employee-name flex items-center justify-between gap-2">
             <span class="whitespace-nowrap truncate flex-1" :title="`${employee.last_name}, ${employee.first_name}`">{{ employee.last_name }}, {{ employee.first_name }}</span>
-            <div class="flex items-center gap-1 flex-shrink-0">
+            <div v-if="!readOnly" class="flex items-center gap-1 flex-shrink-0">
               <!-- On a leave of absence: off all day, nothing to add here (Team Setup changes the leave). -->
               <span
                 v-if="leaveRecord(employee.id)"
@@ -85,8 +85,9 @@
                 <div class="assignment-cell-full">
                   <div 
                     v-if="!timeBlock.isBreakTime || !timeBlock.isBreakStart"
-                    @click="openAssignmentModal(employee, timeBlock, shift)"
-                    class="assignment-clickable-full bg-white hover:bg-blue-50 transition-colors duration-150 rounded-sm"
+                    @click="!readOnly && openAssignmentModal(employee, timeBlock, shift)"
+                    class="bg-white transition-colors duration-150 rounded-sm"
+                    :class="readOnly ? 'assignment-readonly-full' : 'assignment-clickable-full hover:bg-blue-50'"
                   >
                     <!-- Empty background cell; assignments are rendered as overlay spans -->
                   </div>
@@ -376,6 +377,8 @@ const props = defineProps<{
   ptoByEmployeeId?: Record<string, any[]>
   shiftSwapsByEmployeeId?: Record<string, any>
   preferredAssignmentsMap?: Record<string, Record<string, any>>
+  /** View only accounts: nothing to press, and time off reads "Off" with its hours. */
+  readOnly?: boolean
 }>()
 
 // Emits
@@ -699,6 +702,13 @@ const getAbsenceRanges = (employeeId: string, shift: any) => {
 
 /** "PTO", "Call-in", "Arrives 9:38 AM", "Leaves 4:02 PM", "PTO 8:00 AM – 10:00 AM". */
 const absenceLabel = (record: any, allDay: boolean): string => {
+  if (props.readOnly) {
+    const d = describePto(record)
+    if (allDay || !d) return 'Off'
+    // The server gives plain hours; one running to the end of the day stops at 11:59 PM.
+    const [from, to] = [formatTimeOfDay(d.startMin), formatTimeOfDay(d.endMin)]
+    return d.startMin === 0 ? `Off until ${to}` : d.endMin >= 23 * 60 + 59 ? `Off from ${from}` : `Off ${from} – ${to}`
+  }
   if (record.pto_type === 'call_in') return 'Call-in'
   if (record.pto_type === 'leave') return 'On leave'
   if (allDay) return 'PTO'
@@ -1145,6 +1155,10 @@ const clearAssignmentsInRange = (employeeId: string, startMinutes: number, endMi
 
 .assignment-clickable-full {
   @apply w-full h-full px-0 py-0.5 text-[9px] border border-gray-300 cursor-pointer hover:bg-opacity-80 transition-all min-h-[18px] flex items-center justify-center;
+}
+
+.assignment-readonly-full {
+  @apply w-full h-full border border-gray-300 min-h-[18px];
 }
 
 .break-cell-full {

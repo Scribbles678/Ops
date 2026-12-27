@@ -1,11 +1,11 @@
 import { query } from '../../utils/db'
-import { requireSupplies, getSiteFilter } from '../../utils/authorize'
+import { requireSuppliesView, getSiteFilter } from '../../utils/authorize'
 import { teamToday, teamTimeZone } from '../../utils/teamTime'
 import { supplyReports } from '../../utils/supplyReports'
 
 /** Supplies → Reports: the four approved metrics, month by month. ?year=YYYY (default: this year). */
 export default defineEventHandler(async (event) => {
-  const user = requireSupplies(event)
+  const user = requireSuppliesView(event)
   const siteId = getSiteFilter(user)
   const today = await teamToday({ query }, user.team_id!)
   const raw = getQuery(event).year

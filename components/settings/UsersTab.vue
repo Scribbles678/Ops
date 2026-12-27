@@ -2,7 +2,7 @@
   <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="users-title">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 id="users-title" class="text-lg font-semibold text-gray-900">User accounts</h2>
+        <h2 id="users-title" class="flex items-center gap-1 text-lg font-semibold text-gray-900">User accounts <SettingsRoleHelp /></h2>
         <p class="mt-1 text-sm text-gray-500">
           {{ isSuperAdmin ? "Every team's accounts." : `${ownTeamName || 'Your team'}'s accounts.` }}
           People sign in with their email; nothing is emailed to them, so pass on the password you set.
@@ -72,15 +72,18 @@
                 </span>
                 <!-- Extra teams (migration 027): outlined, so the home team stands out. -->
                 <span
-                  v-for="t in u.extra_teams || []"
+                  v-for="t in moreTeamsOf(u)"
                   :key="t.id"
                   class="inline-flex rounded-full border border-indigo-200 px-2 text-xs leading-5 text-indigo-700"
-                  :title="`Also works in ${t.name}`"
+                  :title="`${roleOf(u) === 'viewer' ? 'Can also see' : 'Also works in'} ${t.name}`"
                 >+ {{ t.name }}</span>
               </div>
             </td>
             <td class="whitespace-nowrap px-4 py-3">
-              <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(roleOf(u))">{{ roleLabel(roleOf(u)) }}</span>
+              <span class="inline-flex items-center gap-1">
+                <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(roleOf(u))">{{ roleLabel(roleOf(u)) }}</span>
+                <SettingsRoleHelp :role="roleOf(u)" :person="nameOf(u)" :access="roleOf(u) === 'viewer' ? u.view_access : null" />
+              </span>
             </td>
             <td class="whitespace-nowrap px-4 py-3">
               <span
@@ -126,7 +129,7 @@
           <label for="new-user-name" class="mb-1 block text-sm font-medium text-gray-700">Full name</label>
           <input id="new-user-name" v-model="createForm.full_name" type="text" class="w-full rounded-md border border-gray-300 px-3 py-2" />
         </div>
-        <div>
+        <div v-if="createForm.role !== 'viewer' || !isSuperAdmin">
           <label for="new-user-team" class="mb-1 block text-sm font-medium text-gray-700">{{ isSuperAdmin ? 'Home team' : 'Team' }}</label>
           <select v-if="isSuperAdmin" id="new-user-team" v-model="createForm.team_id" class="w-full rounded-md border border-gray-300 px-3 py-2">
             <option value="" disabled>Pick a team…</option>
@@ -135,7 +138,7 @@
           <p v-else id="new-user-team" class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">{{ ownTeamName || 'Your team' }}</p>
         </div>
         <div>
-          <label for="new-user-role" class="mb-1 block text-sm font-medium text-gray-700">Role</label>
+          <span class="mb-1 flex items-center gap-1 text-sm font-medium text-gray-700"><label for="new-user-role">Role</label><SettingsRoleHelp :role="createForm.role" /></span>
           <select id="new-user-role" v-model="createForm.role" class="w-full rounded-md border border-gray-300 px-3 py-2">
             <option value="" disabled>Pick a role…</option>
             <option v-for="r in assignableRoles" :key="r.key" :value="r.key">{{ r.label }}</option>
@@ -148,6 +151,7 @@
           :teams="teams"
           :home-team-id="createForm.team_id"
         />
+        <SettingsViewAccessField v-if="createForm.role === 'viewer'" v-model="createForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" />
         <p v-if="createError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ createError }}</p>
       </form>
       <template #footer>
@@ -169,7 +173,7 @@
           <label for="edit-user-name" class="mb-1 block text-sm font-medium text-gray-700">Full name</label>
           <input id="edit-user-name" v-model="editForm.full_name" type="text" class="w-full rounded-md border border-gray-300 px-3 py-2" />
         </div>
-        <div>
+        <div v-if="editForm.role !== 'viewer' || !isSuperAdmin">
           <label for="edit-user-team" class="mb-1 block text-sm font-medium text-gray-700">{{ isSuperAdmin ? 'Home team' : 'Team' }}</label>
           <select v-if="isSuperAdmin" id="edit-user-team" v-model="editForm.team_id" class="w-full rounded-md border border-gray-300 px-3 py-2">
             <option v-for="t in teams" :key="t.id" :value="t.id">{{ t.name }}</option>
@@ -177,7 +181,7 @@
           <p v-else id="edit-user-team" class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">{{ editing.team?.name || 'Your team' }}</p>
         </div>
         <div>
-          <label for="edit-user-role" class="mb-1 block text-sm font-medium text-gray-700">Role</label>
+          <span class="mb-1 flex items-center gap-1 text-sm font-medium text-gray-700"><label for="edit-user-role">Role</label><SettingsRoleHelp :role="editForm.role" /></span>
           <select
             id="edit-user-role"
             v-model="editForm.role"
@@ -202,6 +206,7 @@
           :teams="teams"
           :home-team-id="editForm.team_id"
         />
+        <SettingsViewAccessField v-if="editForm.role === 'viewer'" v-model="editForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" :elsewhere="seenElsewhere" />
         <label class="flex items-center gap-2 text-sm text-gray-700">
           <input v-model="editForm.is_active" type="checkbox" :disabled="editingSelf" class="h-4 w-4" />
           Active (can sign in)
@@ -213,7 +218,7 @@
         <button
           type="submit"
           form="edit-user-form"
-          :disabled="editBusy || !editForm.role"
+          :disabled="editBusy || !editForm.role || !accessReady(editForm)"
           class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
         >{{ editBusy ? 'Saving…' : 'Save changes' }}</button>
       </template>
@@ -285,7 +290,7 @@
 </template>
 
 <script setup lang="ts">
-import { ROLES, roleOf, roleLabel, roleBadgeClass, roleHoldsExtraTeams, SUPER_ADMIN_ASSIGNED_ROLES, type Role } from '~/utils/roles'
+import { ROLES, roleOf, roleLabel, roleBadgeClass, roleHoldsExtraTeams, SUPER_ADMIN_ASSIGNED_ROLES, type Role, type ViewAccess } from '~/utils/roles'
 
 const props = defineProps<{
   users: any[]
@@ -314,14 +319,25 @@ const roleDescription = (role: Role | '') => ROLES.find((r) => r.key === role)?.
 // An account with extra teams is changed by a Super Admin, or a supervisor who works
 // in every one of its teams — the same rule as the server (assertAccountManageable).
 const myTeamIds = computed(() => new Set(myTeams.value.map((t) => t.id)))
-const teamIdsOf = (u: any): string[] => [u.team_id, ...(u.extra_teams ?? []).map((t: any) => t.id)].filter(Boolean)
+/** Teams besides the home one: given to work in, or for View only to look at. */
+const moreTeamsOf = (u: any): { id: string; name: string }[] =>
+  [...(u.extra_teams ?? []), ...(u.view_access ?? []).map((a: any) => ({ id: a.team_id, name: a.name }))].filter((t: any) => t.id !== u.team_id)
+const teamIdsOf = (u: any): string[] => [u.team_id, ...moreTeamsOf(u).map((t) => t.id)].filter(Boolean)
 const canManageAccount = (u: any) =>
   isSuperAdmin.value || (!u.is_super_admin && teamIdsOf(u).every((id) => myTeamIds.value.has(id)))
 /** The account's teams other than the one being worked in now, by name. */
 const otherTeamsOf = (u: any): string[] =>
-  [u.team, ...(u.extra_teams ?? [])].filter((t: any) => t?.id && t.id !== user.value?.team_id).map((t: any) => t.name)
+  [u.team, ...moreTeamsOf(u)].filter((t: any) => t?.id && t.id !== user.value?.team_id).map((t: any) => t.name)
 /** Roles that may work in more than one team (utils/roles.ts, as the server reads it). */
 const multiTeamRole = (role: Role | '') => roleHoldsExtraTeams(role)
+
+// View only: which pages, on which teams (ViewAccessField). Its first team is the home team.
+interface RoleForm { role: Role | ''; team_id: string; view_access: ViewAccess[] }
+/** Start the ticks off when View only is picked, on the team the form already has. */
+const startAccess = (f: RoleForm) => {
+  if (f.role === 'viewer' && !f.view_access.length) f.view_access = [{ team_id: (isSuperAdmin.value ? f.team_id : user.value?.team_id) || props.teams[0]?.id || '', pages: [] }]
+}
+const accessReady = (f: RoleForm) => f.role !== 'viewer' || (f.view_access.length > 0 && f.view_access.every((a) => a.pages.length))
 
 const showLog = ref(false)
 
@@ -343,20 +359,22 @@ const lastSignIn = (u: any) =>
 const showCreate = ref(false)
 const createBusy = ref(false)
 const createError = ref('')
-const createForm = ref<{ email: string; password: string; full_name: string; team_id: string; role: Role | ''; extra_team_ids: string[] }>({
-  email: '', password: '', full_name: '', team_id: '', role: '', extra_team_ids: [],
+const createForm = ref<{ email: string; password: string; full_name: string; team_id: string; role: Role | ''; extra_team_ids: string[]; view_access: ViewAccess[] }>({
+  email: '', password: '', full_name: '', team_id: '', role: '', extra_team_ids: [], view_access: [],
 })
+watch(() => createForm.value.role, () => startAccess(createForm.value))
 const createBlocker = computed(() => {
   const f = createForm.value
   if (!f.email.trim()) return 'Enter their email'
   if (f.password.length < MIN_PASSWORD_LENGTH) return `The password needs at least ${MIN_PASSWORD_LENGTH} characters`
   if (!f.team_id) return 'Pick a team'
   if (!f.role) return 'Pick a role'
+  if (!accessReady(f)) return 'Tick at least one page for each team'
   return null
 })
 const openCreate = () => {
   // A supervisor adds accounts to their own team only; a Super Admin starts on theirs.
-  createForm.value = { email: '', password: '', full_name: '', team_id: user.value?.team_id ?? '', role: '', extra_team_ids: [] }
+  createForm.value = { email: '', password: '', full_name: '', team_id: user.value?.team_id ?? '', role: '', extra_team_ids: [], view_access: [] }
   createError.value = ''
   showCreate.value = true
 }
@@ -372,8 +390,9 @@ const submitCreate = async () => {
         email,
         password: createForm.value.password,
         full_name: createForm.value.full_name.trim() || null,
-        team_id: createForm.value.team_id,
+        team_id: createForm.value.role === 'viewer' ? createForm.value.view_access[0]!.team_id : createForm.value.team_id,
         role: createForm.value.role,
+        view_access: createForm.value.role === 'viewer' ? createForm.value.view_access : undefined,
         // Super Admin only, for Site Managers, Supervisors and Team Leads (the server checks both).
         extra_team_ids: isSuperAdmin.value && multiTeamRole(createForm.value.role)
           ? createForm.value.extra_team_ids.filter((id) => id !== createForm.value.team_id)
@@ -394,9 +413,14 @@ const submitCreate = async () => {
 const editing = ref<any>(null)
 const editBusy = ref(false)
 const editError = ref('')
-const editForm = ref<{ full_name: string; team_id: string; role: Role | ''; is_active: boolean; extra_team_ids: string[] }>({
-  full_name: '', team_id: '', role: '', is_active: true, extra_team_ids: [],
+const editForm = ref<{ full_name: string; team_id: string; role: Role | ''; is_active: boolean; extra_team_ids: string[]; view_access: ViewAccess[] }>({
+  full_name: '', team_id: '', role: '', is_active: true, extra_team_ids: [], view_access: [],
 })
+watch(() => editForm.value.role, () => startAccess(editForm.value))
+/** A supervisor's window: what a View only account has on teams they aren't in now. */
+const seenElsewhere = computed(() =>
+  isSuperAdmin.value ? [] : (editing.value?.view_access ?? []).filter((a: any) => a.team_id !== user.value?.team_id)
+)
 const editingSelf = computed(() => !!editing.value && editing.value.id === user.value?.id)
 /** A Site Manager's role, opened by someone who isn't a Super Admin: shown, not changeable. */
 const editRoleLocked = computed(() => {
@@ -417,6 +441,11 @@ const openEdit = (u: any) => {
     role: roleOf(u) ?? '',
     is_active: u.is_active !== false,
     extra_team_ids: (u.extra_teams ?? []).map((t: any) => t.id),
+    // The home team first; a supervisor's window holds only the team they're in.
+    view_access: [...(u.view_access ?? [])]
+      .filter((a: any) => isSuperAdmin.value || a.team_id === user.value?.team_id)
+      .sort((a: any, b: any) => Number(b.team_id === u.team_id) - Number(a.team_id === u.team_id))
+      .map((a: any) => ({ team_id: a.team_id, pages: [...a.pages] })),
   }
   editError.value = ''
   editing.value = u
@@ -431,7 +460,9 @@ const submitEdit = async () => {
       body: {
         full_name: editForm.value.full_name.trim() || null,
         // Only a Super Admin moves accounts between teams.
-        team_id: isSuperAdmin.value ? editForm.value.team_id || null : undefined,
+        team_id: !isSuperAdmin.value ? undefined
+          : (editForm.value.role === 'viewer' ? editForm.value.view_access[0]?.team_id : editForm.value.team_id) || null,
+        view_access: editForm.value.role === 'viewer' ? editForm.value.view_access : undefined,
         role: editingSelf.value || editRoleLocked.value ? undefined : editForm.value.role || undefined,
         is_active: editingSelf.value ? undefined : editForm.value.is_active,
         // A Super Admin sets them; another role clears them on the server.

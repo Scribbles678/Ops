@@ -13,7 +13,7 @@
         <!-- A planning number that needs changing, with the better one ready to use -->
         <div v-for="a in advice" :key="a.text" class="panel mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 !border-orange-300 !bg-orange-50 px-4 py-3">
           <p class="min-w-0 flex-1 basis-60 text-sm text-orange-900">{{ a.text }}</p>
-          <button type="button" class="btn-line" @click="changing = a.values">{{ a.button }}</button>
+          <button v-if="!viewOnly" type="button" class="btn-line" @click="changing = a.values">{{ a.button }}</button>
         </div>
 
         <div v-if="o" class="grid gap-4 lg:grid-cols-3">
@@ -44,7 +44,7 @@
                 <dd class="min-w-0 break-words text-right font-medium" :class="f.bad ? 'text-red-800' : 'text-gray-900'">{{ f.value }}<span v-if="f.note" class="block text-[13px] font-normal text-gray-600">{{ f.note }}</span></dd>
               </div>
             </dl>
-            <button type="button" class="btn-line my-3 w-full" @click="changing = {}">Change min, max or usage</button>
+            <button v-if="!viewOnly" type="button" class="btn-line my-3 w-full" @click="changing = {}">Change min, max or usage</button>
           </div>
         </div>
 
@@ -102,6 +102,7 @@ interface Detail {
 
 const route = useRoute()
 const toast = useToast()
+const { viewOnly } = useAuth()
 const d = ref<Detail | null>(null)
 const o = computed(() => d.value?.outlook ?? null)
 useHead(() => ({ title: d.value ? `${d.value.supply.name} · Supplies` : 'Supply' }))

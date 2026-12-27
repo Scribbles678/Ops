@@ -15,7 +15,7 @@ Supplies ([SUPPLIES.md](./SUPPLIES.md)).
 
 | Question | Decision |
 |---|---|
-| Who sees it | **Supervisors, Site Managers and Super Admins**, for the site of the team they're working in. Team Leads, kiosks and the Supplies Coordinator don't |
+| Who sees it | **Supervisors, Site Managers and Super Admins**, for the site of the team they're working in. Team Leads, kiosks and the Supplies Coordinator don't. Since Dec 2026 a **View only** account given the page does, for its own site ([ROLES.md](./ROLES.md)) |
 | Site Manager | A **new role** (migration 035) with exactly a Supervisor's rights for now; only a Super Admin makes someone one, or changes their role |
 | Layout | Mockup "A" (everything on one page) with mockup C's clickable team rows at the bottom; plain home card. Mockups: https://claude.ai/artifact/4ot54E9AnqgCACUVfiCAyp (row 4 = the picks) |
 | Contractor or employee | A **Contractor** box on Team Setup → Edit. No agency tracked |
@@ -44,7 +44,9 @@ sees it. Names stay on each team's own Team Setup and Employee Overview.
 **Any site** (Michael, Oct 25 2026): Supervisors and Site Managers can look at every site,
 read-only, from the page's **Site** menu (sites only; it opens on their own team's site).
 That's the one place the site walls open, and it's safe because the page is counts, rates
-and team names. Settings stay Super Admin, and save to the site on screen.
+and team names. Settings stay Super Admin, and save to the site on screen. A **View only**
+account is the exception: only the sites of the teams it was given this page on, checked in
+the route, and the Site menu lists only those.
 
 Server: `requireSiteMetrics` (`server/utils/authorize.ts`); `GET /api/site-metrics?site=`
 takes any site (default: the session team's site — a team that isn't in a site gets a 403

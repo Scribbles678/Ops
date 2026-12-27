@@ -26,8 +26,14 @@ never an app-wide restyle.
 
 **Next**, in this order: View/Edit Schedule (unreadable on a phone), Settings › Users and
 Teams, Training Matrix, Staffing Targets, PTO Calendar and the display board on the smallest
-phones, Staffing Outlook at tablet width. They are the `NOT_YET` list in
+phones, Staffing Outlook at tablet width, Site Metrics' team table on a phone (a site with two
+teams or more). They are the `NOT_YET` list in
 `scripts/check-screens.mjs`; a page comes off it when it passes.
+
+Each page gets its ⓘ (`UiHelpButton`) as it's cleaned up, in place of its hover tooltips and
+paragraphs. Done: Supplies, Site Metrics, Employee Overview, Staffing Outlook, Settings › Users
+and My account (roles), and the Schedule's number tiles (Dec 2026). Still without one: Team
+Setup, Create Schedule, PTO Calendar, Purchase requests, Request rules.
 
 ## What Michael wants
 

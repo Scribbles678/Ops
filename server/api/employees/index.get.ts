@@ -1,8 +1,9 @@
 import { query } from '../../utils/db'
-import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { requireView, getTeamFilter } from '../../utils/authorize'
+import { isLimited, limitedEmployee } from '../../utils/boardView'
 
 export default defineEventHandler(async (event) => {
-  const user = requireAuth(event)
+  const user = requireView(event, 'schedule')
   const teamId = getTeamFilter(user)
   const qs = getQuery(event)
   const activeOnly = qs.active === 'true'
@@ -36,6 +37,6 @@ export default defineEventHandler(async (event) => {
   // UPI in it would defeat "check my requests", which uses the UPI as a soft gate
   // (POST /api/schedule-requests/lookup checks it server-side). Team Setup and the
   // other lead screens still get it.
-  if (user.is_display_user) return result.rows.map(({ upi, left_on, left_reason, ...rest }) => rest)
+  if (isLimited(user)) return result.rows.map(limitedEmployee(user))
   return result.rows
 })

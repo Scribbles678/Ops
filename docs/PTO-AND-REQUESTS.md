@@ -439,7 +439,8 @@ any of them can be **protected sick time** (migration 037).
   same-day sick call using protected sick time is still an unplanned absence.
 - **Rows from before migration 037** recorded none of this: they read as planned, except
   call-ins.
-- **The wall board never shows it**: `GET /api/pto/:date` drops both flags for a kiosk.
+- **The wall board never shows it**: `GET /api/pto/:date` drops both flags, and the note, for a kiosk (`limitedTimeOff` in `server/utils/boardView.ts`). A View only account on the schedule gets
+  even less: "Off" and the hours, whatever the kind.
   The person sees "Protected sick time" on their own request under Check my requests.
 
 ### Leave of absence (Oct 2026)

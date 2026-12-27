@@ -1,4 +1,5 @@
 import type { AuthUser } from './authorize'
+import { roleLabel, VIEW_PAGES, type Role, type ViewPage } from '../../utils/roles'
 import { requestTypeLabel, requestTimeLabel } from '../../utils/requestDisplay'
 import { ptoTypeLabel, ptoTimeLabel } from '../../utils/ptoDisplay'
 
@@ -101,12 +102,13 @@ export async function logAccountChange(
     actor: AuditEntry['actor']
     account: { id: string; email: string; full_name: string | null; team_id: string | null }
     summary: string
+    action?: AuditAction
   }
 ): Promise<void> {
   await logChange(q, {
     teamId: e.account.team_id,
     actor: e.actor,
-    action: 'edit',
+    action: e.action ?? 'edit',
     entity: 'account',
     entityId: e.account.id,
     employeeId: null,
@@ -142,6 +144,52 @@ export async function logTeamAccessChanges(
       actor,
       account: { ...account, team_id: teamId },
       summary: `Removed ${who}'s access to ${name(teamId)}.`,
+    })
+  }
+}
+
+/**
+ * An account's first entry, or a new role, name or sign-in state (Dec 2026: until then only
+ * password resets and extra teams were kept, so nobody could see who made someone a
+ * Supervisor). One entry a save, saying everything that changed.
+ */
+export async function logAccountSaved(
+  q: Runner,
+  actor: AuditEntry['actor'],
+  account: { id: string; email: string; full_name: string | null; team_id: string | null },
+  now: { role: Role | null; is_active: boolean },
+  before: { role: Role | null; is_active: boolean; full_name: string | null; team_id: string | null } | null
+): Promise<void> {
+  const who = describeAccount(account)
+  if (!before) return logAccountChange(q, { actor, account, action: 'add', summary: `Created the account of ${who} as ${roleLabel(now.role)}.` })
+  const said: string[] = []
+  if (before.role !== now.role) said.push(`role ${roleLabel(before.role)} → ${roleLabel(now.role)}`)
+  if (before.is_active !== now.is_active) said.push(now.is_active ? 'activated' : 'deactivated')
+  if ((before.full_name ?? '') !== (account.full_name ?? '')) said.push(`name "${before.full_name ?? ''}" → "${account.full_name ?? ''}"`)
+  if (before.team_id !== account.team_id) {
+    const r = await run(q, 'SELECT id, name FROM teams WHERE id = ANY($1::uuid[])', [[before.team_id, account.team_id].filter(Boolean)])
+    const name = (id: string | null) => r.rows.find((t: any) => t.id === id)?.name ?? 'no team'
+    said.push(`home team ${name(before.team_id)} → ${name(account.team_id)}`)
+  }
+  if (said.length) await logAccountChange(q, { actor, account, summary: `Changed the account of ${who}: ${said.join('; ')}.` })
+}
+
+/** Pages a View only account was given or lost, each under the team it concerns (as logTeamAccessChanges). */
+export async function logViewAccessChanges(
+  q: Runner,
+  actor: AuditEntry['actor'],
+  account: { id: string; email: string; full_name: string | null },
+  changes: { team_id: string; before: ViewPage[]; after: ViewPage[] }[]
+): Promise<void> {
+  if (!changes.length) return
+  const r = await run(q, 'SELECT id, name FROM teams WHERE id = ANY($1::uuid[])', [changes.map((c) => c.team_id)])
+  const words = (pages: ViewPage[]) => VIEW_PAGES.filter((p) => pages.includes(p.key)).map((p) => p.label).join(', ') || 'nothing'
+  for (const c of changes) {
+    const team = r.rows.find((t: any) => t.id === c.team_id)?.name ?? 'a team'
+    await logAccountChange(q, {
+      actor,
+      account: { ...account, team_id: c.team_id },
+      summary: `${describeAccount(account)} can view on ${team}: ${words(c.after)} (was ${words(c.before)}).`,
     })
   }
 }

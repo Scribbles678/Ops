@@ -2,6 +2,9 @@
 
 Documentation for the Operations Scheduling Tool (scheduling-app-v2).
 
+**A change and its document go in the same commit**, and git checks it
+([TESTING.md](./TESTING.md)).
+
 **Each topic has exactly one home.** If something needs saying in two places, link
 instead of restating — the schedule builder was once documented in three files and
 all three drifted apart.
@@ -19,7 +22,7 @@ all three drifted apart.
 | **[UI-CLEANUP.md](./UI-CLEANUP.md)** | How a page is brought up to the standard, step by step; what's done, what's next, lessons |
 | **[STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md)** | The Staffing Outlook (Oct 2026): the coming days as the builder would staff them, what time off adds to a normal day, training gaps — how it's worked out and why | when it changes |
 | **[SITE-METRICS.md](./SITE-METRICS.md)** | Site Metrics (Oct 2026): Michael's decisions, who sees what, the data (contractor, start date, leaving reasons, protected sick time, planned / unplanned) and where it's entered, how every number is worked out, the CSV, what to do after deploying | when it changes |
-| **[ROLES.md](./ROLES.md)** | The six roles and what each can do, the server gates, team and site isolation, how to roll the roles out to an existing install | rarely |
+| **[ROLES.md](./ROLES.md)** | The seven roles and what each can do, the View only role and its pages, the server gates, team and site isolation, how to roll the roles out to an existing install | rarely |
 | **[RANCHER-DEPLOYMENT.md](./RANCHER-DEPLOYMENT.md)** | Production deployment on Rancher / Kubernetes, the release checklist (what to check before and after an update), "For IT" (HTTPS, `APP_URL`, backups, the move to a durable database, restoring, the managed CloudNativePG database), plus an architecture reference for IT Q&A | rarely |
 | **[DB-DATA-LOSS-INCIDENT.md](./DB-DATA-LOSS-INCIDENT.md)** | The Sep 2026 database loss: summary, what IT needs to check, how the Postgres image and the app bootstrap combine to turn an empty volume into a "fresh install", candidate causes, recovery options, timeline | during the incident |
 | **[HARDENING-ROADMAP.md](./HARDENING-ROADMAP.md)** | The plan for a durable deployment: StatefulSet + Retain storage, a bootstrap guard against silent re-init in production, backups, detection, versioned manifests, the persistence test. Storage and backups are written (`deploy/k8s/`), not yet applied | rarely |

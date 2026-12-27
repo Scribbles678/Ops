@@ -1,8 +1,8 @@
 import { query } from '../../utils/db'
-import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { requireView, getTeamFilter } from '../../utils/authorize'
 
 export default defineEventHandler(async (event) => {
-  const user = requireAuth(event)
+  const user = requireView(event, 'schedule')
   const teamId = getTeamFilter(user)
 
   let sql = `SELECT job_function_id, target_hours FROM target_hours WHERE 1=1`

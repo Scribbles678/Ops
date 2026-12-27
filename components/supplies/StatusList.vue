@@ -6,7 +6,7 @@
 <template>
   <div>
     <UiLoadState :state="state" :message="loadError" @retry="load" />
-    <p v-if="state === 'ready' && !outlook?.supplies.length" class="panel px-4 py-6 text-center text-sm text-gray-600">No supplies yet. Add them in Setup.</p>
+    <p v-if="state === 'ready' && !outlook?.supplies.length" class="panel px-4 py-6 text-center text-sm text-gray-600">No supplies yet.{{ viewOnly ? '' : ' Add them in Setup.' }}</p>
     <template v-else-if="state === 'ready' && outlook">
       <SuppliesListFilters v-model="filters" status :vendors="vendors" :matching="matching.length" :total="outlook.supplies.length" :help="help" />
 
@@ -66,6 +66,7 @@ const help = computed(() => [
 ])
 
 const toast = useToast()
+const { viewOnly } = useAuth()
 const filters = defineModel<ListFilters>({ required: true })
 
 // ---- Loading: the list never swaps for a spinner after its first load -------------

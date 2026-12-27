@@ -7,6 +7,8 @@
  * early app bootstrap (middleware runs before Nuxt context is ready).
  */
 
+import { isViewer } from '~/utils/roles'
+
 export interface AppUser {
   id: string
   email: string
@@ -18,6 +20,7 @@ export interface AppUser {
   is_site_manager: boolean
   is_team_lead: boolean
   is_supplies_coordinator: boolean
+  is_viewer: boolean
   is_display_user: boolean
   is_active: boolean
   employee_id: string | null
@@ -27,6 +30,8 @@ export interface AppUser {
   site_id?: string | null
   /** The account's own team. `team_id` is the one this session works in (migration 027). */
   home_team_id?: string | null
+  /** View only: the pages it may open on the team it's working in (utils/roles.ts, VIEW_PAGES). */
+  view_pages?: string[] | null
 }
 
 /** A team this account may work in (server/utils/teamMembership.ts). */
@@ -38,6 +43,8 @@ export interface TeamOption {
   /** The team's site (migration 029); null = not in a site yet. */
   site_id: string | null
   site_name: string | null
+  /** View only accounts: the pages they may open there. */
+  pages?: string[]
 }
 
 // Global reactive state - shallowRef avoids Nuxt context dependency
@@ -71,6 +78,8 @@ export const announceAuthChange = (u: { id: string; team_id: string | null } | n
 
 export const useAuth = () => {
   const isAuthenticated = computed(() => !!currentUser.value)
+  /** This account changes nothing: screens leave out every button and box that saves. The server refuses them too. */
+  const viewOnly = computed(() => isViewer(currentUser.value))
 
   /**
    * Fetch the current user from the server (validates JWT cookie).
@@ -109,15 +118,19 @@ export const useAuth = () => {
       // Check the browser kept the session cookie before calling this a sign-in. One
       // that drops it (cookies blocked, or an old build's HTTPS-only cookie on an
       // http:// address) looked signed in while every later call failed with 401.
+      let me: { user: AppUser; teams?: TeamOption[] }
       try {
-        myTeams.value = (await $fetch<{ teams?: TeamOption[] }>('/api/auth/me')).teams ?? []
+        me = await $fetch('/api/auth/me')
       } catch {
         throw new Error("Signed in, but this browser didn't keep the session, so nothing would load. Check that cookies aren't blocked for this site, or ask IT.")
       }
-      currentUser.value = data.user
+      // The whole account, as every later page load reads it: the site, and a View only
+      // account's pages, aren't in the sign-in reply.
+      myTeams.value = me.teams ?? []
+      currentUser.value = me.user
       sessionEnded.value = false
-      announceAuthChange(data.user)
-      return data.user
+      announceAuthChange(me.user)
+      return me.user
     } finally {
       authLoading.value = false
     }
@@ -173,6 +186,7 @@ export const useAuth = () => {
 
   return {
     user: currentUser,
+    viewOnly,
     myTeams,
     switchTeam,
     isAuthenticated,

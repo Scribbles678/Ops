@@ -96,7 +96,8 @@ export async function assertScheduleRowsOnTeam(
  *
  * An account with extra teams (migration 027) is changed only by a Super Admin or
  * a supervisor who works in EVERY one of its teams: Site B's supervisor can't
- * deactivate, demote or reset the regional supervisor who also runs Memphis.
+ * deactivate, demote or reset the regional supervisor who also runs Memphis. The teams a
+ * View only account can look at (migration 047) count the same.
  */
 export async function assertAccountManageable(actor: AuthUser, userId: unknown): Promise<void> {
   if (typeof userId !== 'string' || !UUID.test(userId)) {

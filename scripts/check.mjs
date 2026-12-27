@@ -1,6 +1,7 @@
 /**
  * Everything that can be checked without a person, in one command:  npm run check
  *
+ *   0. the documents: no dead links, nothing undocumented (scripts/check-docs.mjs)
  *   1. the stock math, against numbers worked out by hand (tests/supply-math.test.mjs)
  *   2. types: no more errors than there already are
  *   3. the real build
@@ -77,11 +78,13 @@ try {
   docker = run('docker', ['run', '-d', '--name', container, '-e', 'POSTGRES_PASSWORD=postgres', '-e', 'POSTGRES_DB=scheduling', '-p', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql/data', 'postgres:16-alpine',
     // Thrown away in a minute: in memory, and no waiting for a disk.
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
-  const [math, appTypes, serverTypes, build] = await Promise.all([
+  const [documents, math, appTypes, serverTypes, build] = await Promise.all([
+    run('node', ['scripts/check-docs.mjs']),
     run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
+  report('documents', documents.code === 0, documents.out)
   report('stock math and downloads', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]
@@ -131,12 +134,15 @@ try {
   if (seeded.some((s) => s.code)) report('mock data', false, seeded.map((s) => s.out).join('\n').slice(-1500))
   // Site Metrics needs the team to be in a site, which only a Super Admin decides.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH s AS (INSERT INTO sites (name) VALUES (\'Demo site\') RETURNING id) UPDATE teams SET site_id = s.id FROM s WHERE site_id IS NULL"'])
+  // An engineer who can only look at the schedule and the outlook of the team with people in it.
+  await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH u AS (INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, is_viewer) SELECT \'engineer\', \'engineer@mock.dc.example.com\', v.password_hash, \'Alex Kim\', t.id, true, true FROM user_profiles v, teams t WHERE v.email = \'viewer@mock.dc.example.com\' AND t.name = \'Default Team\' RETURNING id, team_id) INSERT INTO user_view_access (user_id, team_id, page) SELECT u.id, u.team_id, p FROM u, unnest(ARRAY[\'schedule\', \'staffing_outlook\']) p"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }
-  const [supplies, saves, metrics, access, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'access', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
+  const [supplies, saves, metrics, access, viewOnly, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'access', 'view-only', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
   report("Supplies' rules", supplies.code === 0, tests(supplies.out))
   report('everyday saves', saves.code === 0, tests(saves.out))
   report('Site Metrics, by hand', metrics.code === 0, tests(metrics.out))
   report('who can read what', access.code === 0, tests(access.out))
+  report('view only: only what was ticked, and nothing saved', viewOnly.code === 0, tests(viewOnly.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {
     const screens = await run('node', ['scripts/check-screens.mjs', '--base', url, '--password', NEW_INSTALL.ADMIN_PASSWORD])

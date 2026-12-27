@@ -3,7 +3,7 @@
  * On server: skip composables (useState/useRequestEvent cause "instance unavailable" in Nitro SSR).
  * On client: use useAuth for redirects.
  */
-import { roleOf, homePath } from '~/utils/roles'
+import { roleOf, homePath, mayOpen } from '~/utils/roles'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const publicRoutes = ['/login', '/display', '/reset-password']
@@ -46,6 +46,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
     to.path !== '/supplies' && !to.path.startsWith('/supplies/') && to.path !== '/settings'
   ) {
     return navigateTo('/supplies')
+  }
+
+  // View only: the pages ticked for it on this team, and its own account. Every other
+  // address, the display board included, goes back to where it starts.
+  if (user.value && to.path !== '/reset-password' && !mayOpen(user.value, to.path)) {
+    return navigateTo(homePath(user.value))
   }
 
   if (user.value && to.path === '/login') {

@@ -32,8 +32,9 @@
         <div>
           <dt class="font-medium text-gray-500">Role</dt>
           <dd class="mt-1">
-            <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(role)">
-              {{ roleLabel(role) }}
+            <span class="inline-flex items-center gap-1">
+              <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(role)">{{ roleLabel(role) }}</span>
+              <SettingsRoleHelp v-if="role" :role="role" person="you" :access="role === 'viewer' ? myTeams.map((t) => ({ ...t, pages: t.pages ?? [] })) : null" />
             </span>
             <p v-if="role" class="mt-1 text-xs text-gray-500">{{ roleDescription }}</p>
             <p v-else class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
@@ -117,7 +118,9 @@ const homeTeamName = computed(() => myTeams.value.find((t) => t.home)?.name ?? n
 const toast = useToast()
 
 const role = computed(() => roleOf(user.value))
-const roleDescription = computed(() => ROLES.find((r) => r.key === role.value)?.description ?? '')
+const roleDescription = computed(() =>
+  role.value === 'viewer' ? 'You can look at the pages you were given. Nothing you do here changes them.' : ROLES.find((r) => r.key === role.value)?.description ?? ''
+)
 
 // ---- Password ------------------------------------------------------------------
 const current = ref('')

@@ -44,7 +44,7 @@
         </div>
       </template>
       <p v-if="outlook.thinJobs.length" class="rounded-b-lg border-t border-gray-100 bg-gray-50 px-4 py-3 text-sm text-gray-700">
-        From the <NuxtLink to="/details?tab=training-matrix" class="font-semibold text-blue-700 underline">Training Matrix</NuxtLink>:
+        From the <template v-if="viewOnly">Training Matrix</template><NuxtLink v-else to="/details?tab=training-matrix" class="font-semibold text-blue-700 underline">Training Matrix</NuxtLink>:
         <template v-for="(t, i) in outlook.thinJobs" :key="t.name">
           <strong>{{ t.name }}</strong> ({{ t.trained }} of {{ t.target }} trained on shift at {{ hourLabel(t.hour) }}){{ i < outlook.thinJobs.length - 1 ? ', ' : '' }}
         </template>
@@ -100,6 +100,7 @@ import type { StaffingOutlook, TrainingNeed } from '~/utils/staffingOutlookTypes
 import { CAUSE_STYLE, dayShort, hourLabel } from '~/utils/staffingOutlookDisplay'
 
 const props = defineProps<{ outlook: StaffingOutlook }>()
+const { viewOnly } = useAuth()
 const emit = defineEmits<{ pick: [date: string] }>()
 
 /** The days listed per job before "…and N more" (a quarter can have dozens). */

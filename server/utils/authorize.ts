@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { roleOf, canLead, canManageTeam, canUseSupplies, canViewSiteMetrics } from '../../utils/roles'
+import { roleOf, canLead, canManageTeam, canUseSupplies, canView, isViewer, VIEW_PAGES, type ViewPage } from '../../utils/roles'
 
 export interface AuthUser {
   id: string
@@ -19,6 +19,7 @@ export interface AuthUser {
   is_site_manager: boolean
   is_team_lead: boolean
   is_supplies_coordinator: boolean
+  is_viewer: boolean
   is_display_user: boolean
   is_active: boolean
   employee_id: string | null
@@ -26,6 +27,10 @@ export interface AuthUser {
   team_timezone?: string | null
   /** The site of the team this session works in (teams.site_id, migration 029); null until a Super Admin sets one. */
   site_id?: string | null
+  /** View only (migration 047): the pages this account was given on the team it's working in. */
+  view_pages?: string[] | null
+  /** Set by requireView: the page this request is reading for. Without it a View only account gets no data at all. */
+  viewing?: ViewPage
 }
 
 /**
@@ -62,6 +67,8 @@ export function requireAuth(event: H3Event): AuthUser {
  *                      (Was requireAdmin until Sep 2026.)
  *   requireTeamLead    Team Lead or above — approvals, review notes, errors,
  *                      attendance points: the day-to-day running of the floor.
+ *
+ * View only accounts stand outside it too: requireView below, page by page, reads only.
  */
 export function requireSupervisor(event: H3Event): AuthUser {
   const user = requireAuth(event)
@@ -72,15 +79,33 @@ export function requireSupervisor(event: H3Event): AuthUser {
 }
 
 /**
- * Site Metrics (docs/SITE-METRICS.md): Supervisors, Site Managers and Super Admins.
- * Its reads scope by site with getSiteFilter, like Supplies.
+ * A READ that belongs to a page View only accounts can be given (VIEW_PAGES in
+ * utils/roles.ts). They pass when they were given `page` on the team they're working in;
+ * everyone else must pass `gate`, exactly as before. On a read with no requireView a View
+ * only account is refused: getTeamFilter and getSiteFilter throw without `viewing`.
+ * Never on a write — server/middleware/auth.ts refuses those before the route runs.
+ */
+export function requireView(event: H3Event, page: ViewPage, gate: (event: H3Event) => AuthUser = requireAuth): AuthUser {
+  const user = requireAuth(event)
+  if (!isViewer(user)) return gate(event)
+  if (!canView(user, page)) {
+    throw createError({ statusCode: 403, message: `This account can't open ${VIEW_PAGES.find((p) => p.key === page)!.label} on this team. Ask your supervisor for access.` })
+  }
+  return { ...user, viewing: page }
+}
+
+/**
+ * Site Metrics (docs/SITE-METRICS.md): Supervisors, Site Managers and Super Admins, and
+ * View only accounts given it (their own sites only). Scoped by site, like Supplies.
  */
 export function requireSiteMetrics(event: H3Event): AuthUser {
-  const user = requireAuth(event)
-  if (!canViewSiteMetrics(user)) {
-    throw createError({ statusCode: 403, message: 'Site Metrics is for Supervisors, Site Managers and Super Admins' })
-  }
-  return user
+  return requireView(event, 'site_metrics', (e) => {
+    const user = requireAuth(e)
+    if (!canManageTeam(user)) {
+      throw createError({ statusCode: 403, message: 'Site Metrics is for Supervisors, Site Managers and Super Admins' })
+    }
+    return user
+  })
 }
 
 export function requireTeamLead(event: H3Event): AuthUser {
@@ -103,6 +128,11 @@ export function requireSupplies(event: H3Event): AuthUser {
   return user
 }
 
+/** LOOKING at Supplies Management: everyone who works in it, and View only accounts given it. For its reads. */
+export function requireSuppliesView(event: H3Event): AuthUser {
+  return requireView(event, 'supplies', requireSupplies)
+}
+
 /**
  * An account with no role can do nothing. Enforced inside both team helpers
  * rather than in requireAuth, so /api/auth/me and change-password still work
@@ -114,6 +144,11 @@ function requireRole(user: AuthUser): void {
       statusCode: 403,
       message: 'Your account has no role assigned, so it cannot view or change anything. Ask your supervisor or a Super Admin to assign one.',
     })
+  }
+  // View only is closed unless the route opened itself with requireView, so a read
+  // nobody thought about stays shut.
+  if (isViewer(user) && !user.viewing) {
+    throw createError({ statusCode: 403, message: "This account is view only and doesn't include this." })
   }
 }
 
@@ -129,6 +164,11 @@ function requireTeamRole(user: AuthUser): void {
   if (roleOf(user) === 'supplies_coordinator') {
     throw createError({ statusCode: 403, message: 'A Supplies Coordinator account can use Supplies Management only.' })
   }
+}
+
+/** A View only account never saves anything, whatever page it's on. */
+export function refuseViewer(user: AuthUser): void {
+  if (isViewer(user)) throw createError({ statusCode: 403, message: "This account is view only, so it can't change anything." })
 }
 
 /**
@@ -210,6 +250,7 @@ export function readsAllTeams(user: AuthUser): boolean {
  * silently creating one.
  */
 export function getWriteTeamId(user: AuthUser): string {
+  refuseViewer(user)
   requireTeamRole(user)
   if (!user.team_id) {
     throw createError({
@@ -251,6 +292,7 @@ export function getSiteFilter(user: AuthUser): string {
  * name keeps reads and writes on their own helper, as with teams.
  */
 export function getWriteSiteId(user: AuthUser): string {
+  refuseViewer(user)
   requireRole(user)
   if (!user.team_id || !user.site_id) {
     throw createError({

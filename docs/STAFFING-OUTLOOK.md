@@ -15,7 +15,9 @@ https://claude.ai/artifact/TVdBanau26E6QDFauSNZUW).
 
 **Who:** `requireTeamLead` (Team Lead, Supervisor, Site Manager, Super Admin), for the team
 they're working in. The day view names who's off, as the PTO Calendar does — never which
-kind of time off: protected sick time reads "full day".
+kind of time off: protected sick time reads "full day". A **View only** account given the page
+([ROLES.md](./ROLES.md)) isn't told who is on leave, or that anyone is: `outlookForViewer`
+(`server/utils/boardView.ts`) lists them with everyone else off all day.
 
 ## How a day is worked out
 

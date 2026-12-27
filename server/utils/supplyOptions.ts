@@ -62,17 +62,17 @@ async function ensureSeeded(db: Queryable, siteId: string): Promise<void> {
   )
 }
 
-/** The site's options, in list order. */
-export async function siteOptions(db: Queryable, siteId: string): Promise<SupplyOption[]> {
-  await ensureSeeded(db, siteId)
+/** The site's options, in list order. `fill`: false only looks (View only accounts save nothing). */
+export async function siteOptions(db: Queryable, siteId: string, fill = true): Promise<SupplyOption[]> {
+  if (fill) await ensureSeeded(db, siteId)
   return (await db.query(
     'SELECT id, kind, name, sort_order FROM supply_options WHERE site_id = $1 ORDER BY kind, sort_order, lower(name)', [siteId]
   )).rows
 }
 
 /** Every list, each option with how many of the site's rows use it (the Settings window). */
-export async function listOptions(db: Queryable, siteId: string) {
-  const options = await siteOptions(db, siteId)
+export async function listOptions(db: Queryable, siteId: string, fill = true) {
+  const options = await siteOptions(db, siteId, fill)
   const out = Object.fromEntries(SUPPLY_OPTION_KINDS.map((k) => [k.key, []])) as unknown as Record<SupplyOptionKind, (SupplyOption & { used: number })[]>
   const used = new Map<string, number>()
   for (const { key } of SUPPLY_OPTION_KINDS) {

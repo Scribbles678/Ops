@@ -1,8 +1,9 @@
 import { query } from '../../utils/db'
-import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { requireView, getTeamFilter } from '../../utils/authorize'
+import { boardPerson, isLimited } from '../../utils/boardView'
 
 export default defineEventHandler(async (event) => {
-  const user = requireAuth(event)
+  const user = requireView(event, 'schedule')
   const teamId = getTeamFilter(user)
   const date = getRouterParam(event, 'date')
 
@@ -29,5 +30,6 @@ export default defineEventHandler(async (event) => {
   sql += ` ORDER BY sa.start_time`
 
   const result = await query(sql, params)
+  if (isLimited(user)) return result.rows.map((r: any) => ({ ...r, employee: boardPerson(r.employee) }))
   return result.rows
 })

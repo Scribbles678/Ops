@@ -48,6 +48,8 @@ scheduling-app-v2/
 │   │                          #   components/settings/. One user list and team list,
 │   │                          #   loaded once and shared by the Users and Teams tabs
 │   ├── pto-calendar.vue       # PTO calendar (week/month views) + request approval workflow
+│   ├── schedule/[date].vue    # View/Edit Schedule: one day's grid, hours by job, time off, swaps.
+│   │                          #   View only accounts get the same page with nothing to press
 │   ├── staffing-outlook.vue   # Staffing Outlook (home card, Oct 2026): the coming days as the
 │   │                          #   builder would staff them, and training gaps (STAFFING-OUTLOOK.md)
 │   ├── employee-overview.vue  # Employee Overview page (home card, Sep 2026). Employee and
@@ -87,9 +89,13 @@ scheduling-app-v2/
 │   │                          #   My account); renders nothing for a one-team account
 │   ├── TeamBar.vue            # "Working in <team>" across the top of every page for a
 │   │                          #   multi-team account (app.vue); tells other tabs after a switch
+│   ├── ViewOnlyNav.vue        # "Back to Home", or My account + Log out for a View only account
+│   │                          #   whose one page this is (Schedule, Staffing Outlook, Site Metrics)
 │   ├── settings/              # The Settings tabs (pages/settings.vue is the shell):
 │   │   ├── AccountTab.vue     #   My account — details, password, the team switcher
 │   │   ├── ExtraTeamsField.vue #  "More teams" in Create / Edit user (Super Admin only)
+│   │   ├── ViewAccessField.vue #  View only: site, team and a tick per page, in the same windows
+│   │   ├── RoleHelp.vue       #   the ⓘ beside a role (utils/roleHelp.ts)
 │   │   ├── RequestRulesTab.vue #  Request rules (one Save, all or nothing; leaving with
 │   │   │                      #   unsaved edits asks) + blocked dates (upcoming first)
 │   │   ├── UsersTab.vue       #   accounts: search, team filter, last signed in
@@ -236,7 +242,9 @@ scheduling-app-v2/
 │       │                      #   (READS), getWriteTeamId (WRITES), getSiteFilter (site-wide
 │       │                      #   READS: Supplies) — see Multi-Tenancy
 │       ├── teamMembership.ts  # which teams an account may work in (home + extra teams,
-│       │                      #   migration 027; Super Admin all; kiosk home only)
+│       │                      #   migration 027; Super Admin all; kiosk home only), and what a
+│       │                      #   View only account may open on each (047)
+│       ├── boardView.ts       # what the kiosk and View only accounts are sent about people
 │       ├── teamOwnership.ts   # assert*OnTeam: every id a write names is on the writer's
 │       │                      #   team; assertAccountManageable for User Management
 │       ├── teamTime.ts        # teamToday(): "today" at the team's site (teams.timezone).
@@ -286,9 +294,11 @@ scheduling-app-v2/
 │   ├── supplyCalendarEvents.ts # The calendars' entries: tones, icons, legend, delivery entries
 │   ├── csv.ts                 # SINGLE SOURCE for CSV downloads: csvEscape + downloadCsv (UTF-8
 │   │                          #   BOM, CRLF). Schedule export and the master supplies list
-│   ├── roles.ts               # SINGLE SOURCE for the five roles: roleOf (highest flag wins),
+│   ├── roles.ts               # SINGLE SOURCE for the seven roles: roleOf (highest flag wins),
 │   │                          #   flagsForRole (exactly one true), canLead, canManageTeam,
-│   │                          #   canUseSupplies, homePath (where a role lands / is kept)
+│   │                          #   canUseSupplies, homePath (where a role lands / is kept), and
+│   │                          #   VIEW_PAGES / canView / mayOpen (what View only may open)
+│   ├── roleHelp.ts            # What each role can do, in words, for the ⓘ beside a role
 │   ├── requestRuleSettings.ts # SINGLE SOURCE for the Request Rules a team can set: which
 │   │                          #   keys, what each accepts, the defaults. The Settings form
 │   │                          #   checks boxes with it and POST /api/team-settings refuses
@@ -307,7 +317,7 @@ scheduling-app-v2/
 │   └── database.types.ts      # TypeScript DB types (skeleton)
 ├── sql-schema/                # PostgreSQL table definitions + triggers + migrations
 │   ├── setup.sql              # Full schema bootstrap (applied once on empty DB)
-│   └── migrations/            # 001–046 incremental migrations (idempotent; no 009 — deleted)
+│   └── migrations/            # 001–047 incremental migrations (idempotent; no 009 — deleted)
 ├── scripts/
 │   ├── seed-first-user.js     # Creates initial admin user
 │   ├── seed-test-data.js      # Seeds a 50-person demo team. LOCAL ONLY — refuses a
@@ -392,8 +402,9 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 | **supply_counts** / **supply_count_lines** | A weekly count: site_id, due_date (the site's count day it's for; unique per site), count_date, started / finished by + name and when, finished_on, late_reason (no longer asked, Oct 2026); one open count per site (partial unique index). "Finished" now means **complete** — set by the save that counts the last line / adds the last note, cleared if a correction undoes that. Lines: supply, expected_qty (fixed when the count starts), counted_qty, note, counted_by/at, **first_counted_on** (034; the On time / Late badge). Changeable until a newer count starts. Migration 032 |
 | **supply_orders** / **supply_order_lines** / **supply_receipts** | An order to one vendor: ordered_on, po_number, confirmed_arrival, notes, received_on (set when every line has arrived), closed_on + closed_reason (both or neither), created / closed by + name. Lines: supply, qty_ordered, **price_paid**. Receipts: line, supply, qty, received_on, received_by — partial deliveries leave the rest open. Never deleted. Migration 032 |
 | **supply_order_date_changes** | order, old_date → new_date (NULL old = first confirmation), changed_by + name, changed_at — every change to an order's confirmed arrival date. Migration 032 |
-| **user_profiles** | email, username, password_hash, full_name, team_id (the **home** team — see `user_teams`), is_super_admin, is_admin (Supervisor), **is_team_lead** (migration 021), **is_supplies_coordinator** (migration 030), **is_site_manager** (migration 035), is_display_user (Kiosk), is_active, last_login, **employee_id** (optional FK to employees), **password_changed_at** (migration 026; a session token issued before it is refused). Exactly one role flag per account — see `utils/roles.ts` |
+| **user_profiles** | email, username, password_hash, full_name, team_id (the **home** team — see `user_teams`), is_super_admin, is_admin (Supervisor), **is_team_lead** (migration 021), **is_supplies_coordinator** (migration 030), **is_site_manager** (migration 035), **is_viewer** (View only, migration 047), is_display_user (Kiosk), is_active, last_login, **employee_id** (optional FK to employees), **password_changed_at** (migration 026; a session token issued before it is refused). Exactly one role flag per account — see `utils/roles.ts` |
 | **user_teams** | user_id, team_id — the EXTRA teams a Supervisor or Team Lead may also work in (migration 027); the home team is `user_profiles.team_id`. Read only through `server/utils/teamMembership.ts` |
+| **user_view_access** | user_id, team_id, page — one row per page a View only account may open on a team (migration 047); the pages are `VIEW_PAGES` in `utils/roles.ts`, not a CHECK. Read by `server/middleware/auth.ts` on every call and written only through `setViewAccess` in `server/utils/teamMembership.ts` |
 | **password_reset_tokens** | user_id, token_hash, expires_at, used_at (self-service reset) |
 | **employees** | first_name, last_name, is_active, shift_id (FK), **upi** (digits, unique per team, optional — migration 020; the kiosk "Check my requests" gate), team_id. Migration 036: **is_contractor**, **start_date** (NULL = not entered), **became_employee_on** (a contractor hired on). Read the two dates as text (`EMPLOYEE_DATES_AS_TEXT`, `server/utils/separations.ts`) |
 | **employee_separations** | team_id, employee_id (same-team composite FK, cascade), **last_day**, **reason** (CHECK; the list is `utils/separations.ts`), was_contractor, notes (≤ 500), **reactivated_on**, recorded_by + name. Written when someone is deactivated (a last day and reason are required), dated or removed on reactivation — `server/utils/separations.ts`. Migration 036; Site Metrics' attrition |
@@ -447,7 +458,7 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 The login endpoint always runs a bcrypt comparison (against a dummy hash when the email is unknown) so response timing doesn't leak whether an account exists.
 
 ### JWT payload
-The signed token carries: `id`, `email`, `username`, `full_name`, `team_id`, `is_admin`, `is_super_admin`, `is_team_lead`, `is_supplies_coordinator`, `is_display_user`, `is_active`, `employee_id`. `id`, `iat` and `team_id` are used. `team_id` is the team this session works in (the home team at sign-in, then whatever `POST /api/auth/switch-team` set), honoured only while the account may still work there — otherwise the session is signed out. Role flags and `is_active` are read from `user_profiles` on every call (see Auth Flow), so a change applies on the person's next click. The other claims are informational. Before Sep 2026 they were trusted, and a change waited for the next sign-in.
+The signed token carries: `id`, `email`, `username`, `full_name`, `team_id`, `is_admin`, `is_super_admin`, `is_team_lead`, `is_supplies_coordinator`, `is_viewer`, `is_display_user`, `is_active`, `employee_id`. `id`, `iat` and `team_id` are used. `team_id` is the team this session works in (the home team at sign-in, then whatever `POST /api/auth/switch-team` set), honoured only while the account may still work there — otherwise the session is signed out. Role flags and `is_active` are read from `user_profiles` on every call (see Auth Flow), so a change applies on the person's next click. The other claims are informational. Before Sep 2026 they were trusted, and a change waited for the next sign-in.
 
 ### Role Hierarchy
 | Role | Capabilities |
@@ -456,6 +467,7 @@ The signed token carries: `id`, `email`, `username`, `full_name`, `team_id`, `is
 | **Supervisor** | Team-scoped data + approvals + review material + Request Rules / blocked dates + **their team's accounts** (never a Super Admin's; Sep 2026) (was "Admin") |
 | **Team Lead / Coordinator** | Same as Supervisor minus changing Request Rules / blocked dates and accounts; Settings shows their own account and the Request rules **view only** (Oct 2026) |
 | **Supplies Coordinator** | Supplies Management only (Oct 2026, [SUPPLIES.md](./SUPPLIES.md)); locked to `/supplies` plus My account; every team read and write refuses them |
+| **View only** | The pages ticked for them, per team (Schedule, Staffing Outlook, Supplies, Site Metrics); saves nothing — refused in `server/middleware/auth.ts` before any route runs (Dec 2026) |
 | **Kiosk** | Locked to `/display`; submits requests and looks them up by UPI |
 
 Exactly one role per account; **no role = no access** (kept on `/settings` until their supervisor or a Super Admin assigns one).
@@ -476,7 +488,7 @@ See `ROLES.md` for the full permission matrix.
 - **Orphaned `team_id = NULL` rows are a real hazard.** Rows created before team stamping (or by a migration that didn't match the install's team name — see migration 009) are invisible to every team-scoped read. Since Aug 2026 they are invisible to super admins too, so an install that still has them will see that data simply **disappear** rather than pollute aggregates. Count them per install BEFORE deploying a team-scoping change. Fixing them is a **per-install data repair**, not a shipped migration — on a single-team install you can adopt NULL rows into that team and dedup; on a multi-team install you must scope NULL rows to the correct team by hand. Do this directly against the target DB (backup first, single transaction), never as an auto-applied migration that blindly stamps NULL → one team.
 - **Ids a write names must be on the writer's team.** A body's `employee_id`, `job_function_id` or `shift_id` was stored as sent until Sep 2026, so one team could file a request for another site's employee (which then auto-approved into that site), put another team's people on its board, or point its rows at another team's shifts. Every such write now checks with the helpers in `server/utils/teamOwnership.ts` (400 / 404 when an id isn't on the team), and upserts keyed on a unique id carry `ON CONFLICT … DO UPDATE … WHERE t.team_id = EXCLUDED.team_id` so they can't overwrite another team's row. Deletes and updates by id include `AND team_id = $n`.
 - **The database enforces the same (migration 024):** composite foreign keys `(ref_id, team_id) → parent(id, team_id)` on 27 references refuse a row whose person, job or shift is on another team, and `team_id` is NOT NULL on the team tables. Rows that already broke the rule were left in place (the key stays NOT VALID and the boot log warns), never rewritten.
-- **The kiosk only reads the board and files requests.** Every other route is `requireTeamLead` (schedule and time-off writes, swaps, required assignments, targets, request lists, the Employee Overview), and the employee list it reads has no UPIs.
+- **The kiosk only reads the board and files requests.** Every other route is `requireTeamLead` (schedule and time-off writes, swaps, required assignments, targets, request lists, the Employee Overview), and what it reads about people goes through `server/utils/boardView.ts`: names, shifts and times off, never a UPI, a note, a start date or how long a leave runs. A new read the board makes must use it too (`tests/access.test.mjs` checks). Until Dec 2026 the shift swaps feed sent whole employee rows, UPI included, and the time-off feed sent notes.
 - **"Today" is per team.** Sites span US time zones and the pod runs on UTC, which names tomorrow from 7 pm Central. Server code takes the site's date from `teamToday(db, teamId)` (`server/utils/teamTime.ts`, `teams.timezone`); the display board uses `team_timezone` from `/api/auth/me`. Never `new Date()`, `toISOString()` or `CURRENT_DATE` for a calendar date.
 - **User Management:** a Super Admin reads and manages every team's accounts (`readsAllTeams`); a supervisor, their own team's, except Super Admins, and can't move an account or grant Super Admin (`assertAccountManageable`). Nobody can deactivate themselves or change their own role. See `ROLES.md` → Who manages accounts.
 - Enforcement is in the API plus the 024 foreign keys, not database RLS (legacy `rls-policies.sql` is from an earlier Supabase prototype and is not used)
@@ -667,6 +679,7 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 044-request-for-whom | `purchase_requests.requested_for` (text NULL, CHECK 1–120) — who a requested item is for; required on new requests by the server, none on older ones. Additive; multi-team safe. |
 | 045-supply-corrections | `supply_count_lines.stock_on` / `stock_at` (when the counted amount is true, apart from `first_counted_on`, the On time badge); `supply_receipts.voided_*` + `void_reason` (a corrected delivery is voided, never erased — **every read must say `voided_at IS NULL`**); `request_id` on `supply_orders` and `supply_receipts` (one press, one record); `supply_order_suggestions.estimated`; new `supply_closed_days` (site_id, day, name). Fills `stock_on` / `stock_at` once for lines already counted (marker `045-stock-on`). Additive; multi-team safe. |
 | 046-supply-battery | `sites.supply_weeks_per_bar` (numeric(3,1) NOT NULL DEFAULT 1, CHECK 0.5–12): how many weeks of stock one bar of the battery on Supplies → Stock stands for. Constant default, no rewrite; only how a list looks. Additive; multi-team safe. |
+| 047-view-only-role | `user_profiles.is_viewer` (NOT NULL DEFAULT false) and `user_view_access (user_id, team_id, page)`, empty — the View only role ([ROLES.md](./ROLES.md)). Nobody's access changes on deploy; deleting a team or an account removes its rows. Additive; multi-team safe. |
 | 048-attrition-over | `sites.attrition_over` (text NOT NULL DEFAULT `last_12_months`, CHECK, or `year_to_date`) — what Site Metrics' attrition rate covers ([SITE-METRICS.md](./SITE-METRICS.md)). Every site starts on the last 12 months. Additive; multi-team safe. |
 
 ---

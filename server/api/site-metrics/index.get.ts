@@ -14,6 +14,9 @@ import type { SiteMetricsPage } from '../../../utils/siteMetricsTypes'
  * 2026), read-only. That's safe to open up because it's counts, rates and team names only,
  * never anyone's name. Without it, the site of the session's team. ?team: one team at that
  * site; every number is then that team's.
+ *
+ * A View only account (utils/roles.ts, VIEW_PAGES) sees only the sites of the teams it was
+ * given this page on.
  */
 export default defineEventHandler(async (event): Promise<SiteMetricsPage> => {
   const user = requireSiteMetrics(event)
@@ -37,6 +40,14 @@ export default defineEventHandler(async (event): Promise<SiteMetricsPage> => {
     })
   }
   const teamId = asked(team, 'team')
+  // null = every site.
+  const onlySites = !user.viewing ? null : (await query<any>(
+    `SELECT DISTINCT t.site_id FROM user_view_access v JOIN teams t ON t.id = v.team_id
+     WHERE v.user_id = $1 AND v.page = 'site_metrics' AND t.site_id IS NOT NULL`, [user.id]
+  )).rows.map((r) => r.site_id as string)
+  if (onlySites && !onlySites.includes(siteId)) {
+    throw createError({ statusCode: 403, message: "This account can't open Site Metrics for that site." })
+  }
 
   // "Today" on the shown site's clock (teams.timezone): the team asked for, else the site's
   // first team; a site with no teams yet uses the viewer's.
@@ -48,7 +59,7 @@ export default defineEventHandler(async (event): Promise<SiteMetricsPage> => {
 
   const [metrics, sites] = await Promise.all([
     getSiteMetrics({ query }, { siteId, teamId, from, to, today }),
-    query<any>('SELECT id, name FROM sites ORDER BY name'),
+    query<any>('SELECT id, name FROM sites WHERE $1::uuid[] IS NULL OR id = ANY($1::uuid[]) ORDER BY name', [onlySites]),
   ])
   return {
     ...metrics,
