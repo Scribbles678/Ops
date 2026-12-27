@@ -34,11 +34,15 @@ const fill = (o: SupplyOrder) => o.lines.map((line) => {
   return { line, due, qty: due as number | null }
 })
 const lines = ref(fill(props.order))
-// Someone else recorded a delivery meanwhile: start again from what's still due.
-watch(() => props.order, (o) => { lines.value = fill(o) })
 const requestId = newRequestId()
 const busy = ref(false)
 const error = ref('')
+// Someone else recorded a delivery meanwhile: start again from what's still due now, and
+// say so. A refresh that changes nothing (back from another app) leaves what was typed.
+watch(() => props.order.lines.map((l) => `${l.id} ${l.qty_ordered} ${l.qty_received}`).join(), () => {
+  lines.value = fill(props.order)
+  error.value ||= 'Someone else changed this order meanwhile. The amounts are what is still due now: check them.'
+})
 const save = async () => {
   busy.value = true
   error.value = ''

@@ -203,7 +203,7 @@ export function useBoxSave<T>(opts: BoxSaveOptions<T>) {
       const b = s.boxes[key]
       if (!b) return
       b.rejected = undefined
-      if (!eq(b.committed, b.draft) || extra !== undefined) { b.typedAt = new Date().toISOString(); b.extra = extra }
+      if (!eq(b.committed, b.draft) || extra !== undefined || !b.base) { b.typedAt = new Date().toISOString(); b.extra = extra }
       b.committed = b.draft
       if (!eq(b.committed, b.saved)) b.base ??= { was: b.saved }
       b.owner = s.opts.keep?.()

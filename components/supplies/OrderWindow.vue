@@ -144,13 +144,15 @@ const send = async (request: () => Promise<SupplyOrder>, done: string, fallback:
 
 // ---- Change: only what's different is sent, so an old window can't undo someone else's change ----
 const form = reactive({ ordered_on: '', po_number: '', notes: '', lines: [] as { line: SupplyOrder['lines'][number]; qty: number | null; price: number | string }[] })
+/** The order as it was when Change was pressed: what's compared, so a refresh meanwhile can't make an old value look like a change. */
+let opened = props.order
 const startEdit = () => {
-  const o = props.order
+  const o = opened = props.order
   Object.assign(form, { ordered_on: o.ordered_on, po_number: o.po_number ?? '', notes: o.notes ?? '', lines: o.lines.map((line) => ({ line, qty: line.qty_ordered, price: line.price_paid ?? '' })) })
   mode.value = 'edit'
 }
 const saveEdit = async () => {
-  const o = props.order
+  const o = opened
   const body: Record<string, unknown> = {}
   if (form.ordered_on !== o.ordered_on) body.ordered_on = form.ordered_on
   if (form.po_number !== (o.po_number ?? '')) body.po_number = form.po_number
