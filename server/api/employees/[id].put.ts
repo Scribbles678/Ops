@@ -4,7 +4,7 @@ import { normalizeUpi, isUpiTaken, upiTakenError } from '../../utils/upi'
 import { assertShiftOnTeam } from '../../utils/teamOwnership'
 import { teamToday } from '../../utils/teamTime'
 import {
-  EMPLOYEE_DATES_AS_TEXT, optionalNearDate, readSeparationInput, recordSeparation, reopenSeparation,
+  EMPLOYEE_DATES_AS_TEXT, optionalStartDate, readSeparationInput, recordSeparation, reopenSeparation,
 } from '../../utils/separations'
 
 export default defineEventHandler(async (event) => {
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   if (shiftSent) await assertShiftOnTeam(shift_id, teamId)
   // Site Metrics fields (migration 036): contractor or employee, and the start date.
   const startSent = sent('start_date')
-  const startDate = startSent ? optionalNearDate(body.start_date, 'Start date') : null
+  const startDate = startSent ? optionalStartDate(body.start_date, 'Start date') : null
   if (sent('is_contractor') && typeof body.is_contractor !== 'boolean') {
     throw createError({ statusCode: 400, message: 'is_contractor must be true or false' })
   }
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
       const contractorChanged = sent('is_contractor') && body.is_contractor !== current.is_contractor
       const isContractor: boolean = contractorChanged ? body.is_contractor : current.is_contractor
       const becameEmployeeOn = contractorChanged && !isContractor
-        ? optionalNearDate(body.became_employee_on, 'Became an employee on') ?? today
+        ? optionalStartDate(body.became_employee_on, 'Became an employee on') ?? today
         : null
 
       // Leaving the team needs a last day and a reason; coming back reopens the record.

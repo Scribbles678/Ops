@@ -13,7 +13,6 @@ all three drifted apart.
 
 | Doc | Covers | Changes |
 |---|---|---|
-| **[PROJECT-STORY.md](./PROJECT-STORY.md)** | The non-technical account: what the tool is and why, who built it and how, the timeline, getting it into production with IT (incl. the Sep 2026 incident and the managed-database move), results, where it stands. For managers, interviews, a resume | at milestones |
 | **[CONTEXT.md](./CONTEXT.md)** | Architecture, directory map, data model, auth & multi-tenancy, DB triggers, migrations ledger, env vars, deployment/bootstrap | slowly |
 | **[SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md)** | The builder engine: pipeline, cost function and weights, `staffing_priority`, the two block minimums, the review modal, how to validate a change | often |
 | **[PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md)** | PTO hours model, the shared modules, auto-approval rules and settings keys, `pto_days` storage conventions, PTO calendar, the kiosk UPI lookup, the change log, Employee Overview, attendance points, performance tracking | often |
@@ -30,7 +29,6 @@ all three drifted apart.
 
 ## Where to start
 
-- **Describing the project to someone (manager, interview, resume)?** [PROJECT-STORY.md](./PROJECT-STORY.md).
 - **New to the project?** [CONTEXT.md](./CONTEXT.md).
 - **Working on the schedule builder?** [SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md) — the two focus areas of this app are the builder and PTO.
 - **Working on PTO, requests or availability?** [PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md).
