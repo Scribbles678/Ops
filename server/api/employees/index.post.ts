@@ -2,7 +2,7 @@ import { query } from '../../utils/db'
 import { requireTeamLead, getWriteTeamId } from '../../utils/authorize'
 import { normalizeUpi, isUpiTaken, upiTakenError } from '../../utils/upi'
 import { assertShiftOnTeam } from '../../utils/teamOwnership'
-import { EMPLOYEE_DATES_AS_TEXT, optionalNearDate } from '../../utils/separations'
+import { EMPLOYEE_DATES_AS_TEXT, optionalStartDate } from '../../utils/separations'
 
 export default defineEventHandler(async (event) => {
   const user = requireTeamLead(event)
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const { first_name, last_name, shift_id, is_active = true } = body
   const upi = normalizeUpi(body.upi)
   // Site Metrics fields (migration 036).
-  const startDate = optionalNearDate(body.start_date, 'Start date')
+  const startDate = optionalStartDate(body.start_date, 'Start date')
   const isContractor = body.is_contractor === true
 
   if (!first_name?.trim() || !last_name?.trim()) {

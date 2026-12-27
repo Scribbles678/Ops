@@ -31,14 +31,17 @@ test('team setup: shifts, jobs, people, training', { skip }, async () => {
   made.pick = ok(await lead('POST', '/api/job-functions', { name: 'Pick', color_code: '#22AA66', productivity_rate: 42 })).id
   made.pack = ok(await lead('POST', '/api/job-functions', { name: 'Pack' })).id
   // Accents and an apostrophe, all the way there and back.
-  const p = ok(await lead('POST', '/api/employees', { first_name: 'Zoë', last_name: "O'Brien-Núñez", shift_id: made.shift, upi: '90001', start_date: day(-300) }))
+  const p = ok(await lead('POST', '/api/employees', { first_name: 'Zoë', last_name: "O'Brien-Núñez", shift_id: made.shift, upi: '90001', start_date: '2009-06-15' }))
   made.zoe = p.id
-  eq(p.start_date, day(-300))
+  eq(p.start_date, '2009-06-15')
   made.sam = ok(await lead('POST', '/api/employees', { first_name: 'Sam', last_name: 'Lee', shift_id: made.shift })).id
   eq((await lead('POST', '/api/employees', { first_name: 'Copy', last_name: 'Cat', upi: '90001' })).status, 409)
   assert.deepEqual(ok(await lead('POST', `/api/employees/${made.zoe}/training`, { add: [made.pick, made.pack] })).job_function_ids.sort(), [made.pick, made.pack].sort())
   ok(await lead('POST', `/api/employees/${made.sam}/training`, { add: [made.pick] }))
   ok(await lead('PUT', `/api/employees/${made.zoe}`, { shift_id: made.late }))
+  // Long service is fine; a year typed wrong is not, and changes nothing.
+  for (const start_date of ['0219-06-15', '1909-06-15', '2099-01-01', '2024-02-30']) eq((await lead('PUT', `/api/employees/${made.sam}`, { start_date })).status, 400, start_date)
+  eq(ok(await lead('PUT', `/api/employees/${made.sam}`, { start_date: '1998-03-02' })).start_date, '1998-03-02')
   const back = ok(await lead('GET', '/api/employees')).find((e) => e.id === made.zoe)
   assert.deepEqual([back.first_name, back.last_name, back.shift_id], ['Zoë', "O'Brien-Núñez", made.late])
   ok(await lead('POST', '/api/staffing-targets', { items: [{ job_function_id: made.pick, hour_start: '08:00:00', headcount: 2 }] }))
