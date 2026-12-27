@@ -24,7 +24,7 @@ interface Queryable {
 export const EMPLOYEE_DATES_AS_TEXT =
   'start_date::text AS start_date, became_employee_on::text AS became_employee_on'
 
-/** How far from today a last day or start date may be, either way. */
+/** How far from today a last day may be, either way, and a start date ahead. */
 const MAX_DAYS_FROM_TODAY = 730
 const MS_PER_DAY = 86_400_000
 
@@ -39,9 +39,18 @@ export function assertNearDate(value: unknown, field: string): string {
   return value
 }
 
-/** A date box that may be cleared: '' or null → null, else a near date. */
-export const optionalNearDate = (value: unknown, field: string): string | null =>
-  value == null || value === '' ? null : assertNearDate(value, field)
+/** Nobody working today started before this; a year typed wrong ("0219", "1016") did. */
+const EARLIEST_START = '1960-01-01'
+
+/** The day someone started, or became an employee: may be cleared ('' or null → null), any year back, two ahead at most. */
+export function optionalStartDate(value: unknown, field: string): string | null {
+  if (value == null || value === '') return null
+  if (isCalendarDate(value) && value < new Date().toISOString().slice(0, 10)) {
+    if (value < EARLIEST_START) throw createError({ statusCode: 400, message: `${field}: check the year in ${value}.` })
+    return value
+  }
+  return assertNearDate(value, field)
+}
 
 export interface SeparationInput {
   last_day: string
