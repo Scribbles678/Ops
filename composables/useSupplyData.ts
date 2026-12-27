@@ -231,6 +231,8 @@ export interface SupplyOutlook {
   below_min_no_delivery: string | null
   runs_out_no_delivery: string | null
   runs_out_working_days: number | null
+  /** Working days what's on hand lasts, not counting what's coming; 0 when out. */
+  lasts_days: number | null
   /** When on hand + on order comes down to min: the day to order by. */
   order_by: string | null
   /** A better min when this one is too low for the vendor's lead time. */
@@ -261,6 +263,8 @@ export interface Outlook {
   today: string
   work_days: number[]
   closed_days: string[]
+  /** What one bar of the battery on Stock stands for. */
+  weeks_per_bar: number
   supplies: SupplyOutlook[]
   open_orders: OpenOrderOutlook[]
   summary: { below_min: number; critical: number; order_now: number; unknown: number; overdue_deliveries: number }

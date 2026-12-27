@@ -250,6 +250,18 @@ test('closed days: a Supervisor sets them, usage skips them', { skip }, async ()
   ok(await boss('PUT', '/api/supply-settings', { remove_closed_day: d }))
 })
 
+test('what a battery bar stands for: a Supervisor picks it, and it is only for this site', { skip }, async () => {
+  eq(ok(await coord('GET', '/api/supply-outlook')).weeks_per_bar, 1)
+  eq((await coord('PUT', '/api/supply-settings', { weeks_per_bar: 2 })).status, 403)
+  for (const bad of [0, 5, 1.7, '2', null]) eq((await boss('PUT', '/api/supply-settings', { weeks_per_bar: bad })).status, 400)
+  const saved = ok(await boss('PUT', '/api/supply-settings', { weeks_per_bar: 0.5 }))
+  eq(saved.weeks_per_bar, 0.5)
+  assert.match(await lastLog(), /one bar of the stock battery from 1 week to half a week/)
+  eq(ok(await coord('GET', '/api/supply-outlook')).weeks_per_bar, 0.5)
+  eq((await one('SELECT count(*)::int AS n FROM sites WHERE supply_weeks_per_bar <> 1')).n, 1)
+  ok(await boss('PUT', '/api/supply-settings', { weeks_per_bar: 1 }))
+})
+
 test('a min too low for the vendor suggests a better one', { skip }, async () => {
   ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 100 }))
   // Enough for the vendor's lead time plus the five working days between counts, at 100 a day.

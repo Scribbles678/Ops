@@ -162,7 +162,7 @@ scheduling-app-v2/
 │   └── scheduleEngineV2/     # The schedule engine (types, slots, prepare, engine)
 ├── sql-schema/
 │   ├── setup.sql             # Full database schema (applied once on empty DB)
-│   ├── migrations/           # 001–045 incremental migrations (applied on boot; no 009)
+│   ├── migrations/           # 001–046 incremental migrations (applied on boot; no 009)
 │   └── ...                   # Individual table schemas for reference
 ├── scripts/
 │   ├── seed-first-user.js    # Create initial admin account

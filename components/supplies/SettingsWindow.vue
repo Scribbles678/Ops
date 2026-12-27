@@ -1,7 +1,7 @@
 <!--
   Supplies → Settings (docs/SUPPLIES.md): the site's weekly count day, the days it works and
-  the days it's closed (Supervisors and up change them; the coordinator sees them), and the
-  site's own dropdown lists: units, categories and ways to order. Everything saves at once
+  the days it's closed, and what one bar of the battery on Stock stands for (Supervisors and
+  up change them; the coordinator sees them), and the site's own dropdown lists: units, categories and ways to order. Everything saves at once
   and goes into the change log. Renaming a list entry renames it wherever it's used; one in
   use can't be removed. Opened from the Supplies header, and from the supply and vendor
   windows (layer="top" there, so it sits above them).
@@ -11,7 +11,7 @@
     <UiLoadState :state="state" :message="loadError" @retry="load" />
     <div v-if="state === 'ready' && settings" ref="body" class="space-y-5">
       <p v-if="!settings.can_edit" class="text-sm text-gray-700">
-        Counts are due every {{ settings.count_day }}, next on {{ dayLabel(settings.next_due_date) }}. The site works {{ workDayNames }}. Only a supervisor can change this or the closed days.
+        Counts are due every {{ settings.count_day }}, next on {{ dayLabel(settings.next_due_date) }}. The site works {{ workDayNames }}. Each battery bar on Stock is {{ weeksText(settings.weeks_per_bar) }} of stock. Only a supervisor can change these or the closed days.
       </p>
       <template v-else>
         <div>
@@ -39,6 +39,15 @@
           <p class="mt-1 text-[13px] text-gray-600">Supplies are only used on these days.</p>
           <UiSaveStatus v-if="site.stateOf('work_days') !== 'idle'" :state="site.stateOf('work_days')" :message="site.messageOf('work_days')" label="Working days" :retryable="site.retryableOf('work_days')" undoable @retry="site.retry('work_days')" @undo="site.undo('work_days')" />
         </fieldset>
+
+        <div>
+          <label for="supply-bar-weeks" class="field-label">Each battery bar on Stock is</label>
+          <select id="supply-bar-weeks" class="field sm:w-44" :value="site.draftOf('weeks_per_bar')" @change="saveSite('weeks_per_bar', ($event.target as HTMLSelectElement).value)">
+            <option v-for="n in BAR_WEEKS" :key="n" :value="String(n)">{{ capital(weeksText(n)) }}</option>
+          </select>
+          <p class="mt-1 text-[13px] text-gray-600">A full battery, {{ BATTERY_BARS }} bars, is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * BATTERY_BARS) }} of stock or more.</p>
+          <UiSaveStatus v-if="site.stateOf('weeks_per_bar') !== 'idle'" :state="site.stateOf('weeks_per_bar')" :message="site.messageOf('weeks_per_bar')" label="Battery bar" :retryable="site.retryableOf('weeks_per_bar')" undoable @retry="site.retry('weeks_per_bar')" @undo="site.undo('weeks_per_bar')" />
+        </div>
       </template>
 
       <!-- The longer lists, one open at a time -->
@@ -115,7 +124,7 @@
 <script setup lang="ts">
 import { useSupplyData, type SupplyOption } from '~/composables/useSupplyData'
 import { SUPPLY_OPTION_KINDS, type SupplyOptionKind } from '~/utils/supplyOptions'
-import { WEEKDAY_NAMES, dayLabel } from '~/utils/supplyMath'
+import { BAR_WEEKS, BATTERY_BARS, WEEKDAY_NAMES, dayLabel, weeksText } from '~/utils/supplyMath'
 import { countText, errorText } from '~/utils/supplyFormat'
 import { toLocalISO } from '~/utils/localDate'
 
@@ -129,7 +138,7 @@ const emit = defineEmits<{
 const { supplyOptions, settingsVersion, loadOptions, loadSupplies, loadVendors } = useSupplyData()
 
 interface ClosedDay { day: string; name: string }
-interface Settings { count_weekday: number; count_day: string; next_due_date: string; work_days: number[]; closed_days: ClosedDay[]; can_edit: boolean }
+interface Settings { count_weekday: number; count_day: string; next_due_date: string; work_days: number[]; weeks_per_bar: number; closed_days: ClosedDay[]; can_edit: boolean }
 const settings = ref<Settings | null>(null)
 
 // Fresh on every open: what uses each entry changes as supplies are saved.
@@ -142,6 +151,7 @@ const load = async () => {
     settings.value = got
     site.init('count_weekday', String(got.count_weekday))
     site.init('work_days', daysKey(got.work_days))
+    site.init('weeks_per_bar', String(got.weeks_per_bar))
     state.value = 'ready'
   } catch (err: any) {
     if (err?.statusCode === 401) return
@@ -162,14 +172,16 @@ const put = (body: Record<string, unknown>) => {
   return next
 }
 
-// ---- The count day and the working days: they save on their own (useBoxSave) ----------------------
+// ---- The count day, the working days and the battery: they save on their own (useBoxSave) ----------------------
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
 const daysKey = (days: number[]) => WEEK.filter((i) => days.includes(i)).join()
-type SiteBox = 'count_weekday' | 'work_days'
+type SiteBox = 'count_weekday' | 'work_days' | 'weeks_per_bar'
+const BOX_LABEL: Record<SiteBox, string> = { count_weekday: 'the count day', work_days: 'the working days', weeks_per_bar: 'the battery bar' }
+const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 const site = useBoxSave<string>({
   namespace: 'supply-settings',
-  label: (key) => (key === 'count_weekday' ? 'the count day' : 'the working days'),
-  save: (key, value) => put(key === 'count_weekday' ? { count_weekday: Number(value) } : { work_days: value.split(',').map(Number) }),
+  label: (key) => BOX_LABEL[key as SiteBox],
+  save: (key, value) => put({ [key]: key === 'work_days' ? value.split(',').map(Number) : Number(value) }),
 })
 const saveSite = (key: SiteBox, value: string) => {
   site.setDraft(key, value)

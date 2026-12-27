@@ -83,7 +83,7 @@ const STATUS_WORDS: Record<string, string> = {
   ok: 'OK',
   unknown: 'Not counted, or no daily usage',
 }
-const SORT_WORDS: Record<string, string> = { runs_out: 'Runs out soonest first', name: 'By name' }
+const SORT_WORDS: Record<string, string> = { runs_out: 'Lasts the shortest first', name: 'By name' }
 </script>
 
 <script setup lang="ts">

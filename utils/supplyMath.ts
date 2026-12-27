@@ -341,6 +341,23 @@ export function suggestedMin(p: { min: number; dailyUsage: number; leadDays: num
   return Math.ceil(round2(p.dailyUsage * (p.leadDays + (p.days ?? DEFAULT_SITE_DAYS).weekdays.length)))
 }
 
+/**
+ * How many working days what's on hand lasts, nothing else arriving: 0 when out, null when
+ * none is used (or nobody said how much). The same day the projection runs out without a delivery (runsOutNoDelivery).
+ */
+export const lastsDays = (onHand: number, dailyUsage: number | null): number | null =>
+  onHand <= 0 ? 0 : !dailyUsage ? null : Math.ceil(Math.round((onHand / dailyUsage) * 1e6) / 1e6)
+
+// ---- The battery on Stock: four bars of so many weeks each (sites.supply_weeks_per_bar, migration 046) ----
+export const BATTERY_BARS = 4
+/** What a Supervisor can pick for one bar. */
+export const BAR_WEEKS: readonly number[] = [0.5, 1, 2, 3, 4]
+export const DEFAULT_BAR_WEEKS = 1
+export const weeksText = (n: number): string => (n === 0.5 ? 'half a week' : `${n} week${n === 1 ? '' : 's'}`)
+/** The bars lit. A bar stays lit until its last day is used, so only what's out is empty. A week is the days the site works. */
+export const batteryBars = (lasts: number, weeksPerBar: number, daysPerWeek: number): number =>
+  Math.min(BATTERY_BARS, Math.ceil(lasts / (weeksPerBar * daysPerWeek)))
+
 /** Severity for sorting "most urgent first": lower is more urgent. */
 export const STATUS_RANK: Record<string, number> = { critical: 0, order_now: 1, on_order: 2, order_soon: 3, ok: 4, unknown: 5 }
 

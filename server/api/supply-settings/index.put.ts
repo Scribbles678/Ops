@@ -4,9 +4,10 @@ import { teamToday } from '../../utils/teamTime'
 import { countSettings, saveSupplySettings } from '../../utils/supplyCounts'
 
 /**
- * Change the site's weekly count day and/or the days it works — SUPERVISORS AND SUPER
+ * Change the site's weekly count day, the days it works, its closed days and what one bar of
+ * the battery on Stock stands for — SUPERVISORS AND SUPER
  * ADMINS ONLY (the Supplies Coordinator sees them, read-only). Body: { count_weekday?:
- * 0–6, work_days?: [0–6, …] } (0 = Sunday). Each change is logged.
+ * 0–6, work_days?: [0–6, …], weeks_per_bar?: 0.5–4, … } (0 = Sunday). Each change is logged.
  */
 export default defineEventHandler(async (event) => {
   const user = requireSupervisor(event)

@@ -338,10 +338,11 @@ set; each site's list starts as Ariba, Email, Website, and its existing UofM and
 lists are left as they are), **042** (packaging: cases per pallet and what the vendor sells
 it by — every supply starts selling by its UofM, so nothing changes until someone sets it),
 **043** (To order, empty), **044** (who a purchase request is for — older requests have
-none) and **045** (correcting a delivery, closed days, recounts: new columns and an empty
+none), **045** (correcting a delivery, closed days, recounts: new columns and an empty
 table; it fills two of the new columns once from counts already there; going back to an older
 image afterwards is safe, except that the older one counts a corrected delivery twice, the
-wrong entry and the right one) ship with the Supplies screens and are additive too. Then:
+wrong entry and the right one) and **046** (what one bar of the stock battery stands for, 1 week
+until a Supervisor changes it) ship with the Supplies screens and are additive too. Then:
 
 3. In Settings → Users, create each site's coordinator with the role **Supplies
    Coordinator** (home team: any team at the site). Supervisors see a new **Supplies

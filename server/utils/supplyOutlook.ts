@@ -15,7 +15,7 @@ import { listOrders } from './supplyOrders'
 import { countSchedule } from './supplyCounts'
 import {
   expectedOnHand, inCount, projectSupply, assessSupply, suggestedMin, planningLeadTime, addWorkingDays, addDaysISO, daysBetween,
-  workingDaysBetween, PROJECTION_DAYS, STATUS_RANK, type Arrival, type Projection, type SiteDays, type StockCount, type StockReceipt,
+  workingDaysBetween, lastsDays, PROJECTION_DAYS, STATUS_RANK, type Arrival, type Projection, type SiteDays, type StockCount, type StockReceipt,
 } from '../../utils/supplyMath'
 
 interface Queryable {
@@ -70,6 +70,8 @@ export interface SupplyOutlook {
   runs_out_no_delivery: string | null
   /** Working days from today through the run-out day. */
   runs_out_working_days: number | null
+  /** How many working days what's on hand lasts, not counting what's coming; 0 when out. */
+  lasts_days: number | null
   /** The day to order by: when on hand + on order comes down to min (utils/supplyMath.ts assessSupply). */
   order_by: string | null
   /** A better min when this one is too low for the vendor's lead time; null when it's fine. */
@@ -129,7 +131,7 @@ export async function openOrdersOutlook(
  * projection, for the chart).
  */
 export async function buildOutlook(db: Queryable, siteId: string, today: string, supplyId?: string) {
-  const { days } = await countSchedule(db, siteId)
+  const { days, weeksPerBar } = await countSchedule(db, siteId)
   const leads = await vendorLeadTimes(db, siteId, days)
   const openOrders = await openOrdersOutlook(db, siteId, today, days, leads)
 
@@ -182,7 +184,7 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
       overdue_order: overdue ? { order_id: overdue.o.id, date: overdue.o.eta!, qty: overdue.qty, confirmed: overdue.o.eta_kind === 'confirmed' } : null,
       lead_time: lead,
     }
-    const blank = { below_min_on: null, runs_out_on: null, below_min_no_delivery: null, runs_out_no_delivery: null, runs_out_working_days: null, order_by: null, min_suggested: null }
+    const blank = { below_min_on: null, runs_out_on: null, below_min_no_delivery: null, runs_out_no_delivery: null, runs_out_working_days: null, lasts_days: null, order_by: null, min_suggested: null }
     if (!last) return { ...base, ...blank, on_hand: null, status: 'unknown', unknown_reason: 'no_count' }
     if (s.daily_usage == null) {
       return { ...base, ...blank, on_hand: Math.round((last.qty + receivedSince) * 100) / 100, status: 'unknown', unknown_reason: 'no_usage' }
@@ -201,6 +203,7 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
       below_min_no_delivery: projection.belowMinNoDelivery,
       runs_out_no_delivery: projection.runsOutNoDelivery,
       runs_out_working_days: projection.runsOutOn ? workingDaysBetween(today, addDaysISO(projection.runsOutOn, 1), days) : null,
+      lasts_days: lastsDays(onHand, s.daily_usage),
       order_by: a.orderBy,
       min_suggested: suggestedMin({ min: s.min_qty, dailyUsage: s.daily_usage, leadDays: lead.days, days }),
       status: a.status,
@@ -218,6 +221,7 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
     today,
     work_days: days.weekdays,
     closed_days: days.closed,
+    weeks_per_bar: weeksPerBar,
     supplies: out,
     open_orders: openOrders,
     summary: {
