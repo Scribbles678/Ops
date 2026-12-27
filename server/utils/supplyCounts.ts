@@ -1,8 +1,8 @@
 /**
  * The weekly count (docs/SUPPLIES.md; migrations 032 and 034). One count per site per
  * due date (the site's count day, which a Supervisor sets); a line per active supply,
- * with what was expected — as of the day it is counted — and what was counted. There is no Finish step: a count is COMPLETE once every line is counted and
- * every line more than 10% off has a note, and it stays correctable until the next
+ * with what was expected — as of the day it is counted — and what was counted. There is no Finish step: a count is
+ * COMPLETE once every line is counted, and it stays correctable until the next
  * count starts, which locks it. Every start, save and completion goes into the
  * Supplies change log. The arithmetic is utils/supplyMath.ts; this file is the reads
  * and writes.
@@ -13,7 +13,7 @@ import { logSupplyActivity, qtyText, listText } from './supplyLog'
 import { suggestFromCount } from './supplySuggestions'
 import {
   countDueDate, countOnTimeUntil, expectedOnHand, isFarOff, dayLabel, nextWeekdayAfter, firstWeekdayOnOrAfter,
-  addDaysISO, WEEKDAY_NAMES, COUNT_WEEKDAY, DEFAULT_WORK_DAYS, type SiteDays, type StockCount, type StockReceipt,
+  addDaysISO, WEEKDAY_NAMES, COUNT_WEEKDAY, DEFAULT_WORK_DAYS, BAR_WEEKS, DEFAULT_BAR_WEEKS, weeksText, type SiteDays, type StockCount, type StockReceipt,
 } from '../../utils/supplyMath'
 import { isCalendarDate } from '../../utils/localDate'
 import { teamTimeZone } from './teamTime'
@@ -47,11 +47,12 @@ export interface CountSummary {
 /**
  * The site's count weekday, the first due date on it after a change, and the days the
  * site works: its weekdays (migration 039) less its closed days (045). Usage happens on
- * those only.
+ * those only. And what one bar of the battery on Stock stands for (046).
  */
-export async function countSchedule(db: Queryable, siteId: string): Promise<{ weekday: number; from: string | null; days: SiteDays }> {
+export async function countSchedule(db: Queryable, siteId: string): Promise<{ weekday: number; from: string | null; days: SiteDays; weeksPerBar: number }> {
   const r = (await db.query(
     `SELECT supply_count_weekday AS weekday, supply_count_day_from::text AS day_from, supply_work_days AS work_days,
+            supply_weeks_per_bar::float8 AS weeks_per_bar,
             ARRAY(SELECT day::text FROM supply_closed_days d WHERE d.site_id = sites.id ORDER BY day) AS closed
      FROM sites WHERE id = $1`, [siteId]
   )).rows[0]
@@ -62,6 +63,7 @@ export async function countSchedule(db: Queryable, siteId: string): Promise<{ we
       weekdays: (r?.work_days as number[] | undefined)?.map(Number).sort() ?? [...DEFAULT_WORK_DAYS],
       closed: r?.closed ?? [],
     },
+    weeksPerBar: r?.weeks_per_bar ?? DEFAULT_BAR_WEEKS,
   }
 }
 
@@ -69,9 +71,9 @@ export async function countSchedule(db: Queryable, siteId: string): Promise<{ we
 const CLOSED_DAY_BACK = 60
 const CLOSED_DAY_AHEAD = 730
 
-/** The settings window's view: the count day, the next due date, the working days, and whether this person may change them. */
+/** The settings window's view: the count day, the next due date, the working days, what a battery bar stands for, and whether this person may change them. */
 export async function countSettings(db: Queryable, siteId: string, today: string, canEdit: boolean) {
-  const { weekday, from, days } = await countSchedule(db, siteId)
+  const { weekday, from, days, weeksPerBar } = await countSchedule(db, siteId)
   const due = countDueDate(today, weekday, from)
   const latest = (await db.query('SELECT max(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
   return {
@@ -80,6 +82,7 @@ export async function countSettings(db: Queryable, siteId: string, today: string
     // The next count not yet started: this period's, or the one after the last count.
     next_due_date: latest && latest >= due ? nextWeekdayAfter(latest, weekday) : due,
     work_days: days.weekdays,
+    weeks_per_bar: weeksPerBar,
     closed_days: (await db.query(
       'SELECT day::text, name FROM supply_closed_days WHERE site_id = $1 AND day >= $2 ORDER BY day', [siteId, addDaysISO(today, -CLOSED_DAY_BACK)]
     )).rows as { day: string; name: string }[],
@@ -90,8 +93,8 @@ export async function countSettings(db: Queryable, siteId: string, today: string
 const dayList = (days: number[]) => [...days].sort().map((d) => WEEKDAY_NAMES[d]!.slice(0, 3)).join(', ')
 
 /**
- * A Supervisor changes the site's settings: the count day, the working days, and the
- * closed days (`add_closed_day: { day, name }` or `remove_closed_day: 'YYYY-MM-DD'`).
+ * A Supervisor changes the site's settings: the count day, the working days, what one bar of
+ * the battery on Stock stands for (`weeks_per_bar`, only how the list looks), and the closed days (`add_closed_day: { day, name }` or `remove_closed_day: 'YYYY-MM-DD'`).
  *
  * The count day takes effect from the next such day on the calendar (today, if today is
  * that day): until then that is the count due, so no count becomes late because the day
@@ -100,9 +103,9 @@ const dayList = (days: number[]) => [...days].sort().map((d) => WEEKDAY_NAMES[d]
  */
 export async function saveSupplySettings(db: Queryable, siteId: string, user: AuthUser, today: string, body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>
-  if (!['count_weekday', 'work_days', 'add_closed_day', 'remove_closed_day'].some((k) => k in b)) throw badRequest('Nothing to change.')
+  if (!['count_weekday', 'work_days', 'weeks_per_bar', 'add_closed_day', 'remove_closed_day'].some((k) => k in b)) throw badRequest('Nothing to change.')
   const before = (await db.query(
-    'SELECT supply_count_weekday AS weekday, supply_work_days AS work_days FROM sites WHERE id = $1 FOR UPDATE', [siteId]
+    'SELECT supply_count_weekday AS weekday, supply_work_days AS work_days, supply_weeks_per_bar::float8 AS weeks_per_bar FROM sites WHERE id = $1 FOR UPDATE', [siteId]
   )).rows[0]
   if (!before) throw createError({ statusCode: 404, message: 'Site not found' })
 
@@ -131,6 +134,18 @@ export async function saveSupplySettings(db: Queryable, siteId: string, user: Au
       await logSupplyActivity(db, {
         siteId, actor: user, area: 'settings', action: 'edit',
         summary: `Changed the days the site works from ${dayList(was)} to ${dayList(days)}`,
+      })
+    }
+  }
+
+  if ('weeks_per_bar' in b) {
+    const v = b.weeks_per_bar
+    if (typeof v !== 'number' || !BAR_WEEKS.includes(v)) throw badRequest('Pick how much stock one bar stands for.')
+    if (before.weeks_per_bar !== v) {
+      await db.query('UPDATE sites SET supply_weeks_per_bar = $2 WHERE id = $1', [siteId, v])
+      await logSupplyActivity(db, {
+        siteId, actor: user, area: 'settings', action: 'edit',
+        summary: `Changed one bar of the stock battery from ${weeksText(before.weeks_per_bar)} to ${weeksText(v)}`,
       })
     }
   }

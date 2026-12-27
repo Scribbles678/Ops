@@ -463,7 +463,7 @@ completion it causes list in order. The per-supply history in the edit window
 
 | Piece | Where |
 |---|---|
-| Migrations | `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
+| Migrations | `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
 | Sites API (Super Admin) | `server/api/sites/` — list, create, rename, delete (only with no teams and no supplies data); names checked by `server/utils/siteName.ts` |
 | Team → site | `PUT /api/teams/:id` with `site_id` (a site id, or `null` to take the team out) |
 | Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET list + this week's due date, POST start, GET `:id`, PUT `:id/lines/:lineId` — returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders, home-card summary) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
@@ -536,9 +536,8 @@ B's panels"; now the Overview, `components/supplies/OverviewTab.vue`, `GET /api/
   Every entry opens its details (who, when, what was found, lines, totals), with a link
   to the count (opens that count on the Weekly count tab) or the Orders / Purchase
   requests tab.
-- Below it: **Needs attention** (critical / order now / on order / order soon, soonest
-  run-out first, each with its reason and an on-hand bar against max with the min marked;
-  each opens the supply), **Coming in** (open orders, overdue first, with ETA status and
+- Below it: **Needs attention** (critical and order now, soonest run-out first, each with its
+  status, what's on hand beside the min, and what's on order; each opens the supply), **Coming in** (open orders, overdue first, with ETA status and
   moves) and **Purchase requests** (open ones).
 
 **A supply's page** (`/supplies/<id>`, the picked "chart A"; `pages/supplies/[id].vue`,
@@ -552,10 +551,21 @@ today, order-by, below-min and run-out markers; hover or tap any day for its num
 a history table — counts with what was expected and the usage since the count before,
 deliveries against the ETA, orders, ETA moves.
 
-**Supplies tab** — two views: **Stock status** (the default; the approved list:
-estimated on hand with its bar, min – max, use per day, on order, runs out in working
-days, status — most urgent first, filter by vendor and status, each name opens the supply)
-and **Setup** (the editing table from phase 3).
+**Supplies tab** — **Stock** (the default), Setup and Vendors. Stock is the list Michael picked on
+Dec 26, 2026 from five mock-ups: a battery, on hand, min, coming, how many days it lasts;
+most urgent first, filter by vendor and status, each name opens the supply.
+- **The battery is time, not amount.** Four bars, each so many weeks of what's on hand:
+  1 week until a Supervisor picks another in Supplies → Settings (half a week to 4;
+  `sites.supply_weeks_per_bar`, migration 046), so a full battery is his month of stock. A week
+  is the days the site works. A bar stays lit until its last day is used
+  (`batteryBars`), so only a supply that's out is empty.
+- **Its color is what to do** (`batteryOf` in `utils/supplyStatus.ts`), the same status the Overview
+  shows: red is out or out before more can arrive, orange is order now, green is nothing to do
+  today. So 11 days of stock from a vendor who takes 12 is three red bars, never green.
+  Color never says it alone: Coming reads "Order now" when it's needed and nothing is on the
+  way, and the battery's label says all of it.
+- **Lasts** counts what's here only (`lastsDays`). The supply's own page and the Overview say
+  when it runs out with what's on order counted.
 
 **Reports tab** (`components/supplies/ReportsTab.vue`, `server/utils/supplyReports.ts`,
 `GET /api/supply-reports?year=`) — the four approved essentials, month by month:

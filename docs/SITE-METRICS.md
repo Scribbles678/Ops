@@ -61,7 +61,7 @@ team elsewhere). "Today" is on the shown site's clock. The answer also lists eve
 |---|---|---|
 | Contractor | `employees.is_contractor` (036) | Team Setup → Add / Edit → **Contractor** |
 | Contractor hired on | `employees.became_employee_on` (036) | Unticking Contractor on a contractor asks "Became an employee on" (default today) |
-| Start date | `employees.start_date` (036) | Team Setup → Add / Edit → **Start date**. Blank = counted from the day the row was created |
+| Start date | `employees.start_date` (036) | Team Setup → Add / Edit → **Start date**. Blank = counted from the day the row was created. Any date back to 1960 (long service), two years ahead at most |
 | Who left, when, why | `employee_separations` (036): last day, reason, was a contractor, note, who recorded it | Unticking **Active** (or Delete → Deactivate instead) now asks for the last day and a reason — Save stays off until both are given |
 | Came back | `employee_separations.reactivated_on` | Reactivate. If the last day is today or later, or the leaving was recorded today, it was a mistake: the record is removed instead |
 | Protected sick time | `schedule_requests.is_protected_sick`, `pto_days.is_protected_sick` (037) | Request form (time-off types only), schedule page time-off popup, call-in window |

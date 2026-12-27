@@ -4,7 +4,7 @@ import { teamToday } from '../../utils/teamTime'
 import { countSettings } from '../../utils/supplyCounts'
 import { canManageTeam } from '../../../utils/roles'
 
-/** The site's Supplies settings (Supplies → Settings): the count day, the working days, and whether this person may change them. */
+/** The site's Supplies settings (Supplies → Settings): the count day, the working days, the stock battery, and whether this person may change them. */
 export default defineEventHandler(async (event) => {
   const user = requireSupplies(event)
   const siteId = getSiteFilter(user)

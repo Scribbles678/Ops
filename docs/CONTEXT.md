@@ -307,7 +307,7 @@ scheduling-app-v2/
 │   └── database.types.ts      # TypeScript DB types (skeleton)
 ├── sql-schema/                # PostgreSQL table definitions + triggers + migrations
 │   ├── setup.sql              # Full schema bootstrap (applied once on empty DB)
-│   └── migrations/            # 001–045 incremental migrations (idempotent; no 009 — deleted)
+│   └── migrations/            # 001–046 incremental migrations (idempotent; no 009 — deleted)
 ├── scripts/
 │   ├── seed-first-user.js     # Creates initial admin user
 │   ├── seed-test-data.js      # Seeds a 50-person demo team. LOCAL ONLY — refuses a
@@ -666,6 +666,7 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 043-order-suggestions | `supply_order_suggestions` (To order: what the weekly count suggests ordering, one row per supply). Starts empty; counts entered before it suggest nothing until saved again. Additive; multi-team safe. |
 | 044-request-for-whom | `purchase_requests.requested_for` (text NULL, CHECK 1–120) — who a requested item is for; required on new requests by the server, none on older ones. Additive; multi-team safe. |
 | 045-supply-corrections | `supply_count_lines.stock_on` / `stock_at` (when the counted amount is true, apart from `first_counted_on`, the On time badge); `supply_receipts.voided_*` + `void_reason` (a corrected delivery is voided, never erased — **every read must say `voided_at IS NULL`**); `request_id` on `supply_orders` and `supply_receipts` (one press, one record); `supply_order_suggestions.estimated`; new `supply_closed_days` (site_id, day, name). Fills `stock_on` / `stock_at` once for lines already counted (marker `045-stock-on`). Additive; multi-team safe. |
+| 046-supply-battery | `sites.supply_weeks_per_bar` (numeric(3,1) NOT NULL DEFAULT 1, CHECK 0.5–12): how many weeks of stock one bar of the battery on Supplies → Stock stands for. Constant default, no rewrite; only how a list looks. Additive; multi-team safe. |
 
 ---
 

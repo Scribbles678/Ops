@@ -249,7 +249,22 @@ const slowRefresh = async () => {
   say('count: a slow refresh doesn\'t undo what was just saved', (await box(page, 3).inputValue()) === value)
 }
 
-await Promise.all([countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped].map((flow) =>
+const batteryFollowsTheSetting = async () => {
+  const { page } = await signIn(false, 'supervisor@mock.dc.example.com')
+  await page.goto(`${BASE}/supplies?tab=supplies`, { waitUntil: 'networkidle', timeout: 60000 })
+  /** Every battery on screen, as [bars, working days it lasts]. */
+  const read = () => page.locator('table [role=img]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label').match(/^(\d) of 4 bars\. (?:Out now|Lasts (\d+))/)).filter(Boolean).map((m) => [Number(m[1]), Number(m[2] ?? 0)]))
+  const right = (list, weeks) => list.length > 10 && list.every(([bars, days]) => bars === Math.min(4, Math.ceil(days / (weeks * 5))))
+  say('stock: each battery bar is a week', right(await read(), 1))
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByLabel('Each battery bar on Stock is').selectOption('2')
+  await settle(page, 1500)
+  say('stock: Settings says what a full battery is', await page.getByText('is 8 weeks of stock or more').isVisible())
+  await page.getByRole('button', { name: 'Done' }).click()
+  say('stock: the batteries follow the setting at once', right(await read(), 2))
+}
+
+await Promise.all([countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
   flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
 // By itself: it walks through the vendors the others are counting.
 await buttonsStayPut().catch((e) => say('buttonsStayPut', false, e.message.split('\n')[0]))

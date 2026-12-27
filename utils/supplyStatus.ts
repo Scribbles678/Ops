@@ -3,7 +3,7 @@
  * tab and a supply's page all use these. The status itself is decided in
  * utils/supplyMath.ts (assessSupply); this only words it.
  */
-import { dayLabel, daysBetween } from './supplyMath'
+import { BATTERY_BARS, batteryBars, dayLabel, daysBetween } from './supplyMath'
 import type { Supply, SupplyOutlook, SupplyStatus } from '../composables/useSupplyData'
 
 export const qtyText = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -56,21 +56,40 @@ export function onOrderText(s: Pick<SupplyOutlook, 'on_order' | 'overdue_order' 
   ].filter(Boolean).join(', ')
 }
 
-/** The line under a supply's name: "0 of 120 pair · min 52 · 82 on order, 10 days late". */
-export function statusLine(s: SupplyOutlook, today: string): string {
-  const parts = [s.on_hand == null ? `max ${qtyText(s.max_qty)} ${s.uom}` : `${qtyText(s.on_hand)} of ${qtyText(s.max_qty)} ${s.uom}`, `min ${qtyText(s.min_qty)}`]
-  if (s.on_order || NEEDS_ATTENTION.includes(s.status)) parts.push(onOrderText(s, today))
-  // A critical one already says when it's out.
-  if (s.runs_out_on && s.status !== 'critical') parts.push(`runs out ${dayLabel(s.runs_out_on)}`)
-  return parts.join(' · ')
+/** The battery on Stock: how many bars, what color, and both in words. null when it can't be told (never counted, no daily usage). */
+export function batteryOf(
+  s: Pick<SupplyOutlook, 'lasts_days' | 'status'>, weeksPerBar: number, daysPerWeek: number
+): { bars: number; tone: 'good' | 'act' | 'bad'; label: string } | null {
+  if (s.status === 'unknown') return null
+  // A usage of 0: it doesn't run down.
+  const bars = s.lasts_days == null ? BATTERY_BARS : batteryBars(s.lasts_days, weeksPerBar, daysPerWeek)
+  const lasts = s.lasts_days == null ? 'None is used on a normal day.' : s.lasts_days ? `Lasts ${s.lasts_days} working day${s.lasts_days === 1 ? '' : 's'}.` : 'Out now.'
+  const todo: Partial<Record<SupplyStatus, string>> = {
+    critical: s.lasts_days ? ' Runs out before more can arrive.' : '',
+    order_now: ' Order now.',
+    on_order: ' More is on the way.',
+    order_soon: ' Order within a week.',
+  }
+  return {
+    bars,
+    tone: s.status === 'critical' ? 'bad' : s.status === 'order_now' ? 'act' : 'good',
+    label: `${bars} of ${BATTERY_BARS} bars. ${lasts}${todo[s.status] ?? ''}`,
+  }
 }
 
-/** The bar under a supply: on hand as a share of max, and where the min sits. */
-export function stockBar(s: Pick<SupplyOutlook, 'on_hand' | 'min_qty' | 'max_qty' | 'status'>) {
-  const max = Math.max(s.max_qty, s.on_hand ?? 0, 1)
-  return {
-    width: `${Math.min(100, Math.max(0, ((s.on_hand ?? 0) / max) * 100))}%`,
-    minAt: `${Math.min(100, (s.min_qty / max) * 100)}%`,
-    cls: s.status === 'critical' ? 'bg-red-700' : (s.on_hand ?? 0) <= s.min_qty || s.status === 'order_soon' ? 'bg-orange-600' : 'bg-blue-600',
-  }
+/** The Coming column on Stock, a line each: what's late, what's due, and "Order now" when it's needed and nothing is on the way. */
+export function comingLines(
+  s: Pick<SupplyOutlook, 'on_order' | 'overdue_order' | 'next_arrival' | 'status'>, today: string
+): { text: string; late?: string; act?: boolean; none?: boolean }[] {
+  if (!s.on_order) return [s.status === 'critical' || s.status === 'order_now' ? { text: 'Order now', act: true } : { text: 'Nothing', none: true }]
+  const late = s.overdue_order
+  const next = s.next_arrival
+  const rest = s.on_order - (late?.qty ?? 0) - (next?.qty ?? 0)
+  const lines: { text: string; late?: string; act?: boolean }[] = []
+  if (late) lines.push({ text: `${qtyText(late.qty)},`, late: lateText(late.date, today) })
+  if (next) lines.push({ text: `${qtyText(next.qty)} ${next.confirmed ? 'due' : 'expected'} ${dayLabel(next.date)}` })
+  if (rest > 0.001) lines.push({ text: `${qtyText(rest)} ${late || next ? 'more' : 'on order'}` })
+  // What's coming still leaves it at or below the min.
+  if (s.status === 'order_now') lines.push({ text: 'Order more', act: true })
+  return lines
 }

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { loadTs } from './load-ts.mjs'
 
 const M = await loadTs('utils/supplyMath.ts')
+const S = await loadTs('utils/supplyStatus.ts')
 const eq = assert.equal
 
 // December 2026: the 7th, 14th, 21st and 28th are Mondays.
@@ -202,4 +203,40 @@ test('lead time: the slowest of the last three, or the vendor\'s own until there
   eq(M.planningLeadTime([], null).days, M.ASSUMED_LEAD_TIME_DAYS)
   // Ordered Wed Dec 23, received Mon Dec 28, closed Thursday and Friday: one working day.
   eq(M.planningLeadTime([{ ordered_on: '2026-12-23', received_on: '2026-12-28' }], null, CHRISTMAS).days, 1)
+})
+
+test('how long it lasts is the day the projection runs out, nothing arriving', () => {
+  eq(M.lastsDays(0, 4), 0); eq(M.lastsDays(2, 2), 1); eq(M.lastsDays(741, 260), 3); eq(M.lastsDays(1.1, 0.1), 11)
+  eq(M.lastsDays(5, 0), null); eq(M.lastsDays(5, null), null); eq(M.lastsDays(0, null), 0)
+  for (let i = 0; i < 300; i++) {
+    const dailyUsage = (1 + ((i * 37) % 900)) / 100, qty = ((i * 7919) % 6000) / 100
+    const p = M.projectSupply({ today: MON, onHand: qty, dailyUsage, min: 0, arrivals: [{ date: TUE, qty: 500 }] })
+    if (qty > 0 && p.runsOutNoDelivery) eq(M.lastsDays(qty, dailyUsage), M.workingDaysBetween(MON, M.addDaysISO(p.runsOutNoDelivery, 1)), `${qty} at ${dailyUsage}`)
+  }
+})
+
+test('the battery: a bar for each week, or whatever the site chose, lit until its last day', () => {
+  const bars = (lasts, weeks = 1, week = 5) => M.batteryBars(lasts, weeks, week)
+  assert.deepEqual([0, 1, 5, 6, 10, 11, 15, 16, 20, 200].map((n) => bars(n)), [0, 1, 1, 2, 2, 3, 3, 4, 4, 4])
+  assert.deepEqual([bars(10, 2), bars(11, 2), bars(3, 0.5), bars(40, 2)], [1, 2, 2, 4])
+  // A site that works Saturdays has a six-day week.
+  eq(bars(6, 1, 6), 1)
+  assert.deepEqual(M.BAR_WEEKS.map(M.weeksText), ['half a week', '1 week', '2 weeks', '3 weeks', '4 weeks'])
+})
+
+test('the battery never shows green on something that needs ordering', () => {
+  const b = (status, lasts_days) => S.batteryOf({ status, lasts_days }, 1, 5)
+  assert.deepEqual(b('critical', 11), { bars: 3, tone: 'bad', label: '3 of 4 bars. Lasts 11 working days. Runs out before more can arrive.' })
+  assert.deepEqual([b('order_now', 6).tone, b('on_order', 10).tone, b('order_soon', 14).tone, b('ok', 30).tone], ['act', 'good', 'good', 'good'])
+  eq(b('critical', 0).label, '0 of 4 bars. Out now.')
+  eq(b('ok', null).bars, 4)
+  eq(b('unknown', null), null)
+})
+
+test('Coming says what to do in words, not only in color', () => {
+  const c = (s) => S.comingLines({ on_order: 0, overdue_order: null, next_arrival: null, status: 'ok', ...s }, '2026-12-26')
+  eq(c({})[0].text, 'Nothing')
+  eq(c({ status: 'critical' })[0].text, 'Order now')
+  assert.deepEqual(c({ on_order: 82, overdue_order: { qty: 82, date: '2026-12-16' }, status: 'critical' }), [{ text: '82,', late: '10 days late' }])
+  assert.deepEqual(c({ on_order: 30, next_arrival: { qty: 20, date: '2026-12-29', confirmed: true }, status: 'order_now' }).map((l) => l.text), ['20 due Tue, Dec 29', '10 more', 'Order more'])
 })
