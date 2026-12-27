@@ -10,11 +10,11 @@
     <div class="mx-auto max-w-7xl space-y-5 px-4 sm:px-6 lg:px-8">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="min-w-0">
-          <NuxtLink to="/" class="btn-secondary mb-3 inline-block">← Back to Home</NuxtLink>
-          <h1 class="text-2xl font-bold text-gray-900">Staffing Outlook</h1>
+          <ViewOnlyNav path="/staffing-outlook" class="mb-3" />
+          <h1 class="text-2xl font-bold text-gray-900">Staffing Outlook <UiBadge v-if="viewOnly" class="align-middle">View only</UiBadge></h1>
           <p class="mt-1 max-w-3xl text-sm text-gray-600">
             <template v-if="o">{{ o.team.name }} · each</template><template v-else>Each</template> upcoming working day as if its
-            schedule were built today, from approved time off, leaves of absence, shift swaps and your Staffing Targets.
+            schedule were built today, from approved time off, leaves of absence, shift swaps and {{ viewOnly ? 'the' : 'your' }} Staffing Targets.
           </p>
         </div>
         <div v-if="allowed" class="flex flex-wrap items-center gap-2">
@@ -89,8 +89,8 @@
               <p class="mt-1 text-sm text-gray-800">
                 The builder still leaves <strong>{{ o.usualGap.worstShort }} {{ o.usualGap.worstShort === 1 ? 'person' : 'people' }} short around {{ o.usualGap.worstAt }}</strong>:
                 {{ o.usualGap.jobs.slice(0, 4).map((j) => `${j.name} −${j.short}`).join(', ') }}{{ o.usualGap.jobs.length > 4 ? ' and more' : '' }}.
-                Your <NuxtLink to="/admin/business-rules" class="font-semibold text-blue-700 underline">Staffing Targets</NuxtLink> ask for more
-                people than your shifts have then. That gap is there every day, so the colours below show only what time off and leaves add to it.
+                <template v-if="viewOnly">The Staffing Targets</template><template v-else>Your <NuxtLink to="/admin/business-rules" class="font-semibold text-blue-700 underline">Staffing Targets</NuxtLink></template> ask for more
+                people than {{ viewOnly ? 'the' : 'your' }} shifts have then. That gap is there every day, so the colours below show only what time off and leaves add to it.
               </p>
             </section>
 
@@ -153,7 +153,7 @@
 </template>
 
 <script setup lang="ts">
-import { canLead } from '~/utils/roles'
+import { canSeeOutlook } from '~/utils/roles'
 import { downloadCsv } from '~/utils/csv'
 import { countOf } from '~/utils/siteMetricsDisplay'
 import type { OutlookPeriodKey, StaffingOutlook } from '~/utils/staffingOutlookTypes'
@@ -163,8 +163,8 @@ import {
 
 useHead({ title: 'Staffing Outlook' })
 
-const { user } = useAuth()
-const allowed = computed(() => canLead(user.value))
+const { user, viewOnly } = useAuth()
+const allowed = computed(() => canSeeOutlook(user.value))
 
 // ---- The view, kept in the address so Back and Forward work -------------------------------
 const route = useRoute()
@@ -246,7 +246,8 @@ const tiles = computed(() => {
       label: 'People off',
       value: s.offPerDay,
       unit: ' a day',
-      sub: `${countOf(s.offPersonDays, 'person-day')} · ${countOf(s.peopleOnLeave, 'person', 'people')} on leave`,
+      // View only accounts aren't told who is on leave, or that anyone is.
+      sub: `${countOf(s.offPersonDays, 'person-day')}${viewOnly.value ? '' : ` · ${countOf(s.peopleOnLeave, 'person', 'people')} on leave`}`,
       ink: 'text-gray-900',
     },
   ]

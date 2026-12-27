@@ -15,7 +15,7 @@
       </div>
       <p class="text-sm text-gray-600">
         <template v-if="day.worstShort">In all {{ day.worstShort }} {{ day.worstShort === 1 ? 'person' : 'people' }} short at the worst moment ({{ day.worstAt }}) — the Normal day rows show what's short even with everyone in. </template>
-        As if this day's schedule were built today; nothing is saved — build it for real on Create Schedule.
+        As if this day's schedule were built today; nothing is saved{{ viewOnly ? '' : ' — build it for real on Create Schedule' }}.
       </p>
     </div>
 
@@ -129,6 +129,7 @@ import { CAUSE_STYLE, STATUS_STYLE, dayLong, hourLabel, statusText } from '~/uti
 
 const props = defineProps<{ day: OutlookDay; backLabel: string }>()
 const emit = defineEmits<{ back: [] }>()
+const { viewOnly } = useAuth()
 
 /** Red / amber when worse than a normal day; grey when it's the normal day's own gap; green when covered. */
 const shortCell = (n: number | null, usual: number | null) => {

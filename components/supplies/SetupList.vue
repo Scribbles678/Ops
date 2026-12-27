@@ -6,20 +6,20 @@
   <div>
     <UiLoadState :state="state" :message="loadError" @retry="load" />
     <template v-if="state === 'ready'">
-      <div v-if="!canAdd && !supplies.length" class="panel px-4 py-6 text-center text-sm text-gray-700">
+      <div v-if="!canAdd && !supplies.length && !viewOnly" class="panel px-4 py-6 text-center text-sm text-gray-700">
         <p>Add the vendors you order from first, then their supplies here.</p>
         <button type="button" class="btn-main mt-3" @click="emit('vendors')">Go to Vendors</button>
       </div>
       <template v-else>
         <SuppliesListFilters v-model="filters" :vendors="vendors" :categories="categories" :matching="matching.length" :total="supplies.length">
           <button v-if="supplies.length" type="button" class="btn-line max-sm:flex-1" @click="download">Download</button>
-          <button v-if="canAdd" type="button" class="btn-main max-sm:flex-1" @click="editing = { supply: null }">Add supply</button>
-          <span v-else class="text-sm text-gray-600">To add a supply, first add or reactivate a vendor.</span>
+          <button v-if="canAdd && !viewOnly" type="button" class="btn-main max-sm:flex-1" @click="editing = { supply: null }">Add supply</button>
+          <span v-else-if="!viewOnly" class="text-sm text-gray-600">To add a supply, first add or reactivate a vendor.</span>
         </SuppliesListFilters>
 
         <div class="panel overflow-hidden">
           <table v-if="matching.length" class="table-std">
-            <thead><tr><th class="w-[29%]">Supply</th><th class="w-[13%] !px-1.5">Min</th><th class="w-[13%] !px-1.5">Max</th><th class="w-[13%] !px-1.5">Used a day</th><th class="w-[13%]">Sold by</th><th class="num w-[11%]">Price</th><th class="w-[8%]"><span class="sr-only">Change</span></th></tr></thead>
+            <thead><tr><th class="w-[29%]">Supply</th><th class="w-[13%] !px-1.5">Min</th><th class="w-[13%] !px-1.5">Max</th><th class="w-[13%] !px-1.5">Used a day</th><th class="w-[13%]">Sold by</th><th class="num w-[11%]">Price</th><th v-if="!viewOnly" class="w-[8%]"><span class="sr-only">Change</span></th></tr></thead>
             <tbody>
               <tr v-for="s in rows" :key="s.id" class="[&>*]:!align-middle" :class="s.is_active ? '' : 'bg-gray-50'">
                 <th scope="row" class="max-md:grow max-md:basis-[calc(100%-4rem)]">
@@ -27,17 +27,17 @@
                   <span class="sub">{{ s.vendor_name }}{{ s.category ? ` · ${s.category}` : '' }}</span>
                   <span v-if="!s.is_active" class="mt-1 flex items-center gap-3">
                     <UiBadge>Inactive</UiBadge>
-                    <button type="button" class="link" :disabled="reactivating.has(s.id)" :aria-label="`Reactivate ${s.name}`" @click="reactivate(s)">{{ reactivating.has(s.id) ? 'Reactivating…' : 'Reactivate' }}</button>
+                    <button v-if="!viewOnly" type="button" class="link" :disabled="reactivating.has(s.id)" :aria-label="`Reactivate ${s.name}`" @click="reactivate(s)">{{ reactivating.has(s.id) ? 'Reactivating…' : 'Reactivate' }}</button>
                   </span>
                 </th>
                 <td v-for="f in BOX_FIELDS" :key="f" :data-label="FIELD_LABEL[f]" class="!px-1.5 max-md:order-2 max-md:grow max-md:basis-[28%] max-md:!px-0" :class="s.is_active ? '' : 'text-gray-600'">
-                  <UiNumberBox v-if="s.is_active" :id="`supply-${f}-${s.id}`" wide class="md:max-w-[6.5rem] [&_input]:!px-2" :boxes="boxes" :box-key="boxKey(s.id, f)" :label="`${FIELD_LABEL[f]}, ${s.name}`" :check="(v) => whyNot(s, f, v)" />
+                  <UiNumberBox v-if="s.is_active && !viewOnly" :id="`supply-${f}-${s.id}`" wide class="md:max-w-[6.5rem] [&_input]:!px-2" :boxes="boxes" :box-key="boxKey(s.id, f)" :label="`${FIELD_LABEL[f]}, ${s.name}`" :check="(v) => whyNot(s, f, v)" />
                   <span v-else>{{ s[f] == null ? '—' : qtyText(s[f]) }}</span>
                   <span v-if="s.is_active && f === 'daily_usage' && s.daily_usage == null" class="block text-[13px] font-medium text-orange-800">Not set</span>
                 </td>
                 <td data-label="Sold by" class="max-md:order-2">{{ soldByText(s) }}</td>
                 <td data-label="Price" class="num !pl-1 max-md:order-2 max-md:!pl-0">{{ s.price == null ? '—' : unitPrice(s.price) }}<span v-if="s.price != null && s.order_unit !== 'uom'" class="sub max-md:!inline"> per {{ s.uom }}</span></td>
-                <td class="num fold-side !pl-0 max-md:order-1"><button type="button" class="link" :aria-label="`Edit ${s.name}`" :disabled="opening === s.id" @click="edit(s.id)">{{ opening === s.id ? 'Wait…' : 'Edit' }}</button></td>
+                <td v-if="!viewOnly" class="num fold-side !pl-0 max-md:order-1"><button type="button" class="link" :aria-label="`Edit ${s.name}`" :disabled="opening === s.id" @click="edit(s.id)">{{ opening === s.id ? 'Wait…' : 'Edit' }}</button></td>
               </tr>
             </tbody>
           </table>
@@ -72,6 +72,7 @@ const emit = defineEmits<{ vendors: [] }>()
 const filters = defineModel<ListFilters>({ required: true })
 const { vendors, supplies, supplyOptions, outlook, settingsVersion, loadVendors, loadSupplies, loadOptions, loadOutlook } = useSupplyData()
 const toast = useToast()
+const { viewOnly } = useAuth()
 
 // ---- Loading: the list never swaps for a spinner after its first load -------------
 const state = ref<'loading' | 'error' | 'ready'>(supplies.value.length ? 'ready' : 'loading')

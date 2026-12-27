@@ -37,7 +37,7 @@
                   <span v-if="r.status === 'ordered'" class="ml-2 text-[13px]" :class="r.expected_on && r.expected_on < today ? 'font-medium text-red-800' : 'text-gray-600'">{{ r.expected_on ? `expected ${dayLabel(r.expected_on)}` : 'no date yet' }}</span>
                   <span v-if="r.status === 'ordered'" class="ml-2 text-[13px] text-gray-600 md:ml-0 md:block">ordered {{ dayLabel(r.ordered_on!) }}</span>
                 </p>
-                <div class="mt-2 flex flex-wrap justify-end gap-2">
+                <div v-if="!viewOnly" class="mt-2 flex flex-wrap justify-end gap-2">
                   <button type="button" class="btn-line max-md:flex-1" :aria-label="`${r.status === 'ordered' ? 'Mark received' : 'Mark ordered'}: ${r.item}`" @click="openAction(r.status === 'ordered' ? 'receive' : 'order', r)">{{ r.status === 'ordered' ? 'Mark received' : 'Mark ordered' }}</button>
                   <button type="button" class="btn-line max-md:flex-1" :aria-label="`Decline: ${r.item}`" @click="openAction('decline', r)">Decline</button>
                 </div>
@@ -100,6 +100,7 @@ import { toLocalISO } from '~/utils/localDate'
 
 const { requestsVersion } = useSupplyData()
 const toast = useToast()
+const { viewOnly } = useAuth()
 
 const today = ref(toLocalISO(new Date()))
 const list = ref<{ open: PurchaseRequest[]; closed: PurchaseRequest[] }>({ open: [], closed: [] })

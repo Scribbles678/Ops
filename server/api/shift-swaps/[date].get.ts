@@ -1,9 +1,9 @@
 import { query } from '../../utils/db'
-import { requireAuth, getTeamFilter } from '../../utils/authorize'
-import { boardPerson, isSharedScreen } from '../../utils/boardView'
+import { requireView, getTeamFilter } from '../../utils/authorize'
+import { boardPerson, isLimited } from '../../utils/boardView'
 
 export default defineEventHandler(async (event) => {
-  const user = requireAuth(event)
+  const user = requireView(event, 'schedule')
   const teamId = getTeamFilter(user)
   const date = getRouterParam(event, 'date')
 
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const result = await query(sql, params)
-  // The kiosk gets who swapped and the shifts, not the note or the rest of their record.
-  if (isSharedScreen(user)) return result.rows.map(({ notes, employee, ...rest }: any) => ({ ...rest, employee: boardPerson(employee) }))
+  // The kiosk and View only get who swapped and the shifts, not the note or the rest of their record.
+  if (isLimited(user)) return result.rows.map(({ notes, employee, ...rest }: any) => ({ ...rest, employee: boardPerson(employee) }))
   return result.rows
 })

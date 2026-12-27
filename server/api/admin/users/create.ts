@@ -2,8 +2,8 @@ import { assertNewPassword, hashPassword } from '../../../utils/password'
 import { query, transaction } from '../../../utils/db'
 import { requireSupervisor, getWriteTeamId } from '../../../utils/authorize'
 import { flagsForRole, isRole, roleLabel, ROLES, SUPER_ADMIN_ASSIGNED_ROLES } from '../../../../utils/roles'
-import { canHoldExtraTeams, setExtraTeams } from '../../../utils/teamMembership'
-import { logTeamAccessChanges } from '../../../utils/auditLog'
+import { canHoldExtraTeams, readViewAccess, setExtraTeams, setViewAccess } from '../../../utils/teamMembership'
+import { logAccountSaved, logTeamAccessChanges, logViewAccessChanges } from '../../../utils/auditLog'
 
 export default defineEventHandler(async (event) => {
   if (event.method !== 'POST') {
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const actor = requireSupervisor(event)
 
   const body = await readBody(event)
-  const { email, password, full_name, team_id, role, extra_team_ids } = body ?? {}
+  const { email, password, full_name, team_id, role, extra_team_ids, view_access } = body ?? {}
 
   if (!email || !password) {
     throw createError({ statusCode: 400, message: 'Email and password are required' })
@@ -50,6 +50,16 @@ export default defineEventHandler(async (event) => {
   const team = await query('SELECT id FROM teams WHERE id = $1', [team_id])
   if (!team.rows.length) {
     throw createError({ statusCode: 400, message: 'Team not found' })
+  }
+
+  // View only (migration 047): which pages, on which teams. A supervisor gives access to
+  // their own team only; a Super Admin to any, or to several. The home team is one of them.
+  const access = role === 'viewer' ? readViewAccess(view_access) : []
+  if (!actor.is_super_admin && access.some((a) => a.team_id !== team_id)) {
+    throw createError({ statusCode: 403, message: 'Only a Super Admin can give view-only access to another team' })
+  }
+  if (role === 'viewer' && !access.some((a) => a.team_id === team_id)) {
+    throw createError({ statusCode: 400, message: "Tick at least one page on the account's own team" })
   }
 
   const normalizedEmail = email.trim().toLowerCase()
@@ -92,10 +102,10 @@ export default defineEventHandler(async (event) => {
     const result = await client.query(
       `INSERT INTO user_profiles
          (username, email, password_hash, full_name, team_id,
-          is_admin, is_super_admin, is_team_lead, is_supplies_coordinator, is_display_user, is_site_manager, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)
+          is_admin, is_super_admin, is_team_lead, is_supplies_coordinator, is_display_user, is_site_manager, is_viewer, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true)
        RETURNING id, username, email, full_name, team_id,
-                 is_admin, is_super_admin, is_site_manager, is_team_lead, is_supplies_coordinator, is_display_user, is_active, created_at`,
+                 is_admin, is_super_admin, is_site_manager, is_team_lead, is_supplies_coordinator, is_viewer, is_display_user, is_active, created_at`,
       [
         username,
         normalizedEmail,
@@ -108,13 +118,16 @@ export default defineEventHandler(async (event) => {
         flags.is_supplies_coordinator,
         flags.is_display_user,
         flags.is_site_manager,
+        flags.is_viewer,
       ]
     )
     const user = result.rows[0]
+    await logAccountSaved(client, actor, user, { role, is_active: true }, null)
     if (extraTeams.length) {
       const change = await setExtraTeams(client, user.id, user.team_id, extraTeams)
       await logTeamAccessChanges(client, actor, user, change)
     }
+    await logViewAccessChanges(client, actor, user, await setViewAccess(client, user.id, access))
     return user
   })
 

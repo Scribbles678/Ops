@@ -27,17 +27,19 @@ import { announceAuthChange } from '~/composables/useAuth'
 import { roleOf } from '~/utils/roles'
 
 // Site Metrics has its own Site menu, and the team you work in doesn't change what it can
-// show — the bar there read as a list of sites and teams mixed (Michael, Oct 25 2026).
-const HIDDEN_ON = ['/', '/login', '/display', '/reset-password', '/site-metrics']
+// show — the bar there read as a list of sites and teams mixed (Michael, Oct 25 2026). For
+// View only it does: another team may have other pages, and this may be their way to them.
+const HIDDEN_ON = ['/', '/login', '/display', '/reset-password']
 
-const { user, myTeams } = useAuth()
+const { user, myTeams, viewOnly } = useAuth()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 
 const teamName = computed(() => myTeams.value.find((t) => t.id === user.value?.team_id)?.name ?? '')
 const shown = computed(() =>
-  !!user.value && roleOf(user.value) !== 'kiosk' && myTeams.value.length > 1 && !HIDDEN_ON.includes(route.path)
+  !!user.value && roleOf(user.value) !== 'kiosk' && myTeams.value.length > 1 && !HIDDEN_ON.includes(route.path) &&
+  (route.path !== '/site-metrics' || viewOnly.value)
 )
 
 watch(

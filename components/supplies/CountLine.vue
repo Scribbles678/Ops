@@ -19,6 +19,10 @@
         </p>
         <p v-if="line.to_order_qty" class="text-[13px] leading-[18px]"><NuxtLink :to="{ query: { tab: 'orders', view: 'to-order' } }" class="font-medium text-blue-700 hover:underline">To order: {{ orderQtyText(line.to_order_qty, line) }}</NuxtLink></p>
       </div>
+      <p v-if="viewOnly" class="shrink-0 text-right text-[15px] tabular-nums" :class="line.counted_qty == null ? 'text-gray-600' : 'font-medium text-gray-900'">
+        <template v-if="line.counted_qty == null">Not counted yet</template><template v-else>{{ qtyText(line.counted_qty) }} <span class="text-[13px] font-normal text-gray-600">{{ line.uom }}</span></template>
+      </p>
+      <template v-else>
       <button v-if="line.case_pack" type="button" class="btn-line shrink-0 !px-3" :aria-expanded="packing" :aria-label="`Count ${line.supply_name} in cases`" @click="togglePacks">Cases</button>
       <UiNumberBox
         :id="`count-${line.id}`"
@@ -30,6 +34,7 @@
         :before="askFirst"
         @enter="emit('next')"
       />
+      </template>
     </div>
 
     <form v-if="packing" class="mt-2 rounded-lg bg-gray-50 p-3" @submit.prevent="usePacks">
@@ -72,6 +77,7 @@ const props = defineProps<{
 /** next: Enter was pressed; the sheet moves to the next box. asking: a question about this line is open (or answered). */
 const emit = defineEmits<{ next: []; asking: [open: boolean] }>()
 
+const { viewOnly } = useAuth()
 const late = computed(() => !!props.line.first_counted_on && props.line.first_counted_on > props.onTimeUntil)
 /** Whole units: the estimate has fractions, and nobody can count a quarter of a printhead. */
 const expected = computed(() => Math.round(props.line.expected_qty ?? 0))

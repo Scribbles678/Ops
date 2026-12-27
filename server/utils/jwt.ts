@@ -68,6 +68,7 @@ export function signToken(user: AuthUser): string {
       is_site_manager: user.is_site_manager ?? false,
       is_team_lead: user.is_team_lead ?? false,
       is_supplies_coordinator: user.is_supplies_coordinator ?? false,
+      is_viewer: user.is_viewer ?? false,
       is_display_user: user.is_display_user,
       is_active: user.is_active,
       employee_id: user.employee_id ?? null,

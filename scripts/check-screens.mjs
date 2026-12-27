@@ -35,6 +35,9 @@ const PEOPLE = {
   supervisor: ['supervisor@mock.dc.example.com', 'testpass123'],
   coordinator: ['supplies@mock.dc.example.com', 'testpass123'],
   lead: ['lead@mock.dc.example.com', 'testpass123'],
+  viewer: ['viewer@mock.dc.example.com', 'testpass123'],
+  // Made by scripts/check.mjs on the team with people in it; a dev database hasn't got them.
+  engineer: ['engineer@mock.dc.example.com', 'testpass123'],
   admin: [flag('email', 'admin@example.com'), flag('password', 'admin123')],
 }
 const press = (name) => (p) => p.getByRole('button', { name }).locator('visible=true').first().click({ timeout: 5000 })
@@ -62,24 +65,38 @@ const SCREENS = [
   ['supplies change log', 'supervisor', '/supplies?tab=reports&view=log'],
   ['supplies settings', 'supervisor', '/supplies', async (p) => { const menu = p.getByRole('button', { name: 'Menu', exact: true }); if (await menu.isVisible()) await menu.click(); await press(/^Settings$/)(p) }],
   ['purchase requests', 'lead', '/purchase-requests'],
+  // View only: a 403 is a console error, so these also fail when a page asks for more than it may.
+  ['view only home', 'viewer', '/'], ['view only account', 'viewer', '/settings'],
+  ['view only what you can do', 'viewer', '/settings', press(/^What you can do/)],
+  ['view only supplies overview', 'viewer', '/supplies'], ['view only count', 'viewer', '/supplies?tab=count', press(/Midwest Packaging/)],
+  ['view only to order', 'viewer', '/supplies?tab=orders&view=to-order'], ['view only on the way', 'viewer', '/supplies?tab=orders&view=on-the-way'],
+  ['view only an order', 'viewer', '/supplies?tab=orders&view=on-the-way', (p) => p.locator('table button').first().click()],
+  ['view only requests', 'viewer', '/supplies?tab=orders&view=requests'], ['view only stock', 'viewer', '/supplies?tab=supplies'],
+  ['view only setup', 'viewer', '/supplies?tab=supplies&view=setup'], ['view only vendors', 'viewer', '/supplies?tab=supplies&view=vendors'],
+  ['view only one supply', 'viewer', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
+  ['view only reports', 'viewer', '/supplies?tab=reports'], ['view only site metrics', 'viewer', '/site-metrics'],
+  ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only outlook', 'engineer', '/staffing-outlook?period=this-week'],
+  ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/Create user/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
+  ['settings what each role can do', 'admin', '/settings?tab=users', press(/^What each role can do/)],
   ['home', 'admin', '/'], ['sign in', null, '/login'],
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
   ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['create schedule', 'admin', '/schedule/tomorrow'], ['schedule day', 'admin', `/schedule/${DATE}`],
   ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['staffing outlook', 'admin', '/staffing-outlook'], ['staffing targets', 'admin', '/admin/business-rules'],
-].filter(([name]) => !ONLY || ONLY.test(name))
+]
 
 /**
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['settings users', 'settings teams', 'team training matrix', 'schedule day', 'staffing targets', 'pto calendar', 'display board', 'staffing outlook']
+const NOT_YET = ['view only schedule day', 'view only outlook', 'view only site metrics', 'settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'schedule day', 'staffing targets', 'pto calendar', 'display board', 'staffing outlook']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}
 for (const [who, [email, password]] of Object.entries(PEOPLE)) {
   const c = await browser.newContext({ extraHTTPHeaders: { 'x-real-ip': `10.90.0.${Object.keys(signedIn).length + 1}` } })
   const r = await c.request.post(`${BASE}/api/auth/login`, { data: { email, password } })
+  if (!r.ok() && who === 'engineer') { console.log('  not opened  the View only schedule and outlook: no engineer@ account here'); await c.close(); continue }
   if (!r.ok()) { console.error(`${email} can't sign in to ${BASE} (${r.status()}). Is the mock site there? npm run seed:supplies`); process.exit(1) }
   signedIn[who] = await c.storageState()
   await c.close()
@@ -97,7 +114,8 @@ const tooWide = (width) => {
   return out
 }
 
-const jobs = WIDTHS.flatMap((width) => SCREENS.map((s) => ({ width, s })))
+const OPENED = SCREENS.filter(([name, who]) => (!ONLY || ONLY.test(name)) && (!who || signedIn[who]))
+const jobs = WIDTHS.flatMap((width) => OPENED.map((s) => ({ width, s })))
 const wide = new Map(), broken = []
 let done = 0
 const worker = async (n) => {
@@ -126,8 +144,8 @@ await Promise.all(Array.from({ length: AT_ONCE }, (_, n) => worker(n)))
 await browser.close()
 
 const failed = [...wide].filter(([name]) => !NOT_YET.includes(name))
-const fixed = NOT_YET.filter((n) => SCREENS.some(([name]) => name === n) && !wide.has(n))
-console.log(`${done} screens opened (${SCREENS.length} at ${WIDTHS.length} widths, ${AT_ONCE} at a time)`)
+const fixed = NOT_YET.filter((n) => OPENED.some(([name]) => name === n) && !wide.has(n))
+console.log(`${done} screens opened (${OPENED.length} at ${WIDTHS.length} widths, ${AT_ONCE} at a time)`)
 for (const [name, at] of wide) if (NOT_YET.includes(name)) console.log(`  not yet    ${name}: ${at.length} widths, first ${at[0]}`)
 for (const [name, at] of failed) console.log(`  SIDEWAYS   ${name}\n             ${at.join('\n             ')}`)
 for (const b of new Set(broken)) console.log(`  ERROR      ${b}`)

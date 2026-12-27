@@ -1,5 +1,5 @@
 import { query } from '../../utils/db'
-import { requireSupplies, getSiteFilter } from '../../utils/authorize'
+import { requireSuppliesView, getSiteFilter } from '../../utils/authorize'
 import { teamToday } from '../../utils/teamTime'
 import { buildOutlook } from '../../utils/supplyOutlook'
 
@@ -8,7 +8,7 @@ import { buildOutlook } from '../../utils/supplyOutlook'
  * land, and a summary for the home card (docs/SUPPLIES.md phase 5).
  */
 export default defineEventHandler(async (event) => {
-  const user = requireSupplies(event)
+  const user = requireSuppliesView(event)
   const siteId = getSiteFilter(user)
   const today = await teamToday({ query }, user.team_id!)
   const { projections: _projections, ...outlook } = await buildOutlook({ query }, siteId, today)

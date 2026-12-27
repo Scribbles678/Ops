@@ -1,4 +1,4 @@
-import { roleOf, roleHoldsExtraTeams, type RoleFlags } from '../../utils/roles'
+import { isViewer, isViewPage, roleOf, roleHoldsExtraTeams, type RoleFlags, type ViewAccess, type ViewPage } from '../../utils/roles'
 
 /**
  * Which teams an account may work in (migration 027), in one place.
@@ -7,6 +7,8 @@ import { roleOf, roleHoldsExtraTeams, type RoleFlags } from '../../utils/roles'
  *   extra teams user_teams rows, given by a Super Admin (Site Managers, Supervisors and Team Leads)
  *   Super Admin every team
  *   Kiosk       its home team only — it is one screen at one site
+ *   View only   the teams it was given pages on (user_view_access, migration 047); its
+ *               home team is always one of them
  *
  * An account still works in ONE team at a time. The session says which
  * (server/middleware/auth.ts sets user.team_id to it, user.home_team_id to the home
@@ -28,6 +30,8 @@ export interface TeamOption {
   /** The team's site (migration 029), for the home page's site pill; null = not in a site yet. */
   site_id: string | null
   site_name: string | null
+  /** View only accounts: the pages they may open there. */
+  pages?: string[]
 }
 
 /**
@@ -56,15 +60,27 @@ export async function teamsFor(
       [homeTeamId, user.id]
     )).rows
   }
+  if (isViewer(user)) {
+    return (await db.query(
+      `SELECT t.id, t.name, t.timezone, (t.id = $1::uuid) AS home, t.site_id, s.name AS site_name,
+              ARRAY(SELECT v.page FROM user_view_access v WHERE v.user_id = $2 AND v.team_id = t.id ORDER BY v.page) AS pages
+       FROM teams t LEFT JOIN sites s ON s.id = t.site_id
+       WHERE t.id = $1::uuid
+          OR EXISTS (SELECT 1 FROM user_view_access v WHERE v.user_id = $2 AND v.team_id = t.id)
+       ORDER BY t.name`,
+      [homeTeamId, user.id]
+    )).rows
+  }
   if (!homeTeamId) return []
   return (await db.query(`${cols} WHERE t.id = $1::uuid`, [homeTeamId])).rows
 }
 
-/** An account's home team plus its extra teams, as stored (for the "all its teams" rule). */
+/** Every team an account reaches, as stored: home, extra, and those it can look at (for the "all its teams" rule). */
 export async function accountTeamIds(db: Queryable, userId: string): Promise<string[]> {
   const r = await db.query(
     `SELECT team_id FROM user_profiles WHERE id = $1 AND team_id IS NOT NULL
-     UNION SELECT team_id FROM user_teams WHERE user_id = $1`,
+     UNION SELECT team_id FROM user_teams WHERE user_id = $1
+     UNION SELECT team_id FROM user_view_access WHERE user_id = $1`,
     [userId]
   )
   return r.rows.map((x) => x.team_id)
@@ -117,4 +133,67 @@ export async function setExtraTeams(
     added: wanted.filter((id) => !before.includes(id)),
     removed: before.filter((id) => !wanted.includes(id)),
   }
+}
+
+// ---- What a View only account may open (migration 047) --------------------------------------
+
+/** Pages per team, per account: { user_id: [{ team_id, name, pages }] }. */
+export async function viewAccessByUser(db: Queryable, userIds: string[]): Promise<Record<string, (ViewAccess & { name: string; site_name: string | null })[]>> {
+  if (!userIds.length) return {}
+  const r = await db.query(
+    `SELECT v.user_id, v.team_id, t.name, s.name AS site_name, array_agg(v.page ORDER BY v.page) AS pages
+     FROM user_view_access v JOIN teams t ON t.id = v.team_id LEFT JOIN sites s ON s.id = t.site_id
+     WHERE v.user_id = ANY($1::uuid[])
+     GROUP BY v.user_id, v.team_id, t.name, s.name ORDER BY t.name`,
+    [userIds]
+  )
+  const out: Record<string, (ViewAccess & { name: string; site_name: string | null })[]> = {}
+  for (const { user_id, ...row } of r.rows) (out[user_id] ??= []).push({ ...row, pages: row.pages.filter(isViewPage) })
+  return out
+}
+
+/**
+ * The ticks from a request body, checked: at least one team, each once, each with at least
+ * one page this app knows. Throws a 400 with a sentence on anything else.
+ */
+export function readViewAccess(body: unknown): ViewAccess[] {
+  const bad = (message: string) => createError({ statusCode: 400, message })
+  if (!Array.isArray(body) || !body.length) throw bad('Pick a team and tick at least one page for a View only account')
+  const seen = new Set<string>()
+  return body.map((entry: any) => {
+    if (typeof entry?.team_id !== 'string' || !UUID.test(entry.team_id) || !Array.isArray(entry.pages)) throw bad('view_access must be a list of { team_id, pages }')
+    if (seen.has(entry.team_id)) throw bad('The same team is listed twice')
+    seen.add(entry.team_id)
+    if (!entry.pages.length) throw bad('Tick at least one page for each team')
+    if (!entry.pages.every(isViewPage)) throw bad('Unknown page')
+    return { team_id: entry.team_id, pages: [...new Set(entry.pages as ViewPage[])] }
+  })
+}
+
+/**
+ * Replace what a View only account may open. Returns what changed, per team, for the
+ * change log. Call inside the transaction that changes the account; [] clears it (the
+ * account got another role).
+ */
+export async function setViewAccess(
+  db: Queryable,
+  userId: string,
+  wanted: ViewAccess[]
+): Promise<{ team_id: string; before: ViewPage[]; after: ViewPage[] }[]> {
+  const before = (await viewAccessByUser(db, [userId]))[userId] ?? []
+  const ids = wanted.map((w) => w.team_id)
+  if (ids.length && (await db.query('SELECT id FROM teams WHERE id = ANY($1::uuid[])', [ids])).rows.length !== ids.length) {
+    throw createError({ statusCode: 400, message: 'One of those teams no longer exists' })
+  }
+  const after = (teamId: string) => wanted.find((w) => w.team_id === teamId)?.pages ?? []
+  const had = (teamId: string) => before.find((b) => b.team_id === teamId)?.pages ?? []
+  const changed = [...new Set([...before.map((b) => b.team_id), ...ids])]
+    .map((team_id) => ({ team_id, before: had(team_id), after: after(team_id) }))
+    .filter((c) => c.before.length !== c.after.length || c.after.some((p) => !c.before.includes(p)))
+  if (!changed.length) return []
+  await db.query('DELETE FROM user_view_access WHERE user_id = $1', [userId])
+  for (const w of wanted) {
+    await db.query('INSERT INTO user_view_access (user_id, team_id, page) SELECT $1, $2, unnest($3::text[])', [userId, w.team_id, w.pages])
+  }
+  return changed
 }

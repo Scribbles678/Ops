@@ -30,6 +30,7 @@ export default defineEventHandler(async (event) => {
     is_site_manager: boolean
     is_team_lead: boolean
     is_supplies_coordinator: boolean
+    is_viewer: boolean
     is_display_user: boolean
     is_active: boolean
     employee_id: string | null
@@ -39,7 +40,7 @@ export default defineEventHandler(async (event) => {
     // The team's time zone too, as /api/auth/me returns it: the display board reads
     // it straight after signing in, and without it fell back to the device's clock.
     `SELECT up.id, up.email, up.username, up.full_name, up.team_id, up.is_admin, up.is_super_admin,
-            up.is_site_manager, up.is_team_lead, up.is_supplies_coordinator, up.is_display_user, up.is_active, up.employee_id, up.password_hash,
+            up.is_site_manager, up.is_team_lead, up.is_supplies_coordinator, up.is_viewer, up.is_display_user, up.is_active, up.employee_id, up.password_hash,
             t.timezone AS team_timezone
      FROM user_profiles up LEFT JOIN teams t ON t.id = up.team_id
      WHERE up.email = $1

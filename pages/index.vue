@@ -33,6 +33,7 @@
       <div class="max-w-4xl w-full mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
         <!-- Team Setup: employees, training, job functions, shifts, target hours -->
         <NuxtLink
+          v-if="canLead(user)"
           to="/details"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -51,6 +52,7 @@
 
         <!-- View/Edit Schedule Button -->
         <NuxtLink
+          v-if="canSeeSchedule(user)"
           :to="`/schedule/${today}`"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -60,15 +62,16 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
               </svg>
             </div>
-            <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">View/Edit Schedule</h2>
+            <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">{{ viewOnly ? 'Schedule' : 'View/Edit Schedule' }}</h2>
             <p class="text-xs text-gray-600 text-center px-2 leading-tight">
-              View and edit any schedule (today's, yesterday's, or archived)
+              {{ viewOnly ? 'Any day\'s schedule, and its hours by job' : "View and edit any schedule (today's, yesterday's, or archived)" }}
             </p>
           </div>
         </NuxtLink>
 
         <!-- Make Tomorrow's Schedule Button -->
         <NuxtLink
+          v-if="canLead(user)"
           to="/schedule/tomorrow"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -87,6 +90,7 @@
 
         <!-- PTO Calendar Button -->
         <NuxtLink
+          v-if="canLead(user)"
           to="/pto-calendar"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -107,6 +111,7 @@
         <!-- Employee Overview: one person's scheduled work, skills, attendance and
              (for admins) performance notes -->
         <NuxtLink
+          v-if="canLead(user)"
           to="/employee-overview"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -128,7 +133,7 @@
         <!-- Staffing Outlook (docs/STAFFING-OUTLOOK.md): how well staffed the coming days
              look, and where training is thin. Team Leads and above. -->
         <NuxtLink
-          v-if="canLead(user)"
+          v-if="canSeeOutlook(user)"
           to="/staffing-outlook"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -168,7 +173,7 @@
         <!-- Supplies Management (docs/SUPPLIES.md): the site's supplies and vendors.
              Supervisors and Super Admins; a Supplies Coordinator lands there directly. -->
         <NuxtLink
-          v-if="canUseSupplies(user)"
+          v-if="canSeeSupplies(user)"
           to="/supplies"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -220,14 +225,14 @@
             </div>
             <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Settings</h2>
             <p class="text-xs text-gray-600 text-center px-2 leading-tight">
-              Account, request rules, and user management
+              {{ viewOnly ? 'Your account and password' : 'Account, request rules, and user management' }}
             </p>
           </div>
         </NuxtLink>
       </div>
 
       <!-- Display Mode Link -->
-      <div class="text-center mt-6 md:mt-8">
+      <div v-if="canLead(user)" class="text-center mt-6 md:mt-8">
         <NuxtLink
           to="/display"
           class="inline-flex items-center px-6 py-3 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition"
@@ -244,9 +249,9 @@
 
 <script setup lang="ts">
 import { toLocalISO } from '~/utils/localDate'
-import { canUseSupplies, canViewSiteMetrics, canLead } from '~/utils/roles'
+import { canUseSupplies, canSeeSupplies, canSeeSchedule, canSeeOutlook, canViewSiteMetrics, canLead } from '~/utils/roles'
 
-const { user, logout } = useAuth()
+const { user, viewOnly, logout } = useAuth()
 
 // Local calendar date, not UTC — from 7pm Central toISOString() already says tomorrow.
 const today = computed(() => toLocalISO(new Date()))

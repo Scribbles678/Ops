@@ -150,9 +150,18 @@ tables later. The architecture is in [CONTEXT.md](./CONTEXT.md) → Multi-Tenanc
 | Read the Supplies change log | — (tab hidden, API 403) | ✓ | — | — |
 | Any team page or team data | **refused** | ✓ | ✓ | as before |
 
+**View only accounts** (Dec 2026, [ROLES.md](./ROLES.md)) given Supplies see all five tabs, a
+supply's page, prices and the Setup download, for their team's site, with nothing to press or
+type in. Not Settings, the change log or Request a purchase. Every component here asks
+`viewOnly` from `useAuth()` before it draws a button or a box that saves; a new one must too.
+Opening the count doesn't catch it up for them (`syncOpenCount` saves), so they see it as it stands.
+
 How it is enforced:
 
-- `requireSupplies` gates every Supplies route (`canUseSupplies` in `utils/roles.ts`).
+- `requireSupplies` gates every Supplies route (`canUseSupplies` in `utils/roles.ts`); the
+  reads the tabs make use `requireSuppliesView`, which also lets in View only accounts given
+  the page. A read for people who work here only (the Settings window's, a supply's edit
+  history) stays on `requireSupplies`.
 - **The coordinator is refused all team data in one place:** `getTeamFilter` and
   `getWriteTeamId` reject the role ("A Supplies Coordinator account can use Supplies
   Management only"). About twenty team reads only need a signed-in account (they serve

@@ -22,6 +22,9 @@ thing to do is on screen without scrolling; everything else waits behind a click
    (iPhones zoom in on less). The classes do both.
 6. **Few words.** One short line under a title at most. How something is worked out goes
    behind the ⓘ (`UiHelpButton`). No sentence that repeats what the screen already shows.
+   The ⓘ is the only way this app explains something: the same icon, beside the title,
+   number or box it's about, opening the same window. Never a hover tooltip (a tablet has
+   no hover), a "Learn more" link or another icon.
 7. **Plain words.** "Minimum order", not MoQ. "Counted in", not UofM. "Expected", not ETA.
    "Late", not overdue. Say what happens: "Cancel the rest", not "Close".
 8. **Color never says something alone.** Green done or fine, orange someone should act, red
@@ -40,7 +43,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | Piece | Use | Where |
 |---|---|---|
 | Page | `min-h-screen bg-gray-50` › `mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8` | `pages/supplies/index.vue` |
-| `UiPageHeader` | title, one line, Back, actions (a Menu on a phone) | every page |
+| `UiPageHeader` | title (with a `badge`: "View only"), one line, Back, actions (a Menu on a phone) | every page |
 | `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`) | Supplies |
 | `UiSegments` | views inside a tab (`?view=`), or an either/or choice | Orders |
 | `UiStatTile` | a headline number; with `action` the whole tile opens what it counts | Overview |
@@ -48,7 +51,8 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiLoadState` | Loading… / why it failed + Try again | every read |
 | `UiModal`, `UiConfirmDialog` | windows. Never `alert()` or `confirm()` | |
 | `UiNumberBox` | a number that saves on its own | Count, Setup |
-| `UiHelpButton` | the ⓘ | Count |
+| `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
+| `SettingsRoleHelp` | the ⓘ beside a role: what it can change, only see, and not open | Settings › Users |
 | `.panel` | white box, gray border, no shadow | |
 | `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
 | `.field` `.field-label` `.form-error` | boxes, their labels, a window's error | |
@@ -73,7 +77,8 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 - [ ] The main job takes the fewest clicks it can, on a phone too
 - [ ] One `btn-main`; the rest `btn-line` or `link`; red only destroys
 - [ ] Header, tabs, tables, badges and tiles are the shared pieces
-- [ ] No paragraph on the page; the ⓘ says how
+- [ ] No paragraph and no hover tooltip on the page; the ⓘ says how
+- [ ] If View only accounts can open it: nothing to press or type in that saves (`viewOnly`)
 - [ ] Loading, empty, failed and offline each say what they are
 - [ ] Keyboard: Tab order makes sense, Enter does the obvious thing, Escape closes
 - [ ] No console errors; `npm run check` passes

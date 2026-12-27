@@ -4,7 +4,7 @@
     <p v-if="!orders.length" class="panel px-4 py-10 text-center text-sm text-gray-600">{{ past ? 'No finished orders in the last year.' : 'Nothing is on the way.' }}</p>
     <div v-else class="panel overflow-hidden">
       <table v-if="!past" class="table-std">
-        <thead><tr><th class="w-[27%]">Vendor</th><th class="w-[27%]">Supplies</th><th class="w-[13%]">Received</th><th class="w-[20%]">Expected</th><th class="w-[13%]"><span class="sr-only">Record a delivery</span></th></tr></thead>
+        <thead><tr><th class="w-[27%]">Vendor</th><th class="w-[27%]">Supplies</th><th class="w-[13%]">Received</th><th class="w-[20%]">Expected</th><th v-if="!viewOnly" class="w-[13%]"><span class="sr-only">Record a delivery</span></th></tr></thead>
         <tbody>
           <tr v-for="o in shown" :key="o.id">
             <th scope="row" class="max-md:flex-1">
@@ -15,7 +15,7 @@
             <td class="max-md:order-3" data-label="Received:">{{ receivedText(o) }}</td>
             <td class="max-md:contents">
               <span class="max-md:order-1" :class="expected(o).cls">{{ expected(o).text }}</span>
-              <span class="block max-md:order-4">
+              <span v-if="!viewOnly" class="block max-md:order-4">
                 <input
                   type="date"
                   class="field max-w-[10.5rem]"
@@ -29,7 +29,7 @@
                 <UiSaveStatus v-if="dates.stateOf(o.id) !== 'idle'" :state="dates.stateOf(o.id)" :message="dates.messageOf(o.id)" :label="`Expected date, ${o.vendor_name}`" :retryable="dates.retryableOf(o.id)" undoable @retry="dates.retry(o.id)" @undo="dates.undo(o.id)" />
               </span>
             </td>
-            <td class="num fold-side max-md:order-5"><button type="button" class="btn-line" :aria-label="`Receive the ${o.vendor_name} order`" @click="emit('receive', o)">Receive</button></td>
+            <td v-if="!viewOnly" class="num fold-side max-md:order-5"><button type="button" class="btn-line" :aria-label="`Receive the ${o.vendor_name} order`" @click="emit('receive', o)">Receive</button></td>
           </tr>
         </tbody>
       </table>
@@ -64,6 +64,7 @@ import { countText, money } from '~/utils/supplyFormat'
 const props = withDefaults(defineProps<{ orders: SupplyOrder[]; today: string; past?: boolean }>(), { past: false })
 const emit = defineEmits<{ open: [order: SupplyOrder]; receive: [order: SupplyOrder]; saved: [order: SupplyOrder] }>()
 
+const { viewOnly } = useAuth()
 const PAGE = 25
 const limit = ref(PAGE)
 const shown = computed(() => props.orders.slice(0, limit.value))

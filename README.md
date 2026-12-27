@@ -155,14 +155,14 @@ scheduling-app-v2/
 │       ├── upi.ts            # Employee UPI validation
 │       └── email.ts          # Email utilities
 ├── utils/
-│   ├── roles.ts              # The five roles, defined once (server + client)
+│   ├── roles.ts              # The seven roles, defined once (server + client)
 │   ├── ptoDisplay.ts         # Single source for reading/displaying a pto_days row
 │   ├── requestDisplay.ts     # Single source for labelling a schedule_requests row
 │   ├── localDate.ts          # "Today" as a local calendar date (never UTC)
 │   └── scheduleEngineV2/     # The schedule engine (types, slots, prepare, engine)
 ├── sql-schema/
 │   ├── setup.sql             # Full database schema (applied once on empty DB)
-│   ├── migrations/           # 001–046 incremental migrations (applied on boot; no 009)
+│   ├── migrations/           # 001–047 incremental migrations (applied on boot; no 009)
 │   └── ...                   # Individual table schemas for reference
 ├── scripts/
 │   ├── seed-first-user.js    # Create initial admin account

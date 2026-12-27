@@ -11,8 +11,8 @@
       <!-- Header and period -->
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <NuxtLink to="/" class="btn-secondary mb-3 inline-block">← Back to Home</NuxtLink>
-          <h1 class="text-2xl font-bold text-gray-900">Site Metrics</h1>
+          <ViewOnlyNav path="/site-metrics" class="mb-3" />
+          <h1 class="text-2xl font-bold text-gray-900">Site Metrics <UiBadge v-if="viewOnly" class="align-middle">View only</UiBadge></h1>
         </div>
         <div v-if="allowed" class="flex flex-wrap items-center gap-2">
           <!-- Sites only (not the teams you work in): any site can be viewed. -->
@@ -203,7 +203,7 @@ import type { HelpTopic } from '~/utils/siteMetricsHelp'
 
 useHead({ title: 'Site Metrics' })
 
-const { user } = useAuth()
+const { user, viewOnly } = useAuth()
 const allowed = computed(() => canViewSiteMetrics(user.value))
 
 // ---- The period: a month, year to date, or custom ------------------------------------------

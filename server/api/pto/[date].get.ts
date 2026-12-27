@@ -1,9 +1,9 @@
 import { query } from '../../utils/db'
-import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { requireView, getTeamFilter } from '../../utils/authorize'
 import { leaveDayRows } from '../../utils/leave'
 import { isCalendarDate } from '../../../utils/localDate'
 import { isUnplannedAbsence } from '../../utils/ptoUsage'
-import { boardTimeOff, isSharedScreen } from '../../utils/boardView'
+import { isLimited, limitedTimeOff } from '../../utils/boardView'
 
 /**
  * Everyone's time off on one date: the pto_days rows, plus a row for each person on
@@ -11,7 +11,7 @@ import { boardTimeOff, isSharedScreen } from '../../utils/boardView'
  * so the builder, the schedule page and the display board leave them off all day.
  */
 export default defineEventHandler(async (event) => {
-  const user = requireAuth(event)
+  const user = requireView(event, 'schedule')
   const teamId = getTeamFilter(user)
   const date = getRouterParam(event, 'date')
   if (!isCalendarDate(date)) {
@@ -42,6 +42,7 @@ export default defineEventHandler(async (event) => {
       isUnplannedAbsence({ date, kind: r.pto_type, source: 'request', isUnplanned: null, askedOn: request_asked_on }),
   }))
   const rows = [...withPlanning, ...leaveDays]
-  // The wall board shows protected sick time as plain time off, and its data says no more.
-  return isSharedScreen(user) ? rows.map(boardTimeOff) : rows
+  // The wall board shows protected sick time as plain time off, View only sees just "Off",
+  // and neither is sent any more than that.
+  return isLimited(user) ? limitedTimeOff(user, rows) : rows
 })

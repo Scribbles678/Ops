@@ -1,5 +1,5 @@
 import { query } from '../../utils/db'
-import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { requireView, getTeamFilter } from '../../utils/authorize'
 
 /**
  * Active shifts, for every page that schedules against them. Team Setup passes
@@ -7,7 +7,7 @@ import { requireAuth, getTeamFilter } from '../../utils/authorize'
  * switched back on — without it, unticking "Active" made a shift vanish for good.
  */
 export default defineEventHandler(async (event) => {
-  const user = requireAuth(event)
+  const user = requireView(event, 'schedule')
   const teamId = getTeamFilter(user)
   const includeInactive = getQuery(event).include_inactive === 'true'
 

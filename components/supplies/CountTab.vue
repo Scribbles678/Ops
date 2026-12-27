@@ -27,10 +27,10 @@
         </div>
 
         <p v-if="current.finished_at && overview" class="border-b border-gray-200 bg-green-50 px-4 py-2.5 text-sm text-green-900" role="status">
-          Every supply was counted by {{ dayLabel(current.finished_on!) }}{{ current.finished_by_name ? `, finished by ${current.finished_by_name}` : '' }}. You can still correct a number until the next count starts.
+          Every supply was counted by {{ dayLabel(current.finished_on!) }}{{ current.finished_by_name ? `, finished by ${current.finished_by_name}` : '' }}.<template v-if="!viewOnly"> You can still correct a number until the next count starts.</template>
         </p>
         <p v-if="toOrder.supplies && overview" class="border-b border-gray-200 px-4 py-2.5 text-sm text-gray-800">
-          {{ countText(toOrder.supplies, 'supply', 'supplies') }} from {{ countText(toOrder.vendors, 'vendor') }} to order. <NuxtLink :to="{ query: { tab: 'orders', view: 'to-order' } }" class="link">Review and order</NuxtLink>
+          {{ countText(toOrder.supplies, 'supply', 'supplies') }} from {{ countText(toOrder.vendors, 'vendor') }} to order. <NuxtLink :to="{ query: { tab: 'orders', view: 'to-order' } }" class="link">{{ viewOnly ? 'See them' : 'Review and order' }}</NuxtLink>
         </p>
 
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 px-4 py-3">
@@ -83,9 +83,10 @@
       <!-- Nothing under way -->
       <div v-else class="panel p-4 sm:p-5">
         <h2 class="text-base font-semibold text-gray-900">{{ canStart ? `This week's count is due ${dayLabel(list.due_date)}` : `The next count is due ${dayLabel(nextDue)}` }}</h2>
-        <p class="mt-1 text-sm text-gray-600">{{ canStart ? 'Start it, then count each vendor in turn. Every number saves as you enter it.' : 'This week is done.' }}</p>
+        <p v-if="viewOnly" class="mt-1 text-sm text-gray-600">{{ canStart ? 'Nobody has started it yet.' : 'This week is done.' }}</p>
+        <p v-else class="mt-1 text-sm text-gray-600">{{ canStart ? 'Start it, then count each vendor in turn. Every number saves as you enter it.' : 'This week is done.' }}</p>
         <p v-if="startError" role="alert" class="form-error mt-3">{{ startError }}</p>
-        <button v-if="canStart" type="button" class="btn-main mt-3" :disabled="starting" @click="start">{{ starting ? 'Starting…' : 'Start the count' }}</button>
+        <button v-if="canStart && !viewOnly" type="button" class="btn-main mt-3" :disabled="starting" @click="start">{{ starting ? 'Starting…' : 'Start the count' }}</button>
       </div>
 
       <SuppliesPastCounts :counts="past" class="mt-6" />
@@ -106,7 +107,7 @@ import { countText, errorText } from '~/utils/supplyFormat'
  * one starts.
  */
 const { settingsVersion } = useSupplyData()
-const { user } = useAuth()
+const { user, viewOnly } = useAuth()
 const toast = useToast()
 
 const HELP = [

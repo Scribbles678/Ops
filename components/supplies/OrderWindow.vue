@@ -23,7 +23,7 @@
         <ul class="divide-y divide-gray-200">
           <li v-for="d in order.deliveries" :key="d.id" class="flex items-center justify-between gap-3 py-1.5">
             <span class="min-w-0 break-words text-gray-900">{{ dayLabel(d.received_on) }}: {{ orderQtyText(d.qty, lineOf(d.line_id)) }} of {{ lineOf(d.line_id).supply_name }}<span v-if="d.received_by_name" class="block text-[13px] text-gray-600">recorded by {{ d.received_by_name }}</span></span>
-            <button type="button" class="link shrink-0" :aria-label="`Correct the ${dayLabel(d.received_on)} delivery of ${lineOf(d.line_id).supply_name}`" @click="startFix(d)">Correct</button>
+            <button v-if="!viewOnly" type="button" class="link shrink-0" :aria-label="`Correct the ${dayLabel(d.received_on)} delivery of ${lineOf(d.line_id).supply_name}`" @click="startFix(d)">Correct</button>
           </li>
         </ul>
       </div>
@@ -56,6 +56,7 @@
         <button type="button" class="btn-line" :disabled="busy" @click="mode = 'view'">Back</button>
         <button type="submit" form="order-edit" class="btn-main" :disabled="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
       </template>
+      <button v-else-if="viewOnly" type="button" class="btn-line" @click="emit('close')">Close</button>
       <template v-else>
         <button v-if="isOpen" type="button" class="btn-line sm:mr-auto" @click="canceling = true">Cancel {{ order.status === 'partial' ? 'the rest' : 'the order' }}</button>
         <button v-if="order.status !== 'closed'" type="button" class="btn-line" @click="startEdit">Change</button>
@@ -107,6 +108,7 @@ const props = defineProps<{ order: SupplyOrder; today: string }>()
 const emit = defineEmits<{ close: []; receive: [order: SupplyOrder]; saved: [order: SupplyOrder]; stale: [] }>()
 const toast = useToast()
 
+const { viewOnly } = useAuth()
 const mode = ref<'view' | 'edit'>('view')
 const busy = ref(false)
 const error = ref('')

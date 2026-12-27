@@ -1,5 +1,5 @@
 import { query } from '../../utils/db'
-import { requireSupplies, getSiteFilter } from '../../utils/authorize'
+import { requireSuppliesView, getSiteFilter } from '../../utils/authorize'
 import { teamToday } from '../../utils/teamTime'
 import { listCounts, countSchedule } from '../../utils/supplyCounts'
 import { countDueDate, WEEKDAY_NAMES } from '../../../utils/supplyMath'
@@ -10,7 +10,7 @@ import { countDueDate, WEEKDAY_NAMES } from '../../../utils/supplyMath'
  * count" from one under way or done.
  */
 export default defineEventHandler(async (event) => {
-  const user = requireSupplies(event)
+  const user = requireSuppliesView(event)
   const siteId = getSiteFilter(user)
   const today = await teamToday({ query }, user.team_id!)
   const { weekday, from } = await countSchedule({ query }, siteId)

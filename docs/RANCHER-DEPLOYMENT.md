@@ -313,6 +313,14 @@ What people will notice:
   add "Meter 1", "Meter 2"… in Team Setup; it no longer offers placeholder buttons
   that couldn't save.
 
+### Release checklist — the View only role (Dec 2026)
+
+Migration **047** (`user_profiles.is_viewer`, `user_view_access`) only adds: nobody's role or
+access changes on deploy, and there is **no pre-flight query**. After the first boot, create the
+View only people in Settings → Users: role **View only**, then the site, the team and a tick per
+page ([ROLES.md](./ROLES.md)). Rolling back to an older image is safe; until the newer one is
+back, View only accounts have no role there and open nothing.
+
 ### Release checklist — sites, the Supplies Coordinator role, vendors and supplies (Oct 2026)
 
 Migrations **029** (`sites`, `teams.site_id`) and **030** (`user_profiles.is_supplies_coordinator`)

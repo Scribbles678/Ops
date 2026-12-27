@@ -9,7 +9,7 @@
         <span class="font-medium">{{ countText(reached.length, 'more supply has', 'more supplies have') }} come down to min since the last count.</span>
         <button type="button" class="link ml-1" :aria-expanded="showReached" @click="showReached = !showReached">{{ showReached ? 'Hide' : 'Which?' }}</button>
       </p>
-      <button type="button" class="btn-line" :disabled="adding" @click="addReached">{{ adding ? 'Adding…' : 'Add to this list' }}</button>
+      <button v-if="!viewOnly" type="button" class="btn-line" :disabled="adding" @click="addReached">{{ adding ? 'Adding…' : 'Add to this list' }}</button>
       <ul v-if="showReached" class="basis-full divide-y divide-gray-200 border-t border-gray-200 text-sm">
         <li v-for="r in reached" :key="r.supply_id" class="flex justify-between gap-3 py-2">
           <span class="min-w-0 break-words">{{ r.supply_name }}<span class="block text-[13px] text-gray-600">{{ r.vendor_name }}</span></span>
@@ -43,19 +43,20 @@
             <p v-if="l.above_min" class="text-[13px] font-medium text-orange-800">The count is above min now. Still needed?</p>
             <p v-if="l.adjusted_at" class="text-[13px] text-gray-600">Changed by {{ l.adjusted_by_name || 'someone' }}; the count suggested {{ orderQtyText(l.suggested_qty, l) }}</p>
           </div>
-          <div class="flex items-start gap-1.5">
+          <p v-if="viewOnly" class="shrink-0 text-right text-[15px] font-medium text-gray-900">{{ orderQtyText(l.qty, l) }}</p>
+          <div v-else class="flex items-start gap-1.5">
             <UiNumberBox :id="`to-order-${l.id}`" :boxes="boxes" :box-key="l.id" :label="`Order of ${l.supply_name}, in ${orderUnitName(l)}`" :check="(v) => problem(l, v)" />
             <p class="w-20 pt-2.5 text-[13px] leading-4 text-gray-700 sm:pt-2">{{ orderUnitName(l, boxes.draftOf(l.id) ?? 0) }}<span v-if="unitSize(l) !== 1" class="block text-gray-600">= {{ qtyText(Math.round((boxes.draftOf(l.id) ?? 0) * unitSize(l) * 100) / 100) }} {{ l.uom }}</span></p>
           </div>
-          <button type="button" class="link shrink-0 text-sm sm:pt-2" :aria-label="`Take ${l.supply_name} off this list`" @click="setDismissed(l, true)">Take off</button>
+          <button v-if="!viewOnly" type="button" class="link shrink-0 text-sm sm:pt-2" :aria-label="`Take ${l.supply_name} off this list`" @click="setDismissed(l, true)">Take off</button>
         </li>
       </ul>
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3">
+      <div v-if="!viewOnly || g.dismissed.length" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3">
         <p class="min-w-0 flex-1 basis-40 text-[13px] text-gray-600">
-          <template v-if="g.dismissed.length">Taken off: <template v-for="(d, i) in g.dismissed" :key="d.id">{{ i ? ', ' : '' }}{{ d.supply_name }} (<button type="button" class="font-medium text-blue-700 hover:underline" :aria-label="`Put ${d.supply_name} back`" @click="setDismissed(d, false)">put back</button>)</template></template>
+          <template v-if="g.dismissed.length">Taken off: <template v-for="(d, i) in g.dismissed" :key="d.id">{{ i ? ', ' : '' }}{{ d.supply_name }}<template v-if="!viewOnly"> (<button type="button" class="font-medium text-blue-700 hover:underline" :aria-label="`Put ${d.supply_name} back`" @click="setDismissed(d, false)">put back</button>)</template></template></template>
           <template v-else-if="!g.vendor_active">This vendor is inactive. Reactivate it to order from it.</template>
         </p>
-        <button type="button" class="btn-main" :disabled="!g.lines.length || !g.vendor_active || checking === g.vendor_id" @mousedown.prevent @click="review(g)">{{ checking === g.vendor_id ? 'Saving…' : 'Review and place' }}</button>
+        <button v-if="!viewOnly" type="button" class="btn-main" :disabled="!g.lines.length || !g.vendor_active || checking === g.vendor_id" @mousedown.prevent @click="review(g)">{{ checking === g.vendor_id ? 'Saving…' : 'Review and place' }}</button>
       </div>
       <p v-if="blocked === g.vendor_id" role="alert" class="px-4 pb-3 text-sm text-red-800">A quantity hasn't saved. Fix the one marked in red, then place the order.</p>
     </section>
@@ -90,6 +91,7 @@ const props = defineProps<{ lines: SupplyToOrder[]; reached: ReachedMin[] }>()
 /** changed: the list is now this. placed: an order was made from it. stale: someone else changed it. */
 const emit = defineEmits<{ changed: [list: ToOrderList]; placed: [order: SupplyOrder, lines: SupplyToOrder[]]; stale: [] }>()
 const toast = useToast()
+const { viewOnly } = useAuth()
 
 interface Group { vendor_id: string; vendor_name: string; vendor_active: boolean; order_method: string | null; website: string | null; lines: SupplyToOrder[]; dismissed: SupplyToOrder[]; total: number; unpriced: number }
 /** By vendor (the list comes sorted); lines taken off are listed apart. */

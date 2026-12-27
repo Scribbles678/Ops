@@ -146,12 +146,16 @@ const hash = await bcrypt.hash(PASSWORD, 10)
 const person = (key, full_name, flags, team = teamDay) => ({
   id: randomUUID(), username: `${key}.${TAG}`, email: `${key}@${TAG}.example.com`, password_hash: hash, full_name, team_id: team,
   is_super_admin: false, is_admin: false, is_display_user: false, is_active: true, created_at: at(today, 0), updated_at: at(today, 0),
-  is_team_lead: false, is_supplies_coordinator: false, is_site_manager: false, ...flags,
+  is_team_lead: false, is_supplies_coordinator: false, is_site_manager: false, is_viewer: false, ...flags,
 })
 const coord = person('supplies', 'Dana Whitfield', { is_supplies_coordinator: true })
 const boss = person('supervisor', 'Chris Alvarez', { is_admin: true })
 const lead = person('lead', 'Jordan Lee', { is_team_lead: true })
 const lead2 = person('lead2', 'Morgan Price', { is_team_lead: true }, teamNight)
+/** View only: every page on Days, the schedule on Nights. */
+const viewer = person('viewer', 'Sam Okafor', { is_viewer: true })
+const ticks = [['schedule', 'staffing_outlook', 'supplies', 'site_metrics'].map((page) => [teamDay, page]), [[teamNight, 'schedule']]].flat()
+  .map(([team_id, page]) => ({ user_id: viewer.id, team_id, page, created_at: at(today, 0) }))
 
 const firstDue = M.addDaysISO(M.countDueDate(today), -7 * (WEEKS - 1))
 const start = M.addDaysISO(firstDue, -6)
@@ -327,7 +331,8 @@ requests.forEach((r) => say(r.created_at, { id: r.requested_by, full_name: r.req
 await c.query('BEGIN')
 await c.query('INSERT INTO sites (id, name) VALUES ($1, $2)', [siteId, SITE])
 await c.query('INSERT INTO teams (id, name, site_id) VALUES ($1, $2, $5), ($3, $4, $5)', [teamDay, `${SITE} Days`, teamNight, `${SITE} Nights`, siteId])
-await insert('user_profiles', [coord, boss, lead, lead2])
+await insert('user_profiles', [coord, boss, lead, lead2, viewer])
+await insert('user_view_access', ticks)
 await insert('supply_vendors', vendors)
 await insert('supplies', supplies.map((s) => s.row))
 await insert('supply_counts', counts)
@@ -344,4 +349,4 @@ await c.query('COMMIT')
 await c.query('ANALYZE')
 await c.end()
 console.log(`"${SITE}" in ${((Date.now() - t0) / 1000).toFixed(1)}s: ${supplies.length} supplies, ${vendors.length} vendors, ${counts.length} counts (${lines.length} lines), ${orders.length} orders (${open.length} open), ${receipts.length} receipts, ${suggestions.length} to order, ${requests.length} requests, ${log.length} log entries. today=${today}`)
-console.log(`Sign in: supplies@ / supervisor@ / lead@${TAG}.example.com, password ${PASSWORD}`)
+console.log(`Sign in: supplies@ / supervisor@ / lead@ / viewer@${TAG}.example.com, password ${PASSWORD}`)

@@ -4,7 +4,7 @@
     <template v-if="state === 'ready'">
       <div class="mb-4 flex flex-wrap items-center gap-2 sm:justify-between">
         <UiSegments v-model="view" class="max-sm:contents" :options="VIEWS" label="Orders views" />
-        <button v-if="view === 'to-order' || view === 'on-the-way'" type="button" class="btn-line" @click="creating = true">New order</button>
+        <button v-if="!viewOnly && (view === 'to-order' || view === 'on-the-way')" type="button" class="btn-line" @click="creating = true">New order</button>
       </div>
       <SuppliesToOrder v-if="view === 'to-order'" :lines="toOrder.lines" :reached="toOrder.reached_min" @changed="toOrder = $event" @placed="onPlaced" @stale="load" />
       <SuppliesOrderList v-else-if="view === 'on-the-way'" :orders="onTheWay" :today="today" @open="opened = $event" @receive="receiving = $event" @saved="onSaved" />
@@ -31,6 +31,7 @@ import { errorText } from '~/utils/supplyFormat'
  * order that won't arrive is canceled with a reason, a delivery typed wrong is corrected.
  */
 const { requestsVersion } = useSupplyData()
+const { viewOnly } = useAuth()
 const toast = useToast()
 
 const toOrder = ref<ToOrderList>({ lines: [], reached_min: [] })
