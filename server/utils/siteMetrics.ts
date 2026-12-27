@@ -5,7 +5,7 @@ import {
   ATTRITION_COUNTS, SEPARATION_REASONS, countsWorkerInAttrition, reasonCountsAsAttrition, type AttritionCounts,
 } from '../../utils/separations'
 import type {
-  AbsenceRate, GroupStats, PersonAbsenceRates, SiteMetrics, TeamMetrics, WeekPoint,
+  AbsenceRate, GroupStats, PersonAbsenceRates, SiteMetrics, TeamMetrics, TrendPoint,
 } from '../../utils/siteMetricsTypes'
 
 /**
@@ -27,16 +27,18 @@ import type {
  *    Nothing is counted before the team's first schedule, time off or request in the
  *    app: there's no record of time off before then, and a start date entered years
  *    back would otherwise count those years as absence-free.
- *  - Unplanned: a call-in, or time off entered by hand marked unplanned (pto_days
- *    .is_unplanned). Everything else is planned — a request was asked for ahead, and
- *    rows from before migration 037 recorded nothing else. Protected sick time is a
- *    flag on top: planned through a request, unplanned as a call-in.
+ *  - Planned or unplanned is isUnplannedAbsence() in ptoUsage.ts: planned was asked for
+ *    and approved before the day. Protected sick time is a flag on top of either.
  *  - Leave of absence is reported on its own and kept out of the absence rate.
  *  - Attrition: people who left in the period ÷ average headcount (start and end of the
  *    period), counting only the worker types the site counts (sites.attrition_counts)
  *    and never "moved to another team at this site". The yearly rate scales it to 365 days,
  *    for periods of three weeks or more.
  *  - The period stops at today: days that haven't happened have no absences yet.
+ *  - What it's compared with: a month with the month before, a year so far with the same
+ *    dates a year earlier, any other period with the same number of days just before.
+ *  - The site has a target headcount once every team with people has one. A total of some
+ *    teams' targets beside everyone's headcount read as "170 of 170, 87%".
  */
 
 interface Queryable {
@@ -57,6 +59,8 @@ export const MIN_DAYS_FOR_YEARLY_RATE = 21
 /** Longest period the page asks for (a year to date, with room). */
 export const MAX_PERIOD_DAYS = 400
 const MS_PER_DAY = 86_400_000
+/** A period of more weeks than this is charted by month: 52 weekly bars don't fit a phone. */
+const MAX_WEEK_BARS = 14
 
 // ---- dates as YYYY-MM-DD ------------------------------------------------------------
 const toDate = (ymd: string) => new Date(`${ymd}T00:00:00Z`)
@@ -67,6 +71,27 @@ export const daysBetween = (a: string, b: string): number => Math.round((toDate(
 const mondayOf = (ymd: string): string => {
   const dow = toDate(ymd).getUTCDay() // 0 Sun
   return addDays(ymd, dow === 0 ? -6 : 1 - dow)
+}
+const monthOf = (ymd: string): string => `${ymd.slice(0, 7)}-01`
+/** The last day of the month `ymd` is in, `months` later (or earlier). */
+const monthEnd = (ymd: string, months = 0): string => {
+  const d = toDate(monthOf(ymd))
+  return ymdOf(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months + 1, 0)))
+}
+/** What a period is compared with: see the rules above. */
+export function priorPeriod(from: string, to: string, through: string): { kind: 'month' | 'year' | 'days'; from: string; to: string } {
+  if (from === monthOf(from) && to === monthEnd(from)) {
+    const last = monthEnd(from, -1)
+    return { kind: 'month', from: monthOf(last), to: last }
+  }
+  if (from.endsWith('-01-01')) {
+    const yearEarlier = `${Number(from.slice(0, 4)) - 1}-`
+    // Feb 29 has no day a year earlier.
+    const day = through.slice(5) === '02-29' ? '02-28' : through.slice(5)
+    return { kind: 'year', from: `${yearEarlier}01-01`, to: yearEarlier + day }
+  }
+  const last = addDays(from, -1)
+  return { kind: 'days', from: addDays(last, -daysBetween(from, through)), to: last }
 }
 const datesFrom = (from: string, to: string): string[] => {
   const out: string[] = []
@@ -197,8 +222,7 @@ export async function getSiteMetrics(
 ): Promise<SiteMetrics> {
   const { siteId, from, to, today } = opts
   const through = to < today ? to : today
-  const priorTo = addDays(from, -1)
-  const priorFrom = addDays(priorTo, -daysBetween(from, through))
+  const before = priorPeriod(from, to, through)
 
   const site = (await db.query(
     `SELECT id, name, attrition_counts,
@@ -218,13 +242,13 @@ export async function getSiteMetrics(
 
   const [people, absences] = await Promise.all([
     loadPeople(db, teamIds),
-    teamIds.length ? getPricedAbsences(db, { teamIds }, priorFrom, through) : Promise.resolve([] as PricedAbsenceRow[]),
+    teamIds.length ? getPricedAbsences(db, { teamIds }, before.from, through) : Promise.resolve([] as PricedAbsenceRow[]),
   ])
 
   const compute = (rangeFrom: string, rangeTo: string) =>
     computeRange({ teams, people, absences, attritionCounts, from: rangeFrom, to: rangeTo })
   const current = compute(from, through)
-  const prior = compute(priorFrom, priorTo)
+  const prior = compute(before.from, before.to)
 
   // Leave: who is on it at the end of the period (the totals), plus leaves begun and ended in it.
   const { onLeave, backSoon, noReturnDate } = current.total
@@ -246,7 +270,7 @@ export async function getSiteMetrics(
       goalAttritionPct: site.goal_attrition_pct,
     },
     total: current.total,
-    weeks: current.weeks,
+    trend: current.trend,
     teams: current.teams,
     weekdays: current.weekdays,
     planned: current.planned,
@@ -254,8 +278,7 @@ export async function getSiteMetrics(
     leavers: current.leavers,
     leave,
     prior: {
-      from: priorFrom,
-      to: priorTo,
+      ...before,
       plannedPct: prior.total.plannedPct,
       unplannedPct: prior.total.unplannedPct,
       contractorPct: prior.total.contractorPct,
@@ -331,14 +354,17 @@ function computeRange(input: {
 }) {
   const { teams, people, absences, attritionCounts, from, to } = input
   const days = datesFrom(from, to)
-  const weekStarts = [...new Set(days.map(mondayOf))]
   const periodDays = days.length
+  // The chart's bars: weeks (Monday to Sunday), or months for a long period.
+  const byMonth = periodDays > MAX_WEEK_BARS * 7
+  const barOf = byMonth ? monthOf : mondayOf
+  const barStarts = [...new Set(days.map(barOf))]
 
-  /** Running totals for one group (a team, or the site), overall and per week. */
+  /** Running totals for one group: a team, or the site. */
   const blank = () => ({
     scheduled: 0, planned: 0, unplanned: 0, sick: 0, unplannedCount: 0, callIns: 0, monFri: 0,
-    weeks: new Map(weekStarts.map((w) => [w, { scheduled: 0, planned: 0, unplanned: 0, leftCounted: 0 }])),
   })
+  const bars = new Map(barStarts.map((b) => [b, { scheduled: 0, planned: 0, unplanned: 0 }]))
   const byTeam = new Map(teams.map((t) => [t.id, blank()]))
   const site = blank()
   const peopleByTeam = new Map(teams.map((t) => [t.id, people.filter((p) => p.teamId === t.id)]))
@@ -357,15 +383,12 @@ function computeRange(input: {
     const agg = byTeam.get(t.id)!
     for (const d of days) {
       if (!isWorkingDay(d, t.openWeekend) || (t.firstRecord !== null && d < t.firstRecord)) continue
-      const week = mondayOf(d)
+      const bar = bars.get(barOf(d))!
       for (const p of peopleByTeam.get(t.id)!) {
         if (!onBooks(p, d)) continue
         if (leaveOn(p, d)) { leaveDays++; continue }
         counted.add(`${p.id}|${d}`)
-        for (const g of [agg, site]) {
-          g.scheduled += p.fullDayHours
-          g.weeks.get(week)!.scheduled += p.fullDayHours
-        }
+        for (const g of [agg, site, bar]) g.scheduled += p.fullDayHours
       }
     }
   }
@@ -376,18 +399,18 @@ function computeRange(input: {
     const agg = byTeam.get(a.teamId)
     if (!agg) continue
     const isUnplanned = isUnplannedAbsence(a)
-    const week = mondayOf(a.date)
+    const bar = bars.get(barOf(a.date))!
+    if (isUnplanned) bar.unplanned += a.hours
+    else bar.planned += a.hours
     const day = weekdayOf(a.date)
     for (const g of [agg, site]) {
       if (isUnplanned) {
         g.unplanned += a.hours
-        g.weeks.get(week)!.unplanned += a.hours
         g.unplannedCount++
         if (a.kind === 'call_in') g.callIns++
         if (day === 'mon' || day === 'fri') g.monFri++
       } else {
         g.planned += a.hours
-        g.weeks.get(week)!.planned += a.hours
       }
       if (a.isProtectedSick) g.sick += a.hours
     }
@@ -428,8 +451,6 @@ function computeRange(input: {
         leavers.counted++
         team.counted++
         if (early) { leavers.within90++; team.within90++ }
-        byTeam.get(p.teamId)!.weeks.get(mondayOf(s.last_day))!.leftCounted++
-        site.weeks.get(mondayOf(s.last_day))!.leftCounted++
       } else if (s.reason !== 'moved_team') {
         team.notCounted++
       }
@@ -460,8 +481,7 @@ function computeRange(input: {
     group: Person[],
     agg: ReturnType<typeof blank>,
     left: { counted: number; notCounted: number; within90: number },
-    target: number | null,
-    targetPeople: number
+    target: number | null
   ): GroupStats => {
     const end = headcount(group, to)
     const start = headcount(group, from)
@@ -473,7 +493,7 @@ function computeRange(input: {
       contractors: end.contractors,
       contractorPct: pct(end.contractors, end.people),
       target,
-      targetPct: target ? pct(targetPeople, target) : null,
+      targetPct: target ? pct(end.people, target) : null,
       onLeave: end.onLeave,
       onLeavePct: pct(end.onLeave, end.people),
       available: end.people - end.onLeave,
@@ -499,34 +519,25 @@ function computeRange(input: {
     }
   }
 
-  const weeksOf = (group: Person[], agg: ReturnType<typeof blank>): WeekPoint[] =>
-    weekStarts.map((w) => {
-      const wk = agg.weeks.get(w)!
-      const weekEnd = addDays(w, 6) < to ? addDays(w, 6) : to
-      const hc = headcount(group, weekEnd)
-      return {
-        start: w,
-        plannedPct: pct(wk.planned, wk.scheduled),
-        unplannedPct: pct(wk.unplanned, wk.scheduled),
-        contractorPct: pct(hc.contractors, hc.people),
-        leftCounted: wk.leftCounted,
-      }
-    })
+  // A week or month that began before the period counts, and is labelled, from its first day in it.
+  const points: TrendPoint[] = [...bars].map(([start, b]) => ({
+    start: start < from ? from : start,
+    plannedPct: pct(b.planned, b.scheduled),
+    unplannedPct: pct(b.unplanned, b.scheduled),
+  }))
 
   const teamOut: TeamMetrics[] = teams.map((t) => {
-    const group = peopleByTeam.get(t.id)!
-    const agg = byTeam.get(t.id)!
-    const people = headcount(group, to).people
-    return { id: t.id, name: t.name, ...stats(group, agg, leftByTeam.get(t.id)!, t.target, people), weeks: weeksOf(group, agg) }
+    return { id: t.id, name: t.name, ...stats(peopleByTeam.get(t.id)!, byTeam.get(t.id)!, leftByTeam.get(t.id)!, t.target) }
   })
-  // The site's target: the teams that have one, compared with those teams' people.
-  const withTarget = teamOut.filter((t) => t.target !== null)
-  const siteTarget = withTarget.length ? withTarget.reduce((n, t) => n + (t.target ?? 0), 0) : null
+  const needTarget = teamOut.filter((t) => t.people > 0 || t.target !== null)
+  const siteTarget = needTarget.length && needTarget.every((t) => t.target !== null)
+    ? needTarget.reduce((n, t) => n + t.target!, 0)
+    : null
   const siteLeft = [...leftByTeam.values()].reduce(
     (a, b) => ({ counted: a.counted + b.counted, notCounted: a.notCounted + b.notCounted, within90: a.within90 + b.within90 }),
     { counted: 0, notCounted: 0, within90: 0 }
   )
-  const total = stats(people, site, siteLeft, siteTarget, withTarget.reduce((n, t) => n + t.people, 0))
+  const total = stats(people, site, siteLeft, siteTarget)
 
   // Weekdays: Monday to Friday always; a weekend day only where a team works it or it has data.
   const order: WeekdayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
@@ -537,7 +548,7 @@ function computeRange(input: {
   const roundBucket = (b: { count: number; hours: number }) => ({ count: b.count, hours: round2(b.hours) })
   return {
     total,
-    weeks: weeksOf(people, site),
+    trend: { by: byMonth ? ('month' as const) : ('week' as const), points },
     teams: teamOut,
     weekdays,
     planned: {

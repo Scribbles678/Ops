@@ -5,7 +5,7 @@
  *
  *   node scripts/check-screens.mjs --base http://localhost:3005 [--only orders] [--shots <folder>]
  *
- * Needs the mock Supplies site (npm run seed:supplies) and playwright-core, which is
+ * Needs the mock sites (npm run seed:supplies, npm run seed:metrics) and playwright-core, which is
  * deliberately not in package.json:  npm i --no-save playwright-core
  */
 import { existsSync, mkdirSync } from 'node:fs'
@@ -35,6 +35,7 @@ const PEOPLE = {
   supervisor: ['supervisor@mock.dc.example.com', 'testpass123'],
   coordinator: ['supplies@mock.dc.example.com', 'testpass123'],
   lead: ['lead@mock.dc.example.com', 'testpass123'],
+  manager: ['manager@lakeside.mock.example.com', 'testpass123'],
   admin: [flag('email', 'admin@example.com'), flag('password', 'admin123')],
 }
 const press = (name) => (p) => p.getByRole('button', { name }).locator('visible=true').first().click({ timeout: 5000 })
@@ -66,7 +67,7 @@ const SCREENS = [
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
   ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['create schedule', 'admin', '/schedule/tomorrow'], ['schedule day', 'admin', `/schedule/${DATE}`],
-  ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['staffing outlook', 'admin', '/staffing-outlook'], ['staffing targets', 'admin', '/admin/business-rules'],
+  ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['staffing targets', 'admin', '/admin/business-rules'],
 ].filter(([name]) => !ONLY || ONLY.test(name))
 
 /**
@@ -80,7 +81,7 @@ const signedIn = {}
 for (const [who, [email, password]] of Object.entries(PEOPLE)) {
   const c = await browser.newContext({ extraHTTPHeaders: { 'x-real-ip': `10.90.0.${Object.keys(signedIn).length + 1}` } })
   const r = await c.request.post(`${BASE}/api/auth/login`, { data: { email, password } })
-  if (!r.ok()) { console.error(`${email} can't sign in to ${BASE} (${r.status()}). Is the mock site there? npm run seed:supplies`); process.exit(1) }
+  if (!r.ok()) { console.error(`${email} can't sign in to ${BASE} (${r.status()}). Are the mock sites there? npm run seed:supplies, npm run seed:metrics`); process.exit(1) }
   signedIn[who] = await c.storageState()
   await c.close()
 }

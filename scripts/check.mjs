@@ -6,8 +6,8 @@
  *   3. the real build
  *   4. on an empty throwaway Postgres (Docker): that the built app refuses to set it up
  *      unasked, then every migration, twice, by starting it twice — then Supplies' rules,
- *      the rest of the app's everyday saves, who can read what, and that a stuck query is
- *      stopped
+ *      the rest of the app's everyday saves, Site Metrics against numbers worked out by hand,
+ *      who can read what, and that a stuck query is stopped
  *   5. in a browser: every screen at eight widths (nothing scrolls sideways, no errors), then
  *      the Supplies jobs a mistake would hurt most, lost Wi-Fi included
  *
@@ -125,15 +125,17 @@ try {
 
   const seeded = await Promise.all([
     run('node', ['scripts/seed-supplies-mock.mjs', '--db', DB]),
+    run('node', ['scripts/seed-metrics-mock.mjs', '--db', DB]),
     run('node', ['scripts/seed-test-data.js'], { DATABASE_URL: DB, DATABASE_SSL: 'false' }),
   ])
   if (seeded.some((s) => s.code)) report('mock data', false, seeded.map((s) => s.out).join('\n').slice(-1500))
   // Site Metrics needs the team to be in a site, which only a Super Admin decides.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH s AS (INSERT INTO sites (name) VALUES (\'Demo site\') RETURNING id) UPDATE teams SET site_id = s.id FROM s WHERE site_id IS NULL"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }
-  const [supplies, saves, access, limit] = await Promise.all(['supplies', 'saves', 'access', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
+  const [supplies, saves, metrics, access, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'access', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
   report("Supplies' rules", supplies.code === 0, tests(supplies.out))
   report('everyday saves', saves.code === 0, tests(saves.out))
+  report('Site Metrics, by hand', metrics.code === 0, tests(metrics.out))
   report('who can read what', access.code === 0, tests(access.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {

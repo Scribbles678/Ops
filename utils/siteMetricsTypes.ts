@@ -23,7 +23,7 @@ export interface GroupStats extends AbsenceTotals {
   contractors: number
   contractorPct: number | null
   target: number | null
-  /** people ÷ target, for the teams that have a target. */
+  /** people ÷ target. A site has a target once every team with people has one. */
   targetPct: number | null
   onLeave: number
   /** onLeave ÷ people. */
@@ -46,19 +46,16 @@ export interface GroupStats extends AbsenceTotals {
   noReturnDate: number
 }
 
-export interface WeekPoint {
+/** One bar of the absence chart: a week or a month, from its first day in the period. */
+export interface TrendPoint {
   start: string
   plannedPct: number | null
   unplannedPct: number | null
-  contractorPct: number | null
-  /** Leavers counted toward attrition that week. */
-  leftCounted: number
 }
 
 export interface TeamMetrics extends GroupStats {
   id: string
   name: string
-  weeks: WeekPoint[]
 }
 
 export interface SiteMetrics {
@@ -70,7 +67,8 @@ export interface SiteMetrics {
   period: { from: string; to: string; through: string; days: number }
   settings: { attritionCounts: AttritionCounts; goalUnplannedPct: number | null; goalAttritionPct: number | null }
   total: GroupStats
-  weeks: WeekPoint[]
+  /** Absence by week, or by month for a long period. */
+  trend: { by: 'week' | 'month'; points: TrendPoint[] }
   teams: TeamMetrics[]
   /** Unplanned absences by weekday, Monday first; Saturday/Sunday only where a team works them. */
   weekdays: { day: WeekdayKey; count: number }[]
@@ -94,8 +92,8 @@ export interface SiteMetrics {
     becameEmployees: number
   }
   leave: { onLeave: number; backSoon: number; noReturnDate: number; started: number; returned: number; leaveDays: number }
-  /** The same length of time just before the period, for "up / down on the last period". */
-  prior: { from: string; to: string; plannedPct: number | null; unplannedPct: number | null; contractorPct: number | null; attritionPct: number | null }
+  /** What the period is compared with: the month before, the same dates a year earlier, or the same number of days just before. */
+  prior: { kind: 'month' | 'year' | 'days'; from: string; to: string; plannedPct: number | null; unplannedPct: number | null; contractorPct: number | null; attritionPct: number | null }
   /** Data that's missing, so the page can say what the numbers don't include. */
   gaps: { withoutStartDate: number; untracked: number }
 }

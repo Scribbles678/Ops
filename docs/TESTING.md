@@ -284,6 +284,9 @@ database and confirm the second pass is clean. See `CONTEXT.md` for the ledger.
 absences so the page can be judged with content in it (`--clear` removes exactly
 what it wrote — every row is tagged `[mock]`). See `PTO-AND-REQUESTS.md`.
 
+`npm run seed:metrics` makes a five-team site with two years of time off, leaves, hires and
+leavers for Site Metrics, and `npm run check` uses it too. See `SITE-METRICS.md`.
+
 ---
 
 ## Multi-tenancy checks
