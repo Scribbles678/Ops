@@ -1,6 +1,6 @@
 /**
  * Site Metrics against numbers worked out by hand (docs/SITE-METRICS.md has the rules).
- * A site with two teams, four people and one month: March 2026, 22 weekdays, everyone on an
+ * A site with two teams, a handful of people and one month: March 2026, 22 weekdays, everyone on an
  * eight-hour shift. Run by `npm run check`.
  */
 import test, { before, after } from 'node:test'
@@ -38,9 +38,10 @@ before(async () => {
   const bo = await add(A, 'Bo', '2025-06-02', { contractor: true })
   const cy = await add(A, 'Cy', '2026-02-02', { left: true })
   const di = await add(other, 'Di', '2025-03-03')
+  const ed = await add(A, 'Ed', '2024-01-08', { left: true })
   // Each team's first record: nothing before it counts.
   await off(A, ana, '2026-01-05', 'full_day', { unplanned: false })
-  await off(other, di, '2026-01-05', 'full_day', { unplanned: false })
+  await off(other, di, '2025-04-07', 'full_day', { unplanned: false })
   await off(A, bo, '2026-02-10', 'call_in')
   // March. Unplanned: 8 h on a Monday (protected sick time) and 2 h on a Friday, asked for on the day.
   await off(A, ana, '2026-03-02', 'call_in', { sick: true })
@@ -54,6 +55,7 @@ before(async () => {
   await off(other, di, '2026-03-17', 'full_day', { unplanned: false })
   await db.query("INSERT INTO employee_separations (team_id, employee_id, last_day, reason) VALUES ($1, $2, '2026-03-20', 'resigned')", [A, cy])
   await off(A, cy, '2026-03-23', 'call_in')
+  await db.query("INSERT INTO employee_separations (team_id, employee_id, last_day, reason) VALUES ($1, $2, '2025-10-10', 'let_go')", [A, ed])
   boss = await as(site.super)
 })
 after(() => db?.end())
@@ -70,10 +72,25 @@ test('a month, worked out by hand', { skip }, async () => {
   assert.deepEqual([t.unplannedCount, t.callIns], [2, 1])
   assert.deepEqual(m.weekdays.map((d) => d.count), [1, 0, 0, 0, 1])
   assert.deepEqual([t.people, t.contractors, t.onLeave], [3, 1, 0])
-  // Employees: Ana, Cy and Di at the start, Ana and Di at the end, so 2.5 on average.
-  assert.deepEqual([t.leftCounted, t.leftWithin90, t.attritionAvgHeadcount], [1, 1, 2.5])
-  near(t.attritionPct, 40, 'attrition')
-  near(t.attritionYearlyPct, (40 * 365) / 31, 'attrition a year')
+  assert.deepEqual([t.leftCounted, t.leftWithin90], [1, 1])
+})
+
+test('attrition: the last 12 months, or the year to date', { skip }, async () => {
+  const rate = ({ attritionFrom, attritionLeft, attritionAvgHeadcount, attritionPct }) => [attritionFrom, attritionLeft, attritionAvgHeadcount, attritionPct]
+  let m = await get(MARCH)
+  // From the first record, April 7: Ana, Di and Ed then, Ana and Di now; Ed and Cy left. (Bo is a contractor.)
+  assert.deepEqual(rate(m.total), ['2025-04-07', 2, 2.5, 80])
+  // The first team's own record begins on January 5: Ana, and Cy who came and left.
+  assert.deepEqual(rate(m.teams.find((t) => t.id === site.teamId)), ['2026-01-05', 1, 1, 100])
+  assert.deepEqual(rate((await get('from=2026-04-01&to=2026-04-30')).total).slice(0, 2), ['2025-05-01', 2])
+  const save = (attrition_over) => boss('PUT', '/api/site-metrics/settings', { site_id: site.siteId, attrition_counts: 'employees', attrition_over, targets: [] })
+  assert.equal((await save('one_month')).status, 400)
+  assert.equal((await save('year_to_date')).status, 200)
+  m = await get(MARCH)
+  assert.deepEqual([m.settings.attritionOver, ...rate(m.total)], ['year_to_date', '2026-01-01', 1, 2, 50])
+  assert.equal((await save('last_12_months')).status, 200)
+  // Before anything was on record there is no rate, rather than 0%.
+  assert.equal((await get('from=2025-03-01&to=2025-03-31')).total.attritionPct, null)
 })
 
 test('one team is worked out as the site is', { skip }, async () => {
@@ -88,7 +105,7 @@ test('the site has a target once every team has one', { skip }, async () => {
   let m = await get(MARCH)
   assert.deepEqual([m.total.target, m.total.targetPct], [null, null])
   assert.equal(m.teams.find((t) => t.id === site.teamId).target, 3)
-  const saved = await boss('PUT', '/api/site-metrics/settings', { site_id: site.siteId, attrition_counts: 'employees', goal_unplanned_pct: '1.5', goal_attrition_pct: '', targets: [{ team_id: other, target_headcount: '1' }] })
+  const saved = await boss('PUT', '/api/site-metrics/settings', { site_id: site.siteId, attrition_counts: 'employees', attrition_over: 'last_12_months', goal_unplanned_pct: '1.5', goal_attrition_pct: '', targets: [{ team_id: other, target_headcount: '1' }] })
   assert.equal(saved.status, 200)
   m = await get(MARCH)
   assert.equal(m.total.target, 4)

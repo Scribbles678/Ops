@@ -1,6 +1,6 @@
 <!--
-  Site Metrics settings (migration 038), Super Admins only: who counts toward attrition,
-  the two goals, and each team's target headcount. One Save, all or nothing
+  Site Metrics settings (migrations 038, 048), Super Admins only: who counts toward
+  attrition, what its rate covers, the two goals, and each team's target headcount. One Save, all or nothing
   (PUT /api/site-metrics/settings), like Request rules.
 -->
 <template>
@@ -21,6 +21,14 @@
         </p>
       </fieldset>
 
+      <fieldset class="border-t border-gray-200 pt-4" aria-labelledby="sm-over">
+        <h3 id="sm-over" class="mb-1 text-sm font-semibold text-gray-900">Attrition rate over</h3>
+        <label v-for="o in ATTRITION_OVER" :key="o.key" class="flex min-h-[44px] items-center gap-2 text-sm text-gray-800 sm:min-h-[32px]">
+          <input v-model="attritionOver" type="radio" name="attrition-over" :value="o.key" class="h-4 w-4" /> {{ o.label }}
+        </label>
+        <p class="mt-1 text-xs text-gray-600">Year to date starts again from zero each January.</p>
+      </fieldset>
+
       <fieldset class="border-t border-gray-200 pt-4" aria-labelledby="sm-goals">
         <h3 id="sm-goals" class="mb-2 text-sm font-semibold text-gray-900">Goals</h3>
         <label class="flex items-center justify-between gap-3 text-sm text-gray-700">
@@ -32,7 +40,7 @@
         <label class="mt-2 flex items-center justify-between gap-3 text-sm text-gray-700">
           Attrition, under
           <span class="flex items-center gap-1.5">
-            <input v-model="goalAttrition" type="text" inputmode="decimal" class="field w-20 text-right" />% a year
+            <input v-model="goalAttrition" type="text" inputmode="decimal" class="field w-20 text-right" />%
           </span>
         </label>
         <p class="mt-1 text-xs text-gray-600">Leave a box blank for no goal.</p>
@@ -63,6 +71,7 @@
 
 <script setup lang="ts">
 import type { SiteMetrics } from '~/utils/siteMetricsTypes'
+import { ATTRITION_OVER, type AttritionOver } from '~/utils/separations'
 
 const props = defineProps<{ metrics: SiteMetrics }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
@@ -72,6 +81,7 @@ const siteName = computed(() => props.metrics.site.name)
 const s = props.metrics.settings
 const countEmployees = ref(s.attritionCounts !== 'contractors')
 const countContractors = ref(s.attritionCounts !== 'employees')
+const attritionOver = ref<AttritionOver>(s.attritionOver)
 const goalUnplanned = ref(s.goalUnplannedPct === null ? '' : String(s.goalUnplannedPct))
 const goalAttrition = ref(s.goalAttritionPct === null ? '' : String(s.goalAttritionPct))
 // Every team at the site, even while the page shows one team.
@@ -89,6 +99,7 @@ const save = async () => {
       body: {
         site_id: props.metrics.site.id, // the site on screen, which may not be the viewer's own
         attrition_counts: countEmployees.value && countContractors.value ? 'both' : countEmployees.value ? 'employees' : 'contractors',
+        attrition_over: attritionOver.value,
         goal_unplanned_pct: goalUnplanned.value,
         goal_attrition_pct: goalAttrition.value,
         targets: targets.value.map((t) => ({ team_id: t.id, target_headcount: t.value })),

@@ -10,7 +10,7 @@
         <thead>
           <tr>
             <th scope="col" class="w-[23%]">Team</th><th scope="col" class="num w-[12%]">People</th><th scope="col" class="num w-[15%]">Contractors</th><th scope="col" class="num w-[11%]">Planned</th>
-            <th scope="col" class="num w-[14%]">Unplanned</th><th scope="col" class="num w-[16%]">Left</th><th scope="col" class="num w-[9%]">On leave</th>
+            <th scope="col" class="num w-[14%]">Unplanned</th><th scope="col" class="num w-[14%]">Attrition</th><th scope="col" class="num w-[11%]">On leave</th>
           </tr>
         </thead>
         <tbody>
@@ -25,8 +25,8 @@
             <td class="num" :class="CELL" data-label="Unplanned">
               <span :class="pastUnplanned(r, settings) ? PAST : ''">{{ fmtPct(r.unplannedPct) }}<span v-if="pastUnplanned(r, settings)" class="text-[13px] font-medium md:block"><span class="md:hidden">, </span>past goal</span></span>
             </td>
-            <td class="num" :class="CELL" data-label="Left">
-              <span :class="pastAttrition(r, settings) ? PAST : ''">{{ fmtNum(r.leftCounted) }}<span v-if="r.leftCounted && r.attritionYearlyPct !== null" class="text-[13px] md:block" :class="pastAttrition(r, settings) ? 'font-medium' : 'font-normal text-gray-600'"> <span class="md:hidden">, </span>{{ fmtPct(r.attritionYearlyPct) }} a year<span v-if="pastAttrition(r, settings)" class="md:block"><span class="md:hidden">, </span>past goal</span></span></span>
+            <td class="num" :class="CELL" data-label="Attrition">
+              <span :class="pastAttrition(r, settings) ? PAST : ''">{{ fmtPct(r.attritionPct) }}<span v-if="pastAttrition(r, settings)" class="text-[13px] font-medium md:block"><span class="md:hidden">, </span>past goal</span></span>
             </td>
             <td class="num" :class="CELL" data-label="On leave">{{ fmtNum(r.onLeave) }}</td>
           </tr>

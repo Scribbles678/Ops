@@ -4,7 +4,7 @@
  * of the Employee Overview's absence rates, worked out by the same code.
  */
 import type { WeekdayKey } from './requestRuleSettings'
-import type { AttritionCounts } from './separations'
+import type { AttritionCounts, AttritionOver } from './separations'
 
 export interface AbsenceTotals {
   scheduledHours: number
@@ -32,14 +32,16 @@ export interface GroupStats extends AbsenceTotals {
   available: number
   unplannedCount: number
   callIns: number
+  /** Leavers in the period: those the site counts toward attrition, and the rest. */
   leftCounted: number
   leftNotCounted: number
   leftWithin90: number
-  /** What attrition divides by: the average of the counted headcount at the start and end. */
+  /** The attrition rate covers this day to the period's end: 12 months or the year so far (settings.attritionOver), or since the first record. */
+  attritionFrom: string
+  attritionLeft: number
+  /** What attrition divides by: the average of the counted headcount on its first and last day. */
   attritionAvgHeadcount: number
   attritionPct: number | null
-  /** Null for a period shorter than three weeks (MIN_DAYS_FOR_YEARLY_RATE). */
-  attritionYearlyPct: number | null
   /** Share of unplanned absences on a Monday or Friday. */
   monFriPct: number | null
   backSoon: number
@@ -65,7 +67,7 @@ export interface SiteMetrics {
   /** The one team shown, or null for the whole site. Every number below is for this. */
   team: { id: string; name: string } | null
   period: { from: string; to: string; through: string; days: number }
-  settings: { attritionCounts: AttritionCounts; goalUnplannedPct: number | null; goalAttritionPct: number | null }
+  settings: { attritionCounts: AttritionCounts; attritionOver: AttritionOver; goalUnplannedPct: number | null; goalAttritionPct: number | null }
   total: GroupStats
   /** Absence by week, or by month for a long period. */
   trend: { by: 'week' | 'month'; points: TrendPoint[] }
@@ -93,7 +95,7 @@ export interface SiteMetrics {
   }
   leave: { onLeave: number; backSoon: number; noReturnDate: number; started: number; returned: number; leaveDays: number }
   /** What the period is compared with: the month before, the same dates a year earlier, or the same number of days just before. */
-  prior: { kind: 'month' | 'year' | 'days'; from: string; to: string; plannedPct: number | null; unplannedPct: number | null; contractorPct: number | null; attritionPct: number | null }
+  prior: { kind: 'month' | 'year' | 'days'; from: string; to: string; plannedPct: number | null; unplannedPct: number | null; contractorPct: number | null }
   /** Data that's missing, so the page can say what the numbers don't include. */
   gaps: { withoutStartDate: number; untracked: number; /** The site has no closed day in the period's year, so its holidays count as working days. */ noHolidays: boolean }
 }

@@ -7,7 +7,7 @@
  */
 import type { AbsenceRate, PersonAbsenceRates, SiteMetrics } from './siteMetricsTypes'
 import { separationReasonLabel } from './separations'
-import { ATTRITION_COUNTS_LABEL, countOf, fmtNum, fmtPct, priorName, shortDay } from './siteMetricsDisplay'
+import { ATTRITION_COUNTS_LABEL, attritionOverText, countOf, fmtNum, fmtPct, priorName, rangeText, shortDay } from './siteMetricsDisplay'
 
 export type HelpTopic =
   | 'people' | 'contractors' | 'planned' | 'unplanned' | 'attrition' | 'onLeave'
@@ -136,21 +136,23 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
   attrition: {
     title: 'How Attrition is worked out',
     how: [
-      'People who left during the period ÷ the average headcount (the start and the end of the period), counting only the people the site counts — employees, contractors or both, set by a Super Admin in this page’s Settings.',
+      'People who left ÷ the average headcount, over the last 12 months or the year to date, up to the last day of the period. A Super Admin picks which in this page’s Settings.',
+      'While less than that is on record, it covers the time since the team’s first record in the app.',
+      'Only the people the site counts: employees, contractors or both, also set there. The average headcount is the first day’s and the last day’s.',
       'Someone leaves when their last day is recorded on Team Setup (unticking Active asks for it). “Moved to another team at this site” never counts.',
-      'Yearly rate: the period’s rate × 365 ÷ the days in the period, shown for periods of three weeks or more. The goal is compared with this yearly rate.',
     ],
     numbers: (m) => {
       const counted = m.leavers.byReason.filter((r) => r.counted > 0)
       return [
         `Counting: ${ATTRITION_COUNTS_LABEL[m.settings.attritionCounts].toLowerCase()}`,
-        `${fmtNum(m.total.leftCounted)} left ÷ average headcount ${m.total.attritionAvgHeadcount.toLocaleString('en-US', { maximumFractionDigits: 1 })} = ${fmtPct(m.total.attritionPct)}`,
-        m.total.attritionYearlyPct !== null
-          ? `${fmtPct(m.total.attritionPct)} × 365 ÷ ${m.period.days} days = ${fmtPct(m.total.attritionYearlyPct)} a year`
-          : `${m.period.days} days is under three weeks, so no yearly rate.`,
-        counted.length ? `Why: ${counted.map((r) => `${separationReasonLabel(r.reason)} ${r.counted}`).join(' · ')}` : 'Nobody counted left in this period.',
-        `${m.total.leftWithin90} of ${m.total.leftCounted} left within 90 days of starting`,
-        `Not counted: ${countOf(m.total.leftNotCounted, 'person', 'people')} the site doesn’t count`,
+        m.total.attritionPct === null
+          ? 'Nothing on record yet for this period.'
+          : `${attritionOverText(m)} (${rangeText(m.total.attritionFrom, m.period.through)}): ${fmtNum(m.total.attritionLeft)} left ÷ average headcount ${m.total.attritionAvgHeadcount.toLocaleString('en-US', { maximumFractionDigits: 1 })} = ${fmtPct(m.total.attritionPct)}`,
+        m.settings.goalAttritionPct !== null ? `Goal: under ${m.settings.goalAttritionPct}%` : 'No goal set.',
+        counted.length
+          ? `In this period: ${m.total.leftCounted} left (${counted.map((r) => `${separationReasonLabel(r.reason)} ${r.counted}`).join(', ')}), ${m.total.leftWithin90} of them within 90 days of starting`
+          : 'In this period: nobody counted left',
+        `Also left in this period, not counted: ${countOf(m.total.leftNotCounted, 'person', 'people')}`,
       ]
     },
   },
@@ -191,7 +193,7 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
       'The same six numbers as the tiles, team by team, worked out the same way over each team’s own people.',
       'Whole site is the site’s own total, the same as the tiles — not an average of the rows.',
       'People: on the books on the last day, out of the team’s target headcount (set by a Super Admin in this page’s Settings).',
-      'Left: people counted toward attrition, and the yearly rate (for periods of three weeks or more).',
+      'Attrition: over the last 12 months or the year to date, whichever the site uses, for each team’s own people.',
       'Pick a team’s name to see this whole page for just that team.',
     ],
     numbers: (m) => m.teams.map((t) => `${t.name}: ${countOf(t.employees, 'employee')} + ${countOf(t.contractors, 'contractor')}${t.target !== null ? ` · target ${t.target}` : ''}`),

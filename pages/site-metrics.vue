@@ -113,7 +113,7 @@ import { getTZISODate } from '~/utils/localDate'
 import { WEEKDAYS } from '~/utils/requestRuleSettings'
 import { downloadCsv } from '~/utils/csv'
 import {
-  CSV_HEADER, countOf, csvRow, fmtNum, fmtPct, monthName, pastAttrition, pastUnplanned, priorName, rangeText, targetText,
+  CSV_HEADER, attritionOverText, countOf, csvRow, fmtNum, fmtPct, monthName, pastAttrition, pastUnplanned, priorName, rangeText, targetText,
 } from '~/utils/siteMetricsDisplay'
 
 useHead({ title: 'Site Metrics' })
@@ -238,7 +238,7 @@ const kpis = computed(() => {
   /** "November: 3.4%", or nothing when nothing was recorded then. */
   const before = (rate: number | null, digits = 1) => (rate === null ? '' : `${priorName(x)}: ${fmtPct(rate, digits)}`)
   const sick = (rate: number | null) => (rate ? `Includes ${fmtPct(rate)} protected sick time` : '')
-  const yearly = t.leftCounted && t.attritionYearlyPct !== null ? `${fmtPct(t.attritionYearlyPct)} a year` : ''
+  const goal = (pct: number, past: boolean) => (past ? `Past the goal of ${pct}%` : `Goal: under ${pct}%`)
   const [one, many] = { employees: ['employee', 'employees'], contractors: ['contractor', 'contractors'], both: ['person', 'people'] }[attritionCounts] as [string, string]
   const tiles: { label: string; topic: HelpTopic; value: string; sub: string; past?: boolean; lines: string[] }[] = [
     {
@@ -254,13 +254,13 @@ const kpis = computed(() => {
       lines: [before(x.prior.plannedPct), sick(x.planned.sickPct)],
     },
     {
-      label: 'Unplanned absence', topic: 'unplanned', value: fmtPct(t.unplannedPct), sub: goalU === null ? 'of scheduled hours' : pastU ? `Past the goal of ${goalU}%` : `Goal: under ${goalU}%`, past: pastU,
+      label: 'Unplanned absence', topic: 'unplanned', value: fmtPct(t.unplannedPct), sub: goalU === null ? 'of scheduled hours' : goal(goalU, pastU), past: pastU,
       lines: [before(x.prior.unplannedPct), sick(x.unplanned.sickPct)],
     },
     {
       label: 'Attrition', topic: 'attrition', value: fmtPct(t.attritionPct), past: pastA,
-      sub: pastA ? `${yearly}, past the goal of ${goalA}%` : yearly ? `${yearly} at this rate` : '',
-      lines: [t.leftCounted ? `${countOf(t.leftCounted, `${one} has`, `${many} have`)} left` : 'Nobody has left', goalA !== null && !pastA ? `Goal: under ${goalA}% a year` : ''],
+      sub: goalA === null ? '' : goal(goalA, pastA),
+      lines: [attritionOverText(x), `${t.leftCounted ? countOf(t.leftCounted, one, many) : 'Nobody'} left in this period`],
     },
     {
       label: 'On leave', topic: 'onLeave', value: fmtNum(t.onLeave), sub: t.onLeave ? `${fmtPct(t.onLeavePct)} of people` : '',

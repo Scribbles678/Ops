@@ -2,7 +2,7 @@ import { getPricedAbsences, isUnplannedAbsence, type PricedAbsenceRow } from './
 import { hoursForPtoDay, type ShiftInfo } from './ptoHours'
 import { isWorkingDay, openWeekendDays, weekdayOf, type WeekdayKey, type WeekendKey } from '../../utils/requestRuleSettings'
 import {
-  ATTRITION_COUNTS, SEPARATION_REASONS, countsWorkerInAttrition, reasonCountsAsAttrition, type AttritionCounts,
+  ATTRITION_COUNTS, SEPARATION_REASONS, countsWorkerInAttrition, reasonCountsAsAttrition, type AttritionCounts, type AttritionOver,
 } from '../../utils/separations'
 import type {
   AbsenceRate, GroupStats, PersonAbsenceRates, SiteMetrics, TeamMetrics, TrendPoint,
@@ -31,10 +31,11 @@ import type {
  *  - Planned or unplanned is isUnplannedAbsence() in ptoUsage.ts: planned was asked for
  *    and approved before the day. Protected sick time is a flag on top of either.
  *  - Leave of absence is reported on its own and kept out of the absence rate.
- *  - Attrition: people who left in the period ÷ average headcount (start and end of the
- *    period), counting only the worker types the site counts (sites.attrition_counts)
- *    and never "moved to another team at this site". The yearly rate scales it to 365 days,
- *    for periods of three weeks or more.
+ *  - Attrition: people who left ÷ average headcount (its start and end), over the 12 months
+ *    or the year so far that end with the period — the site picks (sites.attrition_over) —
+ *    and never from before the first record. Counts only the worker types the site counts
+ *    (sites.attrition_counts) and never "moved to another team at this site". One month
+ *    scaled up to a year is not used: in the mock data it swung from 0% to 58% in a 23% year.
  *  - The period stops at today: days that haven't happened have no absences yet.
  *  - What it's compared with: a month with the month before, a year so far with the same
  *    dates a year earlier, any other period with the same number of days just before.
@@ -50,13 +51,6 @@ interface Queryable {
 export const EARLY_LEAVER_DAYS = 90
 /** "Back soon": a leave ending within this many days. */
 export const BACK_SOON_DAYS = 14
-const DAYS_PER_YEAR = 365
-/**
- * The shortest period a yearly attrition rate is given for: scaling a week or two to a
- * year turns one leaver into a four-figure rate. Whole months are in; an early "this
- * month so far" shows the period's rate only.
- */
-export const MIN_DAYS_FOR_YEARLY_RATE = 21
 /** Longest period the page asks for (a year to date, with room). */
 export const MAX_PERIOD_DAYS = 400
 const MS_PER_DAY = 86_400_000
@@ -79,18 +73,21 @@ const monthEnd = (ymd: string, months = 0): string => {
   const d = toDate(monthOf(ymd))
   return ymdOf(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months + 1, 0)))
 }
+/** The same day a year earlier; Feb 28 for a Feb 29. */
+const yearEarlier = (ymd: string): string => `${Number(ymd.slice(0, 4)) - 1}-${ymd.slice(5) === '02-29' ? '02-28' : ymd.slice(5)}`
+/** The first day the attrition rate covers, for a period ending on `through`; never before the first record. */
+function attritionStart(over: AttritionOver, through: string, teams: Team[]): string {
+  const start = over === 'year_to_date' ? `${through.slice(0, 4)}-01-01` : addDays(yearEarlier(through), 1)
+  const first = teams.map((t) => t.firstRecord).filter((d) => d !== null).sort()[0]
+  return first && first > start ? first : start
+}
 /** What a period is compared with: see the rules above. */
 export function priorPeriod(from: string, to: string, through: string): { kind: 'month' | 'year' | 'days'; from: string; to: string } {
   if (from === monthOf(from) && to === monthEnd(from)) {
     const last = monthEnd(from, -1)
     return { kind: 'month', from: monthOf(last), to: last }
   }
-  if (from.endsWith('-01-01')) {
-    const yearEarlier = `${Number(from.slice(0, 4)) - 1}-`
-    // Feb 29 has no day a year earlier.
-    const day = through.slice(5) === '02-29' ? '02-28' : through.slice(5)
-    return { kind: 'year', from: `${yearEarlier}01-01`, to: yearEarlier + day }
-  }
+  if (from.endsWith('-01-01')) return { kind: 'year', from: yearEarlier(from), to: yearEarlier(through) }
   const last = addDays(from, -1)
   return { kind: 'days', from: addDays(last, -daysBetween(from, through)), to: last }
 }
@@ -230,7 +227,7 @@ export async function getSiteMetrics(
   const before = priorPeriod(from, to, through)
 
   const site = (await db.query(
-    `SELECT id, name, attrition_counts,
+    `SELECT id, name, attrition_counts, attrition_over,
             goal_unplanned_pct::float8 AS goal_unplanned_pct, goal_attrition_pct::float8 AS goal_attrition_pct
      FROM sites WHERE id = $1`,
     [siteId]
@@ -251,7 +248,7 @@ export async function getSiteMetrics(
   ])
 
   const compute = (rangeFrom: string, rangeTo: string) =>
-    computeRange({ teams, people, absences, attritionCounts, from: rangeFrom, to: rangeTo })
+    computeRange({ teams, people, absences, attritionCounts, attritionOver: site.attrition_over, from: rangeFrom, to: rangeTo })
   const current = compute(from, through)
   const prior = compute(before.from, before.to)
 
@@ -271,6 +268,7 @@ export async function getSiteMetrics(
     period: { from, to, through, days: daysBetween(from, through) + 1 },
     settings: {
       attritionCounts,
+      attritionOver: site.attrition_over,
       goalUnplannedPct: site.goal_unplanned_pct,
       goalAttritionPct: site.goal_attrition_pct,
     },
@@ -287,7 +285,6 @@ export async function getSiteMetrics(
       plannedPct: prior.total.plannedPct,
       unplannedPct: prior.total.unplannedPct,
       contractorPct: prior.total.contractorPct,
-      attritionPct: prior.total.attritionPct,
     },
     gaps: {
       withoutStartDate: people.filter((p) => !p.hasStartDate && onBooks(p, through)).length,
@@ -328,7 +325,7 @@ export async function getPersonAbsenceRates(
   const absences = from <= through ? await getPricedAbsences(db, { teamIds: [teamId] }, from, through) : []
 
   const rate = (group: Person[], rows: PricedAbsenceRow[]): AbsenceRate => {
-    const r = computeRange({ teams: [team], people: group, absences: rows, attritionCounts: 'employees', from, to: through })
+    const r = computeRange({ teams: [team], people: group, absences: rows, attritionCounts: 'employees', attritionOver: 'last_12_months', from, to: through })
     const { scheduledHours, plannedHours, unplannedHours, sickHours, plannedPct, unplannedPct, sickPct, unplannedCount, callIns } = r.total
     return {
       scheduledDays: r.scheduledDays,
@@ -355,14 +352,14 @@ function computeRange(input: {
   people: Person[]
   absences: PricedAbsenceRow[]
   attritionCounts: AttritionCounts
+  attritionOver: AttritionOver
   from: string
   to: string
 }) {
-  const { teams, people, absences, attritionCounts, from, to } = input
+  const { teams, people, absences, attritionCounts, attritionOver, from, to } = input
   const days = datesFrom(from, to)
-  const periodDays = days.length
   // The chart's bars: weeks (Monday to Sunday), or months for a long period.
-  const byMonth = periodDays > MAX_WEEK_BARS * 7
+  const byMonth = days.length > MAX_WEEK_BARS * 7
   const barOf = byMonth ? monthOf : mondayOf
   const barStarts = [...new Set(days.map(barOf))]
 
@@ -439,10 +436,11 @@ function computeRange(input: {
   const leaverReasons = new Map(SEPARATION_REASONS.map((r) => [r.key as string, { reason: r.key as string, employees: 0, contractors: 0, counted: 0 }]))
   const leftByTeam = new Map(teams.map((t) => [t.id, { counted: 0, notCounted: 0, within90: 0 }]))
   const leavers = { counted: 0, within90: 0, employees: 0, contractors: 0, becameEmployees: 0 }
+  const countsAsLeaver = (s: Separation) => reasonCountsAsAttrition(s.reason) && countsWorkerInAttrition(attritionCounts, s.was_contractor)
   for (const p of people) {
     for (const s of p.separations) {
       if (s.last_day < from || s.last_day > to) continue
-      const counts = reasonCountsAsAttrition(s.reason) && countsWorkerInAttrition(attritionCounts, s.was_contractor)
+      const counts = countsAsLeaver(s)
       const early = daysBetween(p.started, s.last_day) < EARLY_LEAVER_DAYS
       const row = leaverReasons.get(s.reason)! // the 036 CHECK allows only these reasons
       if (s.was_contractor) row.contractors++
@@ -484,15 +482,17 @@ function computeRange(input: {
   }
 
   const stats = (
+    groupTeams: Team[],
     group: Person[],
     agg: ReturnType<typeof blank>,
     left: { counted: number; notCounted: number; within90: number },
     target: number | null
   ): GroupStats => {
     const end = headcount(group, to)
-    const start = headcount(group, from)
-    const avgBase = (start.attritionBase + end.attritionBase) / 2
-    const attritionPct = pct(left.counted, avgBase)
+    const attritionFrom = attritionStart(attritionOver, to, groupTeams)
+    const attritionLeft = group.reduce((n, p) => n + p.separations.filter((s) => s.last_day >= attritionFrom && s.last_day <= to && countsAsLeaver(s)).length, 0)
+    // A period from before the first record has nothing to go on: no rate, rather than 0%.
+    const attritionAvgHeadcount = attritionFrom > to ? 0 : (headcount(group, attritionFrom).attritionBase + end.attritionBase) / 2
     return {
       people: end.people,
       employees: end.people - end.contractors,
@@ -518,10 +518,10 @@ function computeRange(input: {
       leftCounted: left.counted,
       leftNotCounted: left.notCounted,
       leftWithin90: left.within90,
-      attritionAvgHeadcount: avgBase,
-      attritionPct,
-      attritionYearlyPct:
-        attritionPct === null || periodDays < MIN_DAYS_FOR_YEARLY_RATE ? null : (attritionPct * DAYS_PER_YEAR) / periodDays,
+      attritionFrom,
+      attritionLeft,
+      attritionAvgHeadcount,
+      attritionPct: pct(attritionLeft, attritionAvgHeadcount),
     }
   }
 
@@ -533,7 +533,7 @@ function computeRange(input: {
   }))
 
   const teamOut: TeamMetrics[] = teams.map((t) => {
-    return { id: t.id, name: t.name, ...stats(peopleByTeam.get(t.id)!, byTeam.get(t.id)!, leftByTeam.get(t.id)!, t.target) }
+    return { id: t.id, name: t.name, ...stats([t], peopleByTeam.get(t.id)!, byTeam.get(t.id)!, leftByTeam.get(t.id)!, t.target) }
   })
   const needTarget = teamOut.filter((t) => t.people > 0 || t.target !== null)
   const siteTarget = needTarget.length && needTarget.every((t) => t.target !== null)
@@ -543,7 +543,7 @@ function computeRange(input: {
     (a, b) => ({ counted: a.counted + b.counted, notCounted: a.notCounted + b.notCounted, within90: a.within90 + b.within90 }),
     { counted: 0, notCounted: 0, within90: 0 }
   )
-  const total = stats(people, site, siteLeft, siteTarget)
+  const total = stats(teams, people, site, siteLeft, siteTarget)
 
   // Weekdays: Monday to Friday always; a weekend day only where a team works it or it has data.
   const order: WeekdayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']

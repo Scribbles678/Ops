@@ -1,19 +1,19 @@
 import { transaction } from '../../utils/db'
 import { requireSuperAdmin, getWriteSiteId } from '../../utils/authorize'
 import { isUuid } from '../../utils/leave'
-import { ATTRITION_COUNTS } from '../../../utils/separations'
+import { ATTRITION_COUNTS, ATTRITION_OVER } from '../../../utils/separations'
 
-/** Highest goal accepted: unplanned absence is a share of hours; attrition a yearly rate. */
+/** Highest goal accepted: unplanned absence is a share of hours; attrition a share of people, who can turn over more than once. */
 const MAX_UNPLANNED_GOAL = 100
 const MAX_ATTRITION_GOAL = 1000
 const MAX_TARGET_HEADCOUNT = 100000
 
 /**
- * Site Metrics settings for one site (migration 038): who counts toward attrition, the
- * two goals, and each team's target headcount. Super Admins only. Saved together, all
+ * Site Metrics settings for one site (migrations 038, 048): who counts toward attrition,
+ * what its rate covers, the two goals, and each team's target headcount. Super Admins only. Saved together, all
  * or nothing, like Request rules.
  *
- * Body: { site_id?, attrition_counts, goal_unplanned_pct, goal_attrition_pct,
+ * Body: { site_id?, attrition_counts, attrition_over, goal_unplanned_pct, goal_attrition_pct,
  *         targets: [{ team_id, target_headcount }] }  — a blank goal or target is none.
  * site_id: the site the page is showing (any site); without it, the session team's.
  */
@@ -27,6 +27,9 @@ export default defineEventHandler(async (event) => {
 
   if (!(ATTRITION_COUNTS as readonly unknown[]).includes(body?.attrition_counts)) {
     throw createError({ statusCode: 400, message: 'Who counts toward attrition: employees, contractors or both.' })
+  }
+  if (!ATTRITION_OVER.some((o) => o.key === body?.attrition_over)) {
+    throw createError({ statusCode: 400, message: 'Attrition rate over: the last 12 months or the year to date.' })
   }
   const goal = (raw: unknown, max: number, label: string): number | null => {
     if (raw == null || String(raw).trim() === '') return null
@@ -53,8 +56,8 @@ export default defineEventHandler(async (event) => {
 
   await transaction(async (client) => {
     const saved = await client.query(
-      'UPDATE sites SET attrition_counts = $2, goal_unplanned_pct = $3, goal_attrition_pct = $4, updated_at = NOW() WHERE id = $1',
-      [siteId, body.attrition_counts, goalUnplanned, goalAttrition]
+      'UPDATE sites SET attrition_counts = $2, goal_unplanned_pct = $3, goal_attrition_pct = $4, attrition_over = $5, updated_at = NOW() WHERE id = $1',
+      [siteId, body.attrition_counts, goalUnplanned, goalAttrition, body.attrition_over]
     )
     if (!saved.rowCount) throw createError({ statusCode: 404, message: 'Site not found' })
     for (const t of targets) {

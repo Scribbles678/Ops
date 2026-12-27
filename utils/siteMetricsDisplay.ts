@@ -3,6 +3,7 @@
  * The numbers themselves come from server/utils/siteMetrics.ts; this only formats them.
  */
 import type { GroupStats, SiteMetrics } from './siteMetricsTypes'
+import { ATTRITION_OVER } from './separations'
 
 /** "3.7%", or "—" when there's nothing to divide by. */
 export const fmtPct = (n: number | null | undefined, digits = 1): string =>
@@ -37,12 +38,22 @@ export const priorName = (m: SiteMetrics): string =>
     : m.prior.kind === 'year' ? `Same dates in ${m.prior.from.slice(0, 4)}`
       : `The ${countOf(m.period.days, 'day')} before`
 
-/** Past the site's goal. Attrition's goal is a yearly rate, so a short period never is. */
+/** What the attrition rate covers: "Last 12 months", "Year to date", or "Since Sep 24, 2026" while there's less than that on record. */
+export const attritionOverText = (m: SiteMetrics): string => {
+  const { attritionFrom: from } = m.total
+  const { through } = m.period
+  const { attritionOver } = m.settings
+  // Twelve months reach back to the day after the same date last year; Feb 29 falls back to the 28th.
+  const whole = attritionOver === 'year_to_date' ? from.endsWith('-01-01') : Date.parse(through) - Date.parse(from) >= 364 * 86_400_000
+  return whole ? ATTRITION_OVER.find((o) => o.key === attritionOver)!.label : `Since ${shortDay(from)}, ${from.slice(0, 4)}`
+}
+
+/** Past the site's goal. */
 type Goals = SiteMetrics['settings']
 export const pastUnplanned = (t: GroupStats, s: Goals): boolean =>
   s.goalUnplannedPct !== null && t.unplannedPct !== null && t.unplannedPct > s.goalUnplannedPct
 export const pastAttrition = (t: GroupStats, s: Goals): boolean =>
-  s.goalAttritionPct !== null && t.attritionYearlyPct !== null && t.attritionYearlyPct > s.goalAttritionPct
+  s.goalAttritionPct !== null && t.attritionPct !== null && t.attritionPct > s.goalAttritionPct
 
 /** People against the target headcount, or whose target is missing. */
 export const targetText = (m: SiteMetrics): string => {
@@ -66,7 +77,7 @@ export const ATTRITION_COUNTS_LABEL: Record<SiteMetrics['settings']['attritionCo
 export const CSV_HEADER = [
   'From', 'Through', 'Team', 'People', 'Employees', 'Contractors', 'Contractor %', 'Target headcount', '% of target',
   'On leave', 'Scheduled hours', 'Planned hours', 'Planned %', 'Unplanned hours', 'Unplanned %', 'Protected sick hours',
-  'Unplanned absences', 'Call-ins', 'Left (counted)', 'Left (not counted)', 'Left within 90 days', 'Attrition %', 'Attrition yearly %',
+  'Unplanned absences', 'Call-ins', 'Left (counted)', 'Left (not counted)', 'Left within 90 days', 'Attrition %', 'Attrition from', 'Attrition left',
 ]
 
 const csvPct = (n: number | null) => (n == null ? '' : n.toFixed(2))
@@ -75,5 +86,5 @@ export const csvRow = (m: SiteMetrics, name: string, s: GroupStats): unknown[] =
   m.period.from, m.period.through, name, s.people, s.employees, s.contractors, csvPct(s.contractorPct), s.target ?? '',
   csvPct(s.targetPct), s.onLeave, s.scheduledHours, s.plannedHours, csvPct(s.plannedPct), s.unplannedHours,
   csvPct(s.unplannedPct), s.sickHours, s.unplannedCount, s.callIns, s.leftCounted, s.leftNotCounted, s.leftWithin90,
-  csvPct(s.attritionPct), csvPct(s.attritionYearlyPct),
+  csvPct(s.attritionPct), s.attritionFrom, s.attritionLeft,
 ]
