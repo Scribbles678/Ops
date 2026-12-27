@@ -1,5 +1,6 @@
 import { query } from '../../utils/db'
 import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { boardPerson, isSharedScreen } from '../../utils/boardView'
 
 export default defineEventHandler(async (event) => {
   const user = requireAuth(event)
@@ -29,5 +30,6 @@ export default defineEventHandler(async (event) => {
   sql += ` ORDER BY sa.start_time`
 
   const result = await query(sql, params)
+  if (isSharedScreen(user)) return result.rows.map((r: any) => ({ ...r, employee: boardPerson(r.employee) }))
   return result.rows
 })

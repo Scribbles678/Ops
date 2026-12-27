@@ -3,6 +3,7 @@ import { requireAuth, getTeamFilter } from '../../utils/authorize'
 import { leaveDayRows } from '../../utils/leave'
 import { isCalendarDate } from '../../../utils/localDate'
 import { isUnplannedAbsence } from '../../utils/ptoUsage'
+import { boardTimeOff, isSharedScreen } from '../../utils/boardView'
 
 /**
  * Everyone's time off on one date: the pto_days rows, plus a row for each person on
@@ -40,9 +41,7 @@ export default defineEventHandler(async (event) => {
       r.from_request &&
       isUnplannedAbsence({ date, kind: r.pto_type, source: 'request', isUnplanned: null, askedOn: request_asked_on }),
   }))
+  const rows = [...withPlanning, ...leaveDays]
   // The wall board shows protected sick time as plain time off, and its data says no more.
-  const rows = user.is_display_user
-    ? withPlanning.map(({ is_protected_sick, is_unplanned, from_request_unplanned, ...rest }) => rest)
-    : withPlanning
-  return [...rows, ...leaveDays]
+  return isSharedScreen(user) ? rows.map(boardTimeOff) : rows
 })

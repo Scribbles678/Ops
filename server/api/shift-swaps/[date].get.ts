@@ -1,5 +1,6 @@
 import { query } from '../../utils/db'
 import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { boardPerson, isSharedScreen } from '../../utils/boardView'
 
 export default defineEventHandler(async (event) => {
   const user = requireAuth(event)
@@ -8,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   let sql = `
     SELECT ss.*,
-      row_to_json(e.*) AS employee,
+      to_jsonb(e.*) - 'upi' AS employee,
       row_to_json(os.*) AS original_shift,
       row_to_json(ns.*) AS swapped_shift
     FROM shift_swaps ss
@@ -25,5 +26,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const result = await query(sql, params)
+  // The kiosk gets who swapped and the shifts, not the note or the rest of their record.
+  if (isSharedScreen(user)) return result.rows.map(({ notes, employee, ...rest }: any) => ({ ...rest, employee: boardPerson(employee) }))
   return result.rows
 })

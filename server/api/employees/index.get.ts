@@ -1,5 +1,6 @@
 import { query } from '../../utils/db'
 import { requireAuth, getTeamFilter } from '../../utils/authorize'
+import { boardEmployee, isSharedScreen } from '../../utils/boardView'
 
 export default defineEventHandler(async (event) => {
   const user = requireAuth(event)
@@ -36,6 +37,6 @@ export default defineEventHandler(async (event) => {
   // UPI in it would defeat "check my requests", which uses the UPI as a soft gate
   // (POST /api/schedule-requests/lookup checks it server-side). Team Setup and the
   // other lead screens still get it.
-  if (user.is_display_user) return result.rows.map(({ upi, left_on, left_reason, ...rest }) => rest)
+  if (isSharedScreen(user)) return result.rows.map(boardEmployee)
   return result.rows
 })
