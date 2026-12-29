@@ -6,7 +6,7 @@ change, then say in your report which tiers you ran and which you skipped.
 
 **`npm run check` runs every automatic check below in one command** (needs Docker and
 `playwright-core`): the stock math, types, the build, every migration twice from an empty
-database, Supplies' rules, everyday saves and who can read what through the API, and every
+database, Supplies' rules, everyday saves, who can read what and who may go over the time-off limits through the API, and every
 screen at eight widths. It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer.

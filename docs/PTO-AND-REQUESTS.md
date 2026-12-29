@@ -232,7 +232,29 @@ human-readable `rejection_reason` is assembled from the failed rules. On approva
 the engine materializes the downstream `pto_days` or `shift_swaps` row and stores
 its UUID in `created_pto_id` / `created_swap_id`.
 
-Admins override via `PUT /api/schedule-requests/:id` with `admin_override`, which
+### Going over the limits
+
+**Supervisors and above only** (Michael, Dec 2026). The form refuses everyone first and says
+why; a Supervisor, Site Manager or Super Admin then gets **Approve anyway** (one day) or
+**Approve all N days anyway** (a range), and can click blocked and short-notice days in the
+week strip. Never on `/display`, whoever is signed in there. Until then the form refused a
+Super Admin like the kiosk, and Team Leads could go over the limits in the list and on the
+schedule page.
+
+| Way in | Supervisor and above | Team Lead |
+|---|---|---|
+| The form, one day | refused, then **Approve anyway** (`PUT …/:id` on that request) | refused |
+| The form, a range | `override: true` on each submit, in one step | 403 |
+| **Approve** in the Requests list | any | only what the rules allow by now (e.g. hours came free). Notice counts from the day it was asked for |
+| **PTO** on the schedule page, add or change (`handEntryOverLimit`) | any | 403 on a blocked day or over the day's hours. Fewer hours always pass; notice and weekly counts don't apply |
+| A **call-in**, or an **unplanned** absence today or earlier | any | any: it records what already happened |
+
+Each time a limit is gone over, the change log names it. Nobody gets past a duplicate, a leave
+of absence or a day the site doesn't work (`overridable: false` in the dry run). All in
+`server/utils/requestRules.ts`; a new way to record time off must ask it too.
+`tests/over-limits.test.mjs` tries every row above.
+
+An approval by hand goes through `PUT /api/schedule-requests/:id` with `admin_override`, which
 materializes or removes the downstream record accordingly. **The POST engine and the
 override PUT must materialize identically** — they are two paths to the same state.
 They did not: the PUT wrote `request.request_type` straight into
@@ -259,7 +281,7 @@ path that records time off:
 |---|---|
 | Submit (`POST /api/schedule-requests`) | **409** with the reason, and **nothing is saved** — no rejected row. A duplicate is a mistake, not a request to record |
 | Range dry run (`POST /api/schedule-requests/preview`) | that day is listed as unavailable with the reason, so "submit the rest" skips it |
-| Supervisor approves a rejected request (`PUT /api/schedule-requests/:id`) | **409** — the rules can be overridden, a duplicate cannot |
+| Approving a rejected request (`PUT /api/schedule-requests/:id`) | **409** — the limits can be gone over (Supervisors and above), a duplicate cannot |
 | PTO entered on the schedule page (`POST /api/pto`) | **409** |
 | A call-in (`POST /api/pto`, `pto_type: 'call_in'`) | **replaces** the time off already there (each removal logged), listed in the response's `replaced` |
 | Anything on a day of a **leave of absence** — any request type, PTO, a call-in | **409** "… is on leave of absence on Fri, Nov 20 (Nov 2 – Dec 15)", nothing saved (`findLeaveConflict`) |

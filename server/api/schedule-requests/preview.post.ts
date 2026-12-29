@@ -14,7 +14,8 @@ import { teamToday, dateOnly } from '../../utils/teamTime'
  * good days and leaving the user to discover the rest afterwards.
  *
  * Body: { employee_id, request_type, dates: string[], start_time?, end_time? }
- * Returns: { results: [{ date, status, rejectionReason, requestedHours, cap, usedHours }] }
+ * Returns: { results: [{ date, status, rejectionReason, overridable, requestedHours, cap, usedHours }] }
+ * overridable: refused only by the limits, so a Supervisor or above may approve it anyway.
  *
  * Caveat: this is a point-in-time answer. Another admin can consume the day's budget
  * between preview and submit, so the submit re-runs the rules and stays authoritative.
@@ -61,6 +62,7 @@ export default defineEventHandler(async (event) => {
       date,
       status: verdict.status,
       rejectionReason: verdict.rejectionReason,
+      overridable: verdict.status === 'rejected' && !verdict.conflict && !verdict.closedDay,
       requestedHours: verdict.requestedHours,
       cap: verdict.cap,
       usedHours: verdict.usedHours,

@@ -3,7 +3,11 @@ import { requireTeamLead, getTeamFilter } from '../../utils/authorize'
 import { logChange, employeeDisplayName, describePtoDay } from '../../utils/auditLog'
 import { lockTeamTimeOff, findTimeOffConflict, requestShapeForPto, timeOffLabel, assertSickTimeAllowed } from '../../utils/timeOff'
 import { isLeaveDayId } from '../../utils/leave'
+import { handEntryOverLimit, ONLY_SUPERVISORS } from '../../utils/requestRules'
+import { getUsedHoursForDate } from '../../utils/ptoUsage'
+import { teamToday } from '../../utils/teamTime'
 import { describePto } from '../../../utils/ptoDisplay'
+import { canManageTeam } from '../../../utils/roles'
 
 /** What the schedule page's PTO popup writes. A call-in has its own button. */
 const EDITABLE_TYPES = ['full_day', 'partial', 'leave_early', 'arrive_late']
@@ -21,6 +25,7 @@ const EDITABLE_TYPES = ['full_day', 'partial', 'leave_early', 'arrive_late']
  * (utils/ptoDisplay.ts), plus optional is_protected_sick and is_unplanned (migration
  * 037). The date is not changed here. A row an approved request created is planned by
  * definition, so it keeps is_unplanned NULL; its request takes the sick-time flag too.
+ * More hours on a blocked or full day take a Supervisor or above, as when adding one.
  */
 export default defineEventHandler(async (event) => {
   const user = requireTeamLead(event)
@@ -89,6 +94,7 @@ export default defineEventHandler(async (event) => {
     })
     if (conflict) throw createError({ statusCode: 409, message: conflict })
 
+    const usedBefore = await getUsedHoursForDate(client, teamId, day)
     const updated = await client.query(
       `UPDATE pto_days SET pto_type = $1, start_time = $2, end_time = $3, is_protected_sick = $5, is_unplanned = $6
        WHERE id = $4 RETURNING *`,
@@ -104,6 +110,10 @@ export default defineEventHandler(async (event) => {
       )
     }
 
+    const happened = nextUnplanned === true && day <= (await teamToday(client, teamId))
+    const over = happened ? null : await handEntryOverLimit(client, teamId, day, { usedBefore, isProtectedSick: nextSick })
+    if (over && !canManageTeam(user)) throw createError({ statusCode: 403, message: `${over}. ${ONLY_SUPERVISORS}` })
+
     const who = await employeeDisplayName(client, row.employee_id)
     await logChange(client, {
       teamId,
@@ -115,7 +125,8 @@ export default defineEventHandler(async (event) => {
       employeeName: who,
       summary:
         `Changed ${who}'s ${describePtoDay(row)} to ${timeOffLabel(shape)}` +
-        (request ? ' (and the approved request)' : ''),
+        (request ? ' (and the approved request)' : '') +
+        (over ? ` over the limits (${over})` : ''),
       before: row,
       after: updated.rows[0],
     })

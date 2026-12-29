@@ -137,12 +137,13 @@ try {
   // An engineer who can only look at the schedule and the outlook of the team with people in it.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH u AS (INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, is_viewer) SELECT \'engineer\', \'engineer@mock.dc.example.com\', v.password_hash, \'Alex Kim\', t.id, true, true FROM user_profiles v, teams t WHERE v.email = \'viewer@mock.dc.example.com\' AND t.name = \'Default Team\' RETURNING id, team_id) INSERT INTO user_view_access (user_id, team_id, page) SELECT u.id, u.team_id, p FROM u, unnest(ARRAY[\'schedule\', \'staffing_outlook\']) p"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }
-  const [supplies, saves, metrics, access, viewOnly, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'access', 'view-only', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
+  const [supplies, saves, metrics, access, viewOnly, overLimits, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'access', 'view-only', 'over-limits', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
   report("Supplies' rules", supplies.code === 0, tests(supplies.out))
   report('everyday saves', saves.code === 0, tests(saves.out))
   report('Site Metrics, by hand', metrics.code === 0, tests(metrics.out))
   report('who can read what', access.code === 0, tests(access.out))
   report('view only: only what was ticked, and nothing saved', viewOnly.code === 0, tests(viewOnly.out))
+  report('going over the time-off limits', overLimits.code === 0, tests(overLimits.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {
     const screens = await run('node', ['scripts/check-screens.mjs', '--base', url, '--password', NEW_INSTALL.ADMIN_PASSWORD])
