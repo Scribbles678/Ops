@@ -15,6 +15,7 @@
         <tr v-for="(week, w) in weeks" :key="w">
           <td v-for="d in week" :key="d.date" class="border border-gray-400 px-1.5 pb-1.5 pt-1 align-top" :class="[d.shown ? '' : 'bg-gray-100', month === null ? 'h-[480px]' : 'h-[88px]']">
             <div class="text-[15px] font-bold" :class="d.shown ? '' : 'text-gray-600'">{{ d.label }}</div>
+            <UiHolidayBadge v-if="d.holiday" :name="d.holiday" class="mb-0.5" />
             <div v-for="e in d.entries" :key="e.id" class="flex flex-wrap justify-between gap-x-1.5 leading-[1.25]" :class="month === null ? 'mt-1.5 text-sm' : 'text-xs'">
               <span class="font-semibold">{{ short.get(e.employeeId) }}</span><span>{{ e.what }}</span>
             </div>
@@ -38,6 +39,8 @@ const props = defineProps<{
   /** "2026-12" for a month: days outside it stay empty. Null for a week. */
   month: string | null
   entries: PrintedTimeOff[]
+  /** The site's closed days (closed_days in GET /api/pto-calendar). */
+  holidays: { day: string; name: string }[]
   /** Saturday and Sunday print only if the site works them or somebody is on them. */
   openWeekend: WeekendKey[]
 }>()
@@ -74,7 +77,7 @@ const weeks = computed(() => {
     out.push(columns.value.map((c) => {
       const date = week[c]!
       return {
-        date, shown: shown(date), label: String(Number(date.slice(8))),
+        date, shown: shown(date), holiday: (shown(date) && props.holidays.find((h) => h.day === date)?.name) || '', label: String(Number(date.slice(8))),
         entries: shown(date) ? inside.value.filter((e) => e.date === date && !awayIds.value.has(e.employeeId)).sort((a, b) => a.name.localeCompare(b.name)) : [],
       }
     }))

@@ -4,9 +4,9 @@
  * breaks and swaps don't come into it. "Is our training deep enough", not "can we cover
  * Tuesday" (that's the Staffing Outlook, server/utils/staffingOutlook.ts).
  *
- * Shared by components/team/TrainingMatrix.vue and the Staffing Outlook's note on jobs
- * below their training target (job_functions.training_target, migration 023), so the two
- * can't disagree.
+ * Used by components/team/TrainingMatrix.vue. The Staffing Outlook's "Jobs with nobody to
+ * spare" asks something else: trained people against the Staffing Targets, not against a
+ * job's training target (job_functions.training_target, migration 023).
  */
 import { shiftHours } from './shiftHours'
 
@@ -76,11 +76,4 @@ export function trainingDepth(input: {
       }
     })
   return { hours, rows }
-}
-
-/** A job's thinnest worked hour when it's below its training target; null when it isn't. */
-export const belowTrainingTarget = (row: DepthRow): DepthCell | null => {
-  if (row.trainingTarget == null) return null
-  const short = row.cells.filter((c) => c.worked && c.trained < row.trainingTarget!)
-  return short.sort((a, b) => a.trained - b.trained || a.hour - b.hour)[0] ?? null
 }

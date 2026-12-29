@@ -67,7 +67,7 @@ copied into the check, so changing a shift later changes no history.
 browser's print window (which saves PDFs too). The **schedule** (`components/schedule/PrintDay.vue`)
 prints what's saved and says who is off, not why. The **PTO calendar**, week or month
 (`components/print/PtoCalendar.vue`), puts the request beside each name: Off, Leaves early,
-Arrives late, Shift swap, with times. Swaps made with the SS button are on the calendar too, once. Call-ins, protected sick time and leaves read plain "Off":
+Arrives late, Shift swap, with times. Swaps made with the SS button are on the calendar too, once, and so are the site's holidays. Call-ins, protected sick time and leaves read plain "Off":
 these pages hang on walls.
 
 ## Tests

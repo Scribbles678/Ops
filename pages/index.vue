@@ -130,8 +130,8 @@
           </div>
         </NuxtLink>
 
-        <!-- Staffing Outlook (docs/STAFFING-OUTLOOK.md): how well staffed the coming days
-             look, and where training is thin. Team Leads and above. -->
+        <!-- Staffing Outlook (docs/STAFFING-OUTLOOK.md): the days ahead that can't meet the
+             Staffing Targets, and who's off. Team Leads and above. -->
         <NuxtLink
           v-if="canSeeOutlook(user)"
           to="/staffing-outlook"
@@ -145,7 +145,7 @@
             </div>
             <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Staffing Outlook</h2>
             <p class="text-xs text-gray-600 text-center px-2 leading-tight">
-              How well staffed the coming weeks look, and where training is thin
+              Which days ahead are short, when, and who's off
             </p>
           </div>
         </NuxtLink>

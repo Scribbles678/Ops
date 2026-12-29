@@ -549,6 +549,11 @@ from the Requests table.
 **Shift swaps** made with the SS button on the schedule page show beside the requested ones
 (`shift_swaps` in the answer: only the swaps no approved request made, so none shows twice).
 
+**Holidays.** The site's closed days (Supplies → Settings → Closed days) carry a dark badge with
+the holiday's name, in both views (`closed_days` in the answer, `UiHolidayBadge`; the Staffing
+Outlook has the same one). It's a label only: requests and hours work as on any other day. To
+refuse requests on a holiday, block the date.
+
 **Per-day hours summary.** Each day column in the week view foots with the hours
 off that day, itemised: **Approved** (came through the request workflow),
 **Call-ins** (`pto_days` with `pto_type = 'call_in'` and no originating request),

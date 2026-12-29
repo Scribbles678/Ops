@@ -298,9 +298,10 @@ few off:
 
 Hours short, split days and changes between breaks were the same with and without it.
 
-**Untangling never changes what is covered**, only who covers it. That lets the Staffing
-Outlook skip it (`untangle: false`), as it takes most of a build's time (45 people: under half
-a second with it). `tests/builder.test.mjs` holds that promise and the others above.
+**Untangling never changes what is covered**, only who covers it. So a caller that only
+reads coverage can skip it (`untangle: false`), as it takes most of a build's time (45 people:
+under half a second with it). Nothing in the app does since the Staffing Outlook stopped
+running the engine. `tests/builder.test.mjs` holds that promise and the others above.
 
 ## Break and lunch holes are not gaps
 
@@ -464,9 +465,9 @@ to Team Setup and then, at Michael's request, became the **Training Matrix** —
 static view of training depth from regular shifts, with a per-job training target
 ([CONTEXT.md](./CONTEXT.md#training-matrix-team-setup)). The endpoint went with it;
 nothing in the builder used either. A dated view did come back, built on these lessons: the
-**Staffing Outlook** ([STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md), Oct 2026) runs this engine
-as a dry run for each coming day, with and without that day's time off. Lessons for any dated
-view:
+**Staffing Outlook** ([STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md)). It reads each day through
+this builder's `prepare()`, then counts the places nobody could fill; since Dec 2026 it no
+longer runs the engine. Lessons for any dated view:
 
 - **Keep it in people, not hours.** A day-long hours total read *+59h spare* on
   2026-09-01 while the floor was *3 people short at 11AM*.

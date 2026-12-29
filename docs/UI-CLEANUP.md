@@ -22,11 +22,12 @@ never an app-wide restyle.
 | Page | When | What changed |
 |---|---|---|
 | Supplies (all of it) | Dec 26, 2026 | Eight tabs to five. The weekly count built for a phone: its box started at 359 of 390 px, off the screen. Orders 17,210 to 1,313 px tall on a phone. No sideways scrolling at any width, from almost every screen before. The Overview keeps the full month (Michael). Canvas: <https://claude.ai/artifact/3UWqcyRbW8rYBDCp9A6BUi> |
+| Staffing Outlook | Dec 26, 2026 | Two tabs, five tiles, three tables and a CSV to one calendar and the day you pick. Words on the first screen 933 to 453, height on a phone 4,255 to 1,484 px. Short now means the Staffing Targets can't be met, whatever the reason (Michael). Canvas: <https://claude.ai/artifact/K3dHYSKEyXDj4dFKSxgHuq> |
 | Site Metrics | Dec 26, 2026 | Three menus instead of four kinds of control. The Teams table folds on a phone (it was 760 px wide in 356). A year is charted by month: 52 weekly bars with overlapping dates before. Tiles say what they're compared with, and past a goal in words. The mock site found the target total that contradicted itself |
 
 **Next**, in this order: View/Edit Schedule (unreadable on a phone), Settings › Users and
 Teams, Training Matrix, Staffing Targets, PTO Calendar and the display board on the smallest
-phones, Staffing Outlook at tablet width, Site Metrics' team table on a phone (a site with two
+phones, Site Metrics' team table on a phone (a site with two
 teams or more). They are the `NOT_YET` list in
 `scripts/check-screens.mjs`; a page comes off it when it passes.
 
@@ -56,4 +57,6 @@ Setup, Create Schedule, PTO Calendar, Purchase requests, Request rules.
   and fail on any browser error.
 - **Compare like with like.** Date answers differ between a laptop on Central time and a
   container on UTC. Run both sides in containers before blaming the change.
+- **Test the advice, not only the numbers.** The Staffing Outlook said which training would
+  help. Training everyone on everything changed no day: it was the wrong advice, neatly laid out.
 - **`crypto.randomUUID()` only exists over HTTPS.** On a plain http address it is undefined.

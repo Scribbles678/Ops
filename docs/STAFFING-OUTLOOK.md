@@ -1,102 +1,84 @@
 # Staffing Outlook
 
-How well staffed the coming days look, and where training is thin. A home card for Team
-Leads and above (Oct 2026, asked for by Michael's team lead; mockups approved Oct 25:
-https://claude.ai/artifact/TVdBanau26E6QDFauSNZUW).
+The next five weeks: the days when the people in can't meet the Staffing Targets, and who is
+off. A home card for Team Leads and above, and a page a View only account can be given.
+
+Built in October 2026 for Michael's team lead. Rebuilt on Dec 26, 2026, when Michael found it
+too complicated; the audit, the three ideas and the page it replaced:
+<https://claude.ai/artifact/K3dHYSKEyXDj4dFKSxgHuq>.
 
 | Piece | Where |
 |---|---|
-| Page | `pages/staffing-outlook.vue` — `?period=`, `?tab=training`, `?day=YYYY-MM-DD` keep the view in the address |
-| Parts | `components/staffing-outlook/Calendar.vue`, `DayView.vue`, `TrainingGaps.vue` |
-| API | `GET /api/staffing-outlook?period=this-week \| next-month \| this-quarter` (default next month) |
-| Numbers | `server/utils/staffingOutlook.ts` — the only place they're worked out |
-| Shape, wording | `utils/staffingOutlookTypes.ts`, `utils/staffingOutlookDisplay.ts` (colours, labels, CSV, ⓘ text) |
-| Training depth | `utils/trainingMatrix.ts` — shared with Team Setup → Training Matrix |
+| Page | `pages/staffing-outlook.vue`: `?from=YYYY-MM-DD` (a week) and `?day=` keep the view in the address |
+| Parts | `components/staffing-outlook/Calendar.vue`, `DayPanel.vue` |
+| API | `GET /api/staffing-outlook?from=`: five weeks from that week's Monday, this week without it |
+| The counting | `utils/staffingGaps.ts`: pure, tested by hand in `tests/staffing-gaps.test.mjs` |
+| Rows and words | `server/utils/staffingOutlook.ts`; the ⓘ is in `utils/staffingOutlookDisplay.ts` |
+| Holidays | `server/utils/closedDays.ts` and `UiHolidayBadge`, shared with the PTO Calendar |
 
-**Who:** `requireTeamLead` (Team Lead, Supervisor, Site Manager, Super Admin), for the team
-they're working in. The day view names who's off, as the PTO Calendar does — never which
-kind of time off: protected sick time reads "full day". A **View only** account given the page
-([ROLES.md](./ROLES.md)) isn't told who is on leave, or that anyone is: `outlookForViewer`
-(`server/utils/boardView.ts`) lists them with everyone else off all day.
+**Who:** `requireTeamLead`, for the team they're working in, or a View only account with the
+page ticked. The day names who's off, as the PTO Calendar does, never which kind of time off:
+protected sick time reads "All day". A View only account isn't told that someone is on leave or
+called in (`outlookForViewer`, `server/utils/boardView.ts`), and gets no links to pages it
+can't open.
 
-## How a day is worked out
+## What "short" means
 
-For every working day in the period (Mon–Fri plus the team's open weekend days), the server
-runs the **Automated Builder's own engine** — `prepare()` + `runEngine()` from
-`utils/scheduleEngineV2`, called exactly as `composables/useScheduleBuilderV2.ts` calls them —
-as a dry run; nothing is saved. Inputs: the team's active job functions, shifts, training,
-Staffing Targets, required assignments, and that day's time off (`pto_days`), leaves of
-absence (`leaveDayRows`) and shift swaps. So the outlook can't disagree with what Create
-Schedule would build from today's data. Verified: on a dev clone, a day's gaps here equalled
-the builder harness's (`scripts/sim-builder.mjs`) for the same date (14 = 14).
+Michael, Dec 26, 2026: *"this should be based off of the staffing targets, and anytime we are
+not able to meet the staffing targets, it should be called out. Sometimes there are shift
+changes of multiple people, and it leaves important gaps that need to be addressed."*
 
-- **Each day is run twice**: as it is, and as a **normal day** — the same people and swaps,
-  nobody off. The day's colour is what time off and leaves **add**:
-  - green **As usual** (no one more short than a normal day; **Covered** when nothing is
-    short at all), amber **Tight** (1–2 more people short), red **Short** (3 or more).
-  - Why (Michael's pick, Oct 25): on the dev data every day was 8 people short around
-    4:30 PM with nobody off — the Staffing Targets ask for ~30 then, and 23 are on the floor
-    once the 8AM shift leaves. Colouring by that painted every day red and hid the time off.
-    That standing gap is shown **once**, at the top ("A normal day, with everyone in"), with
-    the jobs and a link to Staffing Targets.
-- **In people, at the worst 15 minutes** — the lessons of the removed dated coverage preview
-  (SCHEDULE-BUILDER.md): an hours total hid "3 people short at 11 AM". Each hour in the day
-  view shows its worst 15 minutes. **Breaks and lunch don't count**, as in the builder (the
-  engine's `mustCover` mask).
-- **On the floor** is read from `prepare()`'s people before the engine runs (it spends their
-  free time as it assigns).
-- **Who counts**: from their start date (`employees.start_date`) to their last day (an open
-  leaving record) — someone who has given notice is still on the floor until then (they're
-  passed to the engine as active for those days), and a new hire isn't before they start.
-  The builder leaves out a new hire the same way (since Dec 2026), but somebody deactivated
-  is out of it at once, whatever their last day.
-- **Pending requests aren't counted**: requests are approved or turned down as they're made.
+So a day is short when, at any time, the people in can't fill every place the targets ask for,
+whatever the reason: time off, a leave of absence, several people changing shift that day, or a
+gap between two shifts that is there every day.
 
-## Why a job goes short
+For every 15 minutes `daySlots` works out the places **nobody** can fill: the best anyone could
+do with the people in, by what they're trained on. It isn't one schedule, so a day is never
+blamed on how a schedule happened to be built.
 
-The engine's gap causes, in plain words (`whyText`):
+- **Who is in** comes from the builder's own `prepare()`: shifts, shift changes, time off,
+  training, Meter jobs. Someone required on one job fills only that job then.
+- **Breaks and lunch don't count**: somebody on a break is in. The builder leaves out every
+  shift's breaks for the whole floor; doing that here hid 11:30 AM to noon on the dev data,
+  when one shift was at lunch and the floor was 6 short.
+- **People count** from their start date to their last day.
+- A job's most-at-once limit isn't looked at: that's a setting, not a shortage of people.
+- Numbered jobs ("Meter 1" to "Meter 9") are said as the one job they are.
 
-| Engine cause | Shown as | Meaning |
-|---|---|---|
-| `floor-short` | Not enough people | more people needed than are on the floor then |
-| `no-one-trained` | Training gap | nobody trained is in — everyone trained is off, or nobody on the team is trained (told apart by who's trained on the books) |
-| `no-one-trained-on-shift` | Training gap | nobody trained is working then (off, or on another shift) |
-| `all-trained-busy` | Training gap | the trained people who are in are needed on other jobs at the same time |
-| `capped` | A setting | the job's most-at-once limit |
-| `no-availability` | Under half an hour | shorter than the builder's 30-minute blocks |
-
-A job with several is labelled training first — it's the one to act on.
+Checked on the dev data against the builder, breaks taken out: over 2,400 quarter-hours the
+builder never filled a place this calls impossible, and left the same number empty on 2,272.
 
 ## The page
 
-- **Showing**: This week (today to Sunday; on a weekend, the coming week), Next month (the
-  next calendar month — the default), This quarter (today to the quarter's end). Periods are
-  worked out on the site's clock. A **spinner** ("Working out next month…") shows while it
-  runs; a month takes about 1.5 seconds on the dev data, up from 0.3 since the builder's smoothing
-  pass (Dec 2026). The normal day is built once and reused, the builder's untangling step is
-  skipped (it never changes coverage), past schedules aren't read (the total short is the same,
-  though which job carries it can differ from the build), and the server answers other requests between days.
-- Banner: the normal-day gap. Tiles (each with an ⓘ): Days as usual, Tight days, Short days,
-  Training gaps (jobs short for training every day, or with time off), People off.
-- **Calendar** tab: every working day (a list on a phone), then "Days that need a look" —
-  the days time off makes worse, worst first, with one line on why.
-- **One day**: hour by hour (needed, on the floor, short this day, normal day); job by job
-  (needs at most, short, normal day, when, why); who's off (on leave, all day, part of the
-  day); one sentence: training would help / not a training problem / a setting.
-- **Training gaps** tab: "Where more training would help" — *every day, even with everyone
-  in* (from the period's first normal day) and *on days with time off* (each day, what time
-  off took away) — with who's trained per shift and what would help; jobs below their Training
-  Matrix target (from `utils/trainingMatrix.ts`, the same numbers as Team Setup); and every
-  job × every day (people short beyond a normal day, coloured by cause).
-- **CSV**: one row per working day — status, more short than a normal day, short in all,
-  people off, on leave, training gaps, jobs affected.
+- **The line under the title**: how many of the working days shown are short.
+- **Short every day, even with everyone in**: gaps the targets leave with nobody off and
+  everyone on their own shift, once, with the shift that leaves or starts there. They're in
+  every day's number too. The way to close one is a shift or a target.
+- **The calendar**: five weeks, Monday to Friday plus the team's open weekend days, the same at
+  every width. A day says how many are off and how many short at its worst moment. **Orange**
+  is a day that is short in a way it wouldn't be with everyone in. Days gone by are left empty.
+- **The day picked**: each stretch it's short, with the people needed and in at its worst
+  moment and how many would be in with everyone in; jobs without enough trained people; who is
+  on another shift; who is off.
+- **Jobs with nobody to spare**: with everyone in, no more trained people than places at the
+  job's tightest hour, so one person off leaves it short. The Training Matrix asks something
+  else: trained people against a job's training target.
+- **Holidays**: the site's closed days (Supplies → Settings → Closed days, kept by
+  Supervisors). A dark badge with the name; the day isn't counted. The PTO Calendar shows the
+  same badge. Only a label: it refuses no request and changes no hours. A team in no site has
+  none.
 
-## Verified (Oct 25 2026, dev clone)
+## What went, and why (Dec 26, 2026)
 
-`outlook.mjs` (scratch): periods and access (kiosk 403, bad period 400), the engine
-cross-check, and seeded scenarios — six off all day with one on protected sick time (shown as
-"full day"; "sick" appears nowhere in the answer), a leave-early ("leaves 2:00 PM"), everyone
-trained on a job off (a training gap, "Everyone trained on … is off"), a leave of absence, a
-new hire counted from their start date, a leaver counted through their last day — then the
-page: spinner, calendar, day view, Back/Forward, period switch, training tab, ⓘ, CSV, phone,
-and the Training Matrix still drawing from the shared calculation.
+Measured on a mock team of 45 with 149 days off, and on Default Team:
+
+- **"A normal day", the tiles, two tabs, the jobs table, the hours table, the jobs × days grid
+  and the CSV.** 933 words and 163 numbers on the first tab, and one day gave four different
+  answers.
+- **Training gaps by day.** They named four jobs and labeled 17 of 21 days, but training
+  everyone on every job improved no day: the floor was short of people. The two jobs that did
+  run out of trained people were never named.
+- **The builder's engine, run twice a day.** Counting people gave the same answer on 80 of 84
+  days, and can be explained in a sentence.
+- **This week / Next month / This quarter.** It opened on next month, hiding the coming week;
+  on Dec 26 "This quarter" was four days.

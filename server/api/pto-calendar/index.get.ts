@@ -2,6 +2,7 @@ import { query } from '../../utils/db'
 import { requireTeamLead, getTeamFilter } from '../../utils/authorize'
 import { getUsedHoursBreakdownByDate } from '../../utils/ptoUsage'
 import { leaveDayRows } from '../../utils/leave'
+import { closedDaysForTeam } from '../../utils/closedDays'
 import { isCalendarDate } from '../../../utils/localDate'
 
 const MAX_RANGE_DAYS = 100
@@ -9,8 +10,8 @@ const MAX_RANGE_DAYS = 100
 /**
  * Aggregated PTO calendar view.
  * Returns approved PTO days + approved/pending schedule requests for a date range,
- * the working days of any leave of absence in it (leave_days), plus the per-day hours
- * those absences cost, itemised by source.
+ * the working days of any leave of absence in it (leave_days), the site's holidays
+ * (closed_days), plus the per-day hours those absences cost, itemised by source.
  *
  * The hours come from getUsedHoursBreakdownByDate, which is the same accounting the
  * auto-approval rule measures against the daily cap. The calendar must never total
@@ -110,5 +111,6 @@ export default defineEventHandler(async (event) => {
     requests: requestResult.rows,
     shift_swaps: swapResult.rows,
     hours_by_date: hoursByDate,
+    closed_days: teamId ? await closedDaysForTeam({ query }, teamId, String(date_from), String(date_to)) : [],
   }
 })

@@ -465,7 +465,7 @@ export function smoothAssignments(
   // sometimes goes when three or more people shift together. So: keep this person where
   // they are, let everyone else settle around it, and keep the result only if the whole
   // schedule came out better AND every job is covered exactly as it was. That second rule
-  // is what lets the Staffing Outlook skip this step and still agree with the builder.
+  // is what lets a caller that reads only coverage skip this step (`untangle: false`).
   // ---------------------------------------------------------------------------
   const totalCost = (): number => {
     let x = 0

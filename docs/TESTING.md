@@ -5,8 +5,11 @@ class of problem the one above it cannot. Use the smallest tier that covers your
 change, then say in your report which tiers you ran and which you skipped.
 
 **`npm run check` runs every automatic check below in one command** (needs Docker and
-`playwright-core`): the stock math and the headcount, types, the build, every migration twice from an empty
-database, Supplies' rules, everyday saves, attendance, who can read what and who may go over the time-off limits through the API, and every
+`playwright-core`): the stock math, the headcount and the Staffing Outlook's counting
+(`tests/staffing-gaps.test.mjs`), types, the build, every migration twice from an empty
+database, Supplies' rules, everyday saves, attendance, who can read what, who may go over the
+time-off limits and the Staffing Outlook's gaps,
+shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, and every
 screen at eight widths. It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer.

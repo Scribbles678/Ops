@@ -83,6 +83,8 @@ file disagrees with this one, this one is right.
   make a count late, and whoever finished it first stays on record.
 - **Closed days** (`supply_closed_days`, Supervisors, in Settings): nothing is used, lead times
   skip them, and a count due on one is on time until the next working day (`countOnTimeUntil`).
+  They are the site's holidays everywhere: the Staffing Outlook and the PTO Calendar show each
+  with its name (`server/utils/closedDays.ts`), so name them as people know them.
 - **Between counts**, supplies that come down to min by the estimate are offered on To order
   (`reachedMin`) and added with a press, marked "About".
 - **Reports use the min and usage in force that day** and stop when a supply is switched off,

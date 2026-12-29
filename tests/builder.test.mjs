@@ -216,6 +216,6 @@ test('the same day builds the same schedule, whatever order the rows came in', (
   }
 })
 
-test('without untangling, the same gaps: what the Staffing Outlook relies on', () => {
+test('without untangling, the same gaps', () => {
   for (let seed = 1; seed <= 60; seed++) assert.deepEqual(build(madeUpDay(seed), { untangle: false }).gaps, build(madeUpDay(seed)).gaps, `day ${seed}`)
 })

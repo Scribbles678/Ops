@@ -45,7 +45,7 @@ export interface EngineInput {
   /**
    * false skips the last step of the smoothing pass, which costs most of the build's time
    * and changes only who does what, never what is covered. For callers that read coverage
-   * and nothing else, many days at once (the Staffing Outlook).
+   * and nothing else, many days at once.
    */
   untangle?: boolean
 }

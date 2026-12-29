@@ -76,7 +76,7 @@ const SCREENS = [
   ['view only setup', 'viewer', '/supplies?tab=supplies&view=setup'], ['view only vendors', 'viewer', '/supplies?tab=supplies&view=vendors'],
   ['view only one supply', 'viewer', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
   ['view only reports', 'viewer', '/supplies?tab=reports'], ['view only site metrics', 'viewer', '/site-metrics'],
-  ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only outlook', 'engineer', '/staffing-outlook?period=this-week'],
+  ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only outlook', 'engineer', '/staffing-outlook'],
   ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/Create user/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
   ['settings what each role can do', 'admin', '/settings?tab=users', press(/^What each role can do/)],
   ['home', 'admin', '/'], ['sign in', null, '/login'],
@@ -90,7 +90,7 @@ const SCREENS = [
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['view only schedule day', 'view only outlook', 'settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'schedule day', 'staffing targets', 'pto calendar', 'display board', 'staffing outlook']
+const NOT_YET = ['view only schedule day', 'settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'schedule day', 'staffing targets', 'pto calendar', 'display board']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}

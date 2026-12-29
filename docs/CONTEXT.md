@@ -50,8 +50,8 @@ scheduling-app-v2/
 │   ├── pto-calendar.vue       # PTO calendar (week/month views) + request approval workflow
 │   ├── schedule/[date].vue    # View/Edit Schedule: one day's grid, hours by job, time off, swaps.
 │   │                          #   View only accounts get the same page with nothing to press
-│   ├── staffing-outlook.vue   # Staffing Outlook (home card, Oct 2026): the coming days as the
-│   │                          #   builder would staff them, and training gaps (STAFFING-OUTLOOK.md)
+│   ├── staffing-outlook.vue   # Staffing Outlook: the days ahead that can't meet the Staffing
+│   │                          #   Targets, and who's off (STAFFING-OUTLOOK.md)
 │   ├── employee-overview.vue  # Employee Overview page (home card, Sep 2026). Employee and
 │   │                          #   period live in ?employee=&period= so a view is linkable
 │   ├── supplies/
@@ -246,6 +246,7 @@ scheduling-app-v2/
 │       │                      #   migration 027; Super Admin all; kiosk home only), and what a
 │       │                      #   View only account may open on each (047)
 │       ├── boardView.ts       # what the kiosk and View only accounts are sent about people
+│       ├── closedDays.ts      # the site's holidays, for the Staffing Outlook and the PTO Calendar
 │       ├── teamOwnership.ts   # assert*OnTeam: every id a write names is on the writer's
 │       │                      #   team; assertAccountManageable for User Management
 │       ├── teamTime.ts        # teamToday(): "today" at the team's site (teams.timezone).

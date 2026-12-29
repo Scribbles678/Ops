@@ -1,98 +1,62 @@
 <!--
-  Staffing Outlook → Day by day: every working day in the period as a calendar (a list on a
-  phone), coloured as usual / tight / short by what time off adds to a normal day, with
-  people off and any training gap. A day opens its detail (emits `pick`).
+  Staffing Outlook: the weeks as a calendar, the same one at every width. Each day says how
+  many are off and how many short; orange ones are short in a way they wouldn't be with
+  everyone in. Picking a day opens it beside the calendar (DayPanel).
 -->
 <template>
-  <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="text-base font-bold text-gray-900">Day by day</h2>
-      <p class="text-sm text-gray-600">Pick a day to see who's off and which jobs go short.</p>
+  <div>
+    <div class="mb-1 grid gap-0.5 text-[13px] font-semibold text-gray-600 min-[360px]:gap-1 sm:gap-2" :style="columns" aria-hidden="true">
+      <span v-for="d in outlook.weekdays" :key="d">{{ NAMES[d - 1] }}</span>
     </div>
-
-    <!-- A grid on a computer… -->
-    <div class="mt-3 hidden overflow-x-auto sm:block">
-      <div class="min-w-[720px] space-y-2">
-        <div class="grid gap-2 text-xs font-bold uppercase tracking-wide text-gray-600" :style="gridCols">
-          <span v-for="c in columns" :key="c.iso">{{ c.label }}</span>
-        </div>
-        <div v-for="w in weeks" :key="w.monday" class="grid gap-2" :style="gridCols">
-          <template v-for="(d, i) in w.cells" :key="`${w.monday}-${i}`">
-            <button
-              v-if="d"
-              type="button"
-              class="flex min-h-[112px] flex-col items-start gap-1.5 rounded-lg border p-2.5 text-left hover:ring-2 hover:ring-blue-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              :class="STATUS_STYLE[d.status].cell"
-              :aria-label="`${dayShort(d.date)}: ${statusText(d)}, ${offText(d)}${d.trainingGaps.length ? `, training gap: ${d.trainingGaps.join(', ')}` : ''}`"
-              @click="emit('pick', d.date)"
-            >
-              <span class="text-sm font-bold text-gray-900">{{ dayNum(d.date) }}</span>
-              <span class="rounded-full border bg-white px-2 py-0.5 text-xs font-bold" :class="STATUS_STYLE[d.status].chip">{{ statusText(d) }}</span>
-              <span class="text-xs text-gray-700">{{ offText(d) }}</span>
-              <span v-if="d.trainingGaps.length" class="rounded border px-1.5 text-[11px] font-bold" :class="CAUSE_STYLE.training.chip">Training gap · {{ d.trainingGaps.join(', ') }}</span>
-            </button>
-            <div v-else aria-hidden="true"></div>
+    <ol class="grid gap-0.5 min-[360px]:gap-1 sm:gap-2" :style="columns" aria-label="Working days">
+      <li v-for="c in cells" :key="c.date" class="min-w-0">
+        <button
+          v-if="c.day"
+          type="button"
+          class="flex h-full min-h-[84px] w-full flex-col items-start gap-0.5 rounded-lg border px-0.5 py-1.5 text-left min-[360px]:px-1.5 hover:border-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:min-h-[92px] sm:px-3 sm:py-2"
+          :class="[
+            c.day.closed ? 'bg-gray-100' : c.day.worse ? 'bg-orange-50' : 'bg-white',
+            c.date === modelValue ? 'border-blue-600 ring-1 ring-blue-600' : c.day.worse && !c.day.closed ? 'border-orange-300' : 'border-gray-200',
+          ]"
+          :aria-pressed="c.date === modelValue"
+          @click="emit('update:modelValue', c.date)"
+        >
+          <span class="text-sm font-bold text-gray-900 sm:text-[15px]"><span class="sr-only">{{ outlookDate(c.date) }}</span><span aria-hidden="true">{{ c.label }}</span><span v-if="c.date === outlook.today" class="ml-1 text-[13px] font-semibold text-blue-700 max-sm:sr-only">Today</span></span>
+          <UiHolidayBadge v-if="c.day.closed" :name="c.day.closed" short />
+          <template v-else>
+            <span class="text-[13px] text-gray-700 sm:text-sm">{{ c.day.offCount }} off</span>
+            <span v-if="c.day.short" class="text-xs font-semibold text-orange-900 min-[360px]:text-[13px] sm:text-sm">{{ c.day.short }} short<span class="max-sm:hidden">, {{ c.day.at }}</span></span>
           </template>
-        </div>
-      </div>
-    </div>
-
-    <!-- …a list on a phone. -->
-    <ul class="mt-3 space-y-1.5 sm:hidden">
-      <template v-for="w in weeks" :key="`list-${w.monday}`">
-        <li class="pt-2 text-xs font-bold uppercase tracking-wide text-gray-600">Week of {{ dayShort(w.monday).replace(/^\w+, /, '') }}</li>
-        <li v-for="d in w.cells.filter(Boolean) as OutlookDay[]" :key="d.date">
-          <button
-            type="button"
-            class="flex min-h-[44px] w-full items-center gap-3 rounded-lg border bg-white px-3 py-1.5 text-left"
-            :class="d.status === 'usual' ? 'border-gray-200' : STATUS_STYLE[d.status].cell.split(' ')[0]"
-            @click="emit('pick', d.date)"
-          >
-            <span class="w-14 text-sm font-bold text-gray-900">{{ dayNum(d.date) }}</span>
-            <span class="flex flex-1 flex-col">
-              <span class="text-sm font-bold" :class="STATUS_STYLE[d.status].ink">{{ statusText(d) }}</span>
-              <span class="text-xs text-gray-600">{{ offText(d) }}<template v-if="d.trainingGaps.length"> · Training gap: {{ d.trainingGaps.join(', ') }}</template></span>
-            </span>
-            <span aria-hidden="true" class="text-gray-500">›</span>
-          </button>
-        </li>
-      </template>
-    </ul>
-
-    <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
-      <span v-for="l in LEGEND" :key="l.status" class="flex items-center gap-1.5"><span class="h-3.5 w-3.5 rounded border" :class="STATUS_STYLE[l.status].cell"></span>{{ l.text }}</span>
-      <span class="flex items-center gap-1.5"><span class="rounded border px-1.5 font-bold" :class="CAUSE_STYLE.training.chip">Training gap</span>time off leaves a job short because of who's trained</span>
-    </div>
-  </section>
+        </button>
+        <!-- A day of this week that's already gone. -->
+        <div v-else class="h-full min-h-[84px] rounded-lg border border-dashed border-gray-200 px-0.5 py-1.5 min-[360px]:px-1.5 text-sm font-bold text-gray-500 sm:min-h-[92px] sm:px-3 sm:py-2 sm:text-[15px]">{{ c.label }}</div>
+      </li>
+    </ol>
+  </div>
 </template>
 
 <script setup lang="ts">
-import type { OutlookDay } from '~/utils/staffingOutlookTypes'
-import { CAUSE_STYLE, LEGEND, STATUS_STYLE, dayNum, dayShort, offText, statusText } from '~/utils/staffingOutlookDisplay'
+import type { OutlookDay, StaffingOutlook } from '~/utils/staffingOutlookTypes'
+import { outlookDate, outlookMonthDay } from '~/utils/staffingOutlookDisplay'
 
-const props = defineProps<{ days: OutlookDay[] }>()
-const emit = defineEmits<{ pick: [date: string] }>()
+const props = defineProps<{ outlook: StaffingOutlook; modelValue: string }>()
+const emit = defineEmits<{ 'update:modelValue': [date: string] }>()
 
-const NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const isoDow = (ymd: string) => new Date(`${ymd}T12:00:00Z`).getUTCDay() || 7
-const mondayOf = (ymd: string) => {
-  const d = new Date(`${ymd}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - (isoDow(ymd) - 1))
-  return d.toISOString().slice(0, 10)
-}
+const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const columns = computed(() => ({ gridTemplateColumns: `repeat(${props.outlook.weekdays.length}, minmax(0, 1fr))` }))
 
-/** Monday to Friday, plus a weekend day only when the team works it. */
-const columns = computed(() =>
-  [...new Set([1, 2, 3, 4, 5, ...props.days.map((d) => isoDow(d.date))])].sort().map((iso) => ({ iso, label: NAMES[iso]! }))
-)
-const gridCols = computed(() => ({ gridTemplateColumns: `repeat(${columns.value.length}, minmax(0, 1fr))` }))
-const weeks = computed(() => {
-  const byWeek = new Map<string, (OutlookDay | null)[]>()
-  for (const d of props.days) {
-    const monday = mondayOf(d.date)
-    if (!byWeek.has(monday)) byWeek.set(monday, columns.value.map(() => null))
-    byWeek.get(monday)![columns.value.findIndex((c) => c.iso === isoDow(d.date))] = d
+/** Every working weekday of the weeks shown, in order; the month is named where it starts. */
+const cells = computed(() => {
+  const days = new Map(props.outlook.days.map((d) => [d.date, d]))
+  const out: { date: string; label: string; day: OutlookDay | undefined }[] = []
+  let month = ''
+  for (let t = Date.parse(`${props.outlook.from}T12:00:00Z`); t <= Date.parse(`${props.outlook.to}T12:00:00Z`); t += 86_400_000) {
+    const d = new Date(t)
+    if (!props.outlook.weekdays.includes(d.getUTCDay() || 7)) continue
+    const date = d.toISOString().slice(0, 10)
+    out.push({ date, label: date.slice(0, 7) === month ? String(d.getUTCDate()) : outlookMonthDay(date), day: days.get(date) })
+    month = date.slice(0, 7)
   }
-  return [...byWeek].map(([monday, cells]) => ({ monday, cells }))
+  return out
 })
 </script>
