@@ -127,12 +127,34 @@ export interface PrepareInput {
    * the shift they did NOT work, and stamps the assignment with the wrong shift.
    */
   swappedShiftByEmployee?: Record<string, string | null>
+  /** What people did on the last few scheduled days (server/utils/recentJobs.ts). */
+  recentJobs?: { employee_id: string; job_function_id: string; days_ago: number; minutes: number }[]
+}
+
+/** Each scheduled day further back counts this much less: yesterday matters most. */
+const OLDER_DAY = 0.6
+
+/** employeeId -> functionId -> share of their recent time on that job, 0 to 1. */
+export function recentShares(rows: PrepareInput['recentJobs'] = []): Map<string, Map<string, number>> {
+  const shares = new Map<string, Map<string, number>>()
+  for (const r of rows) {
+    if (!shares.has(r.employee_id)) shares.set(r.employee_id, new Map())
+    const mine = shares.get(r.employee_id)!
+    mine.set(r.job_function_id, (mine.get(r.job_function_id) ?? 0) + r.minutes * OLDER_DAY ** r.days_ago)
+  }
+  for (const mine of shares.values()) {
+    const total = [...mine.values()].reduce((a, b) => a + b, 0)
+    if (total > 0) for (const [job, x] of mine) mine.set(job, x / total)
+  }
+  return shares
 }
 
 export interface PreparedInput {
   employees: EngineEmployee[]
   functions: EngineFunction[]
   preferred: Map<string, Set<string>>
+  /** See recentShares(). */
+  recent: Map<string, Map<string, number>>
   requiredPins: { employeeId: string; functionId: string; startSlot: number; endSlot: number }[]
   /** Someone must fix these in the app. See EngineResult.actions. */
   actions: EngineAction[]
@@ -241,10 +263,6 @@ export function prepare(input: PrepareInput): PreparedInput {
       // Read-only, and the same for every job.
       mustCover,
       scarcity: 1,
-      // 3 = normal, so a function with no explicit priority behaves as before.
-      priority: Number(j.staffing_priority) >= 1 && Number(j.staffing_priority) <= 5
-        ? Number(j.staffing_priority)
-        : 3,
     }
   })
 
@@ -442,5 +460,5 @@ export function prepare(input: PrepareInput): PreparedInput {
       compareText(a.functionId, b.functionId)
   )
 
-  return { employees, functions, preferred, requiredPins, actions, warnings, offAllDay: fullDayPto }
+  return { employees, functions, preferred, recent: recentShares(input.recentJobs), requiredPins, actions, warnings, offAllDay: fullDayPto }
 }

@@ -2,7 +2,8 @@
  * Everything that can be checked without a person, in one command:  npm run check
  *
  *   0. the documents: no dead links, nothing undocumented (scripts/check-docs.mjs)
- *   1. the stock math and the staffing gaps, against numbers worked out by hand
+ *   1. the stock math and the staffing gaps, against numbers worked out by hand, and the
+ *      schedule builder's promises, on made-up days (tests/builder.test.mjs)
  *   2. types: no more errors than there already are
  *   3. the real build
  *   4. on an empty throwaway Postgres (Docker): that the built app refuses to set it up
@@ -80,12 +81,12 @@ try {
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
   const [documents, math, appTypes, serverTypes, build] = await Promise.all([
     run('node', ['scripts/check-docs.mjs']),
-    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/staffing-gaps.test.mjs']),
+    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
   report('documents', documents.code === 0, documents.out)
-  report('stock math, staffing gaps and downloads', math.code === 0, tests(math.out))
+  report('stock math, staffing gaps, downloads and the schedule builder', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]
   report(`types: ${total} errors, ${TYPE_ERRORS} allowed`, total > 0 ? total <= TYPE_ERRORS : appTypes.code === 0 && serverTypes.code === 0, total < TYPE_ERRORS && total > 0 ? `${TYPE_ERRORS - total} fewer: lower TYPE_ERRORS in scripts/check.mjs` : '')

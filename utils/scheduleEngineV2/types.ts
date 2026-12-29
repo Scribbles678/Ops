@@ -77,11 +77,6 @@ export interface EngineFunction {
   mustCover: Uint8Array
   /** trainedSupply / totalDemand — lower means harder to staff. */
   scarcity: number
-  /**
-   * Business priority: 1 = fill first, 5 = drop first (default 3).
-   * Leads the fill order; scarcity breaks ties within a priority band.
-   */
-  priority: number
 }
 
 export interface EngineAssignment {
@@ -190,12 +185,6 @@ export interface EngineWeights {
   /** Reward scaled by how scarce the function's trained supply is. */
   scarce: number
   /**
-   * Reward per priority step above the lowest. Large enough that a high-priority
-   * function outbids a low-priority one for the same person, but not so large it
-   * overrides genuine unmet demand.
-   */
-  priority: number
-  /**
    * Cost per slot consumed that was ALREADY covered. Without this the engine
    * happily spends a whole shift on a function that only needed the first hour,
    * burning labour that a later, tighter hour then can't get.
@@ -220,8 +209,4 @@ export const DEFAULT_WEIGHTS: EngineWeights = {
   scarce: 30,
   waste: 25,
   flexibility: 3,
-  priority: 45,
 }
-
-/** Lowest (worst) priority value; used to convert priority into a reward. */
-export const LOWEST_PRIORITY = 5

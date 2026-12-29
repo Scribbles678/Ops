@@ -176,6 +176,7 @@ scheduling-app-v2/
 │   │   │                      #   forgot/reset-password,
 │   │   │                      #   reset-options (public: can this site email a reset link?)
 │   │   ├── schedule/          # [date].get/delete, assignments CRUD, batch, copy, replace,
+│   │   │                      #   recent-jobs (who did what lately, for the builder),
 │   │   │                      #   export (coverage-preview was removed with the dated preview)
 │   │   │                      #   copy = transactional REPLACE of the target day (like
 │   │   │                      #   replace.post.ts). It used to append, so it failed on any
@@ -313,7 +314,8 @@ scheduling-app-v2/
 │       ├── types.ts           #   constants + weights (ENGINE_MIN 30 vs DB_MIN 15)
 │       ├── slots.ts           #   96-slot time helpers
 │       ├── prepare.ts         #   Phase A — DB rows -> slot model, required pins
-│       └── engine.ts          #   Phases B-H: pins, coverage, surplus, merge, gaps
+│       ├── engine.ts          #   Phases B-H: pins, coverage, surplus, merge, gaps
+│       └── smooth.ts          #   After surplus: rework who does what, fewer job changes
 ├── types/
 │   └── database.types.ts      # TypeScript DB types (skeleton)
 ├── sql-schema/                # PostgreSQL table definitions + triggers + migrations
@@ -325,6 +327,8 @@ scheduling-app-v2/
 │   │                          #   non-local DATABASE_URL; --reset needs a second flag
 │   ├── sim-builder.mjs        # Engine harness — bundles the REAL engine with esbuild
 │   │                          #   and replays real DB rows. Read-only. See TESTING.md
+│   ├── seed-builder-mock.mjs  # "Builder Mock": 45 people on a copy of a team's shifts,
+│   │                          #   targets and training. Local only; --clear removes it
 │   ├── seed-pto-mock.mjs      # Mock PTO/requests for the calendar. Local dev only;
 │   │                          #   every row tagged [mock], --clear removes exactly those
 │   └── ui-smoke.mjs           # Browser smoke test — drives Edge/Chrome, fails on any
@@ -409,7 +413,7 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 | **password_reset_tokens** | user_id, token_hash, expires_at, used_at (self-service reset) |
 | **employees** | first_name, last_name, is_active, shift_id (FK), **upi** (digits, unique per team, optional — migration 020; the kiosk "Check my requests" gate), team_id. Migration 036: **is_contractor**, **start_date** (NULL = not entered), **became_employee_on** (a contractor hired on). Read the two dates as text (`EMPLOYEE_DATES_AS_TEXT`, `server/utils/separations.ts`) |
 | **employee_separations** | team_id, employee_id (same-team composite FK, cascade), **last_day**, **reason** (CHECK; the list is `utils/separations.ts`), was_contractor, notes (≤ 500), **reactivated_on**, recorded_by + name. Written when someone is deactivated (a last day and reason are required), dated or removed on reactivation — `server/utils/separations.ts`. Migration 036; Site Metrics' attrition |
-| **job_functions** | name, color_code (#hex), sort_order, is_active, **max_headcount** (most people on it at once for the builder, NULL=unlimited), **surplus_overflow** (preferred surplus sink), **staffing_priority** (1=fill first … 5=drop first, default 3), **training_target** (Training Matrix goal, NULL=none; migration 023; not read by the builder), team_id. Off the form since Sep 2026 and read by nothing, columns kept: productivity_rate, unit_of_measure, custom_unit, exclude_from_targets, lunch_coverage_required, break_coverage_required |
+| **job_functions** | name, color_code (#hex), sort_order, is_active, **max_headcount** (most people on it at once for the builder, NULL=unlimited), **surplus_overflow** (preferred surplus sink), **training_target** (Training Matrix goal, NULL=none; migration 023; not read by the builder), team_id. Off the form since Sep 2026 and read by nothing, columns kept: productivity_rate, unit_of_measure, custom_unit, exclude_from_targets, lunch_coverage_required, break_coverage_required; and since Dec 2026 staffing_priority |
 | **shifts** | name, start/end time, break_1/break_2/lunch start/end times, is_active, team_id |
 | **schedule_assignments** | employee_id, job_function_id, shift_id, schedule_date, assignment_order, start_time, end_time, team_id |
 | **employee_training** | employee_id, job_function_id (junction; unique pair) |
@@ -565,7 +569,7 @@ high-priority functions go short.
 **→ How to validate an engine change: [TESTING.md](./TESTING.md).**
 
 **→ Full detail lives in [SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md)** — pipelines,
-the V2 cost function and weights, `staffing_priority`, the two block minimums, the
+the V2 cost function and weights, the smoothing pass, the two block minimums, the
 shift-envelope clip, gotchas, and how to validate an engine change. That document is
 the single source; do not restate the algorithm here or in the root README.
 
@@ -651,7 +655,7 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 015-add-performance-tracking | `performance_errors` + `performance_notes` tables (admin-only picking-error log and review notes; feed the Employee Overview). |
 | 016-add-note-tag | `performance_notes.tag` — powers the quick-add note buttons. |
 | 017-lower-assignment-minimum | Lowers the `check_schedule_assignment_min_duration` CHECK from 30 to **15** minutes so supervisors can make manual quarter-hour tweaks. The V2 builder still only *emits* 30-min-or-longer blocks — the gap between the two floors is intentional. |
-| 018-add-staffing-priority | `job_functions.staffing_priority` (integer, CHECK 1–5, default 3) — business priority for the **V2** builder. Default 3 means existing behaviour is unchanged until someone sets a value, so this migration cannot alter a schedule on its own. |
+| 018-add-staffing-priority | `job_functions.staffing_priority` (integer, CHECK 1–5, default 3) — business priority for the **V2** builder. Default 3 means existing behaviour is unchanged until someone sets a value, so this migration cannot alter a schedule on its own. Unread since Dec 2026 (SCHEDULE-BUILDER.md → Why staffing priorities were removed). |
 | 019-add-attendance-points | `attendance_points` table (half or full point on a date, optional note; CHECK `points IN (0.5, 1.0)`). Admin-only via the API, summed per period on the Employee Overview. Additive; multi-team safe. |
 | 020-add-employee-upi | `employees.upi` (digits only, CHECK; unique per team via a partial index). Typed at the kiosk to look up one's own requests. Additive; multi-team safe. |
 | 022-add-audit-log | `audit_log` table — the change log: who approved / rejected / deleted a request, added or removed a PTO day, attendance point, note or error, with a plain-language summary and before/after snapshots. Written in the same transaction as the change; no update/delete route. Additive; multi-team safe. |

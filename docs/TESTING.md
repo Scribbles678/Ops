@@ -84,18 +84,21 @@ It reads **one team**, matching how the app scopes a build.
 
 ```
 ===== Automated Schedule Builder =====
-assignments: 176 | on-clock 307.0h | assigned 306.8h | IDLE 0.3h
-distinct functions/person: {"1":23,"2":14,"3":5} | employees with no work: 0
-UNMET 20.3h  |  OVER-target 35.0h  |  break/lunch holes not counted: 30.3h
-  unmet by function: Help desk 8.0h, Runner 3.8h, Pick 3.5h, Projects 2.0h, speedcell 1.5h, RT-pick 1.5h
-  over by function:  RT-pick 8.3h, Locus 7.0h, X4 6.8h, Conveyor 6.5h, speedcell 2.8h, EM9 1.8h, Pick 1.5h, Help desk 0.5h
-FIXABLE unmet (a trained person was free and idle): 0.0h  <-- the engine's own misses
-BOUNCING: 11 of 164 stretches between breaks carry more than one function | people who switch mid-stretch: 11
-    e.g. Smith, Barbara 07:00-08:45: startup 07:00-08:00 > Locus 08:00-08:45
-  gaps: 14 | feasibility issues: 1 | things to fix: 0 | notes: 0
+assignments: 185 | on-clock 331.0h | assigned 331.0h | IDLE 0.0h
+distinct functions/person: {"1":3,"2":29,"3":13} | employees with no work: 0
+UNMET 12.0h  |  OVER-target 51.3h  |  break/lunch holes not counted: 24.5h
+  unmet by function: Locus 4.0h, Help desk 2.0h, Pick 1.5h, speedcell 1.5h, Conveyor 1.5h, RT-pick 1.0h, EM9 0.5h
+  over by function:  Pick 14.0h, Locus 8.5h, X4 6.8h, EM9 6.8h, Conveyor 5.5h, Runner 4.0h, Projects 3.0h, Help desk 1.5h
+FIXABLE unmet (a trained person was idle, or spare on a full job): 0.0h  <-- the engine's own misses
+JOB CHANGES: 56 (9 mid-stretch) | sent back to a job they had left: 1
+DAY IN TWO JOBS: 35 of 37 full-day people without a required job | one job all day: 0
+BOUNCING: 9 of 176 stretches between breaks carry more than one function | people who switch mid-stretch: 8
+    e.g. Grant, Lucille 07:00-08:45: startup 07:00-08:00 > Locus 08:00-08:45
+  gaps: 10 | feasibility issues: 0 | things to fix: 0 | notes: 0
 ```
 
-(2026-09-03 on the dev data, Sep 2026.)
+(A day with nobody off, `--team "Builder Mock"`: 45 people on the Default Team's targets,
+from `node scripts/seed-builder-mock.mjs`; `--clear` removes the team. Dec 2026.)
 
 - **IDLE** — on-clock hours nobody was given work for. Should be at or near zero.
 - **UNMET** — target headcount-hours not covered, counting only shortfalls the
@@ -103,30 +106,32 @@ BOUNCING: 11 of 164 stretches between breaks carry more than one function | peop
   as **not counted**. What is left is mostly *not* the engine's fault: targets
   outside shift hours, or simply too few bodies.
 - **FIXABLE** — the number that matters. Unmet demand at a moment when a trained
-  person was free and unassigned. That is the engine genuinely missing something.
+  person was unassigned, or spare on a job already over its target. That is the engine
+  genuinely missing something. Until Dec 2026 it counted only unassigned people and read
+  0.0h on days with 3 hours the engine could have covered.
   **Non-zero fixable is a bug; a large UNMET with zero fixable is a short floor.**
 - **OVER-target** — expected, not an error. Targets are a minimum, and surplus
   labour is deployed rather than parked.
 - **distinct functions/person** — the readability of someone's day. Drifting
-  toward 3-4 for everyone means the schedule got choppier.
+  toward 3-4 for everyone means the schedule got choppier; toward 1 means people lost
+  their second job.
 - **BOUNCING** — stretches between breaks (the free grid straight out of
   `prepare()`) that carry more than one function: someone moved to a different job
-  mid-stretch. It runs 7-10% of stretches on the dev data (11-16 people a day); a
+  mid-stretch. It runs around 5% of stretches on the dev data; a
   change that raises it makes the floor's day choppier.
+- **JOB CHANGES** — over the whole day. Changes at a break or lunch are wanted; read the
+  mid-stretch number, and sent back should be close to zero.
+- **DAY IN TWO JOBS** — people whose longest job is no more than two thirds of a full day.
+  Most should be; people trained on one job, or on a short day, can't.
 
 ### Judging an engine change
 
 Run the same date before and after, and compare. Only one variable at a time.
 
-- **Zero functions made worse** is the bar. The tail of the per-function breakdown
-  is where a change quietly robs one function to pay another.
-- A lower total UNMET is not automatically better: `staffing_priority` deliberately
-  trades total coverage for covering the *right* things. Check *which* functions
-  went short, not just the total.
-- Real example: on 2026-08-03 a priority change raised total unmet by ~1.8h while
-  moving the shortfall onto **Projects** (priority 5, the designated absorber) and
-  off **X4** and **EM9** (priority 2). That is the priority system working, and the
-  headline number alone would have called it a regression.
+- **The total short must not go up**, and FIXABLE stays 0.
+- Then the per-function breakdown: with equal totals, which job carries a shortage can
+  move. One job suddenly carrying most of it, or standing empty, is a regression the
+  headline number won't show.
 
 Validate training against the `employee_training` table as the DB trigger reads
 it, never against the engine's own notion of training — that cannot catch a

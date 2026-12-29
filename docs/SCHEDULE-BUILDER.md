@@ -6,10 +6,10 @@ solver. Launched from the **Automated Schedule Builder** card on
 
 | | |
 |---|---|
-| Code | `utils/scheduleEngineV2/` (pure, DB-free: `prepare.ts` then `engine.ts`) + `composables/useScheduleBuilderV2.ts` |
+| Code | `utils/scheduleEngineV2/` (pure, DB-free: `prepare.ts`, then `engine.ts`, which calls `smooth.ts`) + `composables/useScheduleBuilderV2.ts` |
 | Time model | 96 x 15-minute slots |
-| Placement | cost function scored over every candidate |
-| Business priority | `job_functions.staffing_priority` |
+| Placement | cost function scored over every candidate, then a smoothing pass over the finished day |
+| When there aren't enough people | built-in rules, no settings: [The smoothing pass](#the-smoothing-pass) |
 | Explains gaps | a reason per gap, shown in the review modal |
 
 It writes through `POST /api/schedule/replace` (transactional delete + insert for
@@ -86,8 +86,6 @@ be re-enabled by lowering `ENGINE_MIN_BLOCK_MINUTES` alone.
   people's days for the same data. Code-unit comparison, not `localeCompare`, so
   the browser and Node agree; it matches the byte-order `ORDER BY` the API returns,
   so live schedules did not change when it was added.
-- `priority` from `job_functions.staffing_priority` (1 = fill first ... 5 = drop
-  first, default 3).
 - **Shift-envelope clip.** Demand outside the union of all active shifts' hours is
   dropped, because nobody can be on the clock then. Two ways the grid asks for the
   impossible: a stale row surviving a shift change (a 06:00 target after the 6am
@@ -156,15 +154,14 @@ trained people are available" up front. It is returned as `EngineResult.feasibil
 and counted by the harness, but the review modal does not list it: each gap's
 reason covers it.
 
-**Phase D — coverage fill.** Functions ordered `priority` then `scarcity`; within a
+**Phase D — coverage fill.** Functions ordered by `scarcity`, hardest to staff first; within a
 function, the **hardest run first** (fewest candidates), not the longest. Measured
 failure this fixes: V2 used to fill the easy multi-hour runs first, committing
 everyone to long blocks, then had nobody free for the 15 minutes when a whole shift
 was on break. Every cell lost to the old hourly engine sat on a break or lunch
-boundary. After every single placement the scan restarts from the top, so priority
-is **strict**: a function is filled as far as it can be before a lower-priority one
-gets anybody. Scarcity is fixed for the build and only orders functions that share
-a priority.
+boundary. After every single placement the scan restarts from the top. Scarcity is fixed
+for the build. Which job runs short on a short day is not decided here but by the
+smoothing pass.
 
 **Phase E — removed (Sep 2026).** It "patched cliffs" with the same candidates and
 the same 30-minute floor as phase D, so once D had stopped it could never place
@@ -175,6 +172,9 @@ still line up.
 goes to under-target functions, then `surplus_overflow` sinks, then continuation of
 something they already do. **Zero-target functions are eligible** — in V1, anyone
 trained only on such a function (TL, coordinator) got a silently empty day.
+
+**The smoothing pass** (`smooth.ts`, Dec 2026) — reworks *who* does what, before the
+merge. See [The smoothing pass](#the-smoothing-pass).
 
 **Phase G — merge** touching same-employee/same-function blocks.
 
@@ -200,7 +200,6 @@ is better; `-Infinity` is inadmissible. Default weights:
 | `unmet` | 100 | reward per unmet slot closed |
 | `adjacent` | 80 | extend a block of the same function |
 | `newFunction` | 60 | cost of adding a function they aren't on |
-| `priority` | 45 | business priority (see below) |
 | `functionCount` | 40 | squared cost per function beyond `comfortableFunctions` (2) |
 | `scarce` | 30 | favour hard-to-staff functions while their people are free |
 | `preferred` | 25 | preferred-assignment bonus |
@@ -210,6 +209,99 @@ is better; `-Infinity` is inadmissible. Default weights:
 
 `flexibility` is the biggest lever on a tight day: it spends specialists first and
 keeps multi-skilled people free for whichever hole appears next.
+
+## The smoothing pass
+
+The fill places one person at a time and cuts each block where a target changes. It never
+looks back. `smoothAssignments()` (`smooth.ts`, Dec 2026) starts from the finished day and
+repeatedly makes the one change that improves it most: a **move** (one person takes another
+job for a while, and one other person may step into the hole) or a **trade** (two people swap
+everything between two times, such as after lunch). Then it **untangles**: where a change
+between breaks is left, it keeps that person put, lets everyone else settle around it, and
+keeps the result only if the day came out better.
+
+What "better" means, in this order. It is a price list, `SMOOTHING` in `smooth.ts`, and there
+are **no settings** behind it. What the floor needs is said in the targets grid.
+
+1. **The targets.** As few people short as can be, added over all jobs.
+2. **When some job must go short:** never leave one with nobody on it if that can be helped,
+   and staff a job fully in the hour its target goes **up**. That is when its work arrives: the
+   floor gets a wave at 11:00, an hour before the 12pm shift, and without this rule the wave's
+   own new spots were the ones left empty, because filling them means moving people between breaks.
+3. **The day people like** (Michael, Dec 2026: "at least 2 different job functions per day",
+   changing at their breaks): a full day is two jobs, half and half. "Half" is up to 60% of the
+   day on one job, as lunch is rarely in the exact middle. Changes come at lunch or a break.
+   Between breaks people move only when 1 or 2 needs it. Days under six working hours aren't split.
+
+A job whose target is **zero** at that hour (Locus after 19:00) costs a little per 15
+minutes: somebody with half an hour left finishes where they are, somebody with longer goes
+to a job that is running. Before, about 8 hours a day went to closed jobs.
+
+Rules it keeps: required assignments never move; max people at once is respected; spare
+people still go to a "send spare people here first" job; blocks stay 30 minutes or more; the
+result depends on the data alone, past schedules included (whole-number prices, no
+randomness, no clock).
+
+Before and after, the same made-up days of a 45-person team on the Default Team's targets,
+average per day:
+
+| | ordinary days | thin days (7-11 off) | jumpy targets |
+|---|---|---|---|
+| full-day people with two jobs, half and half | 9.5 -> **31** of 34 | 9 -> **26** of 30 | 13 -> **32** of 35 |
+| ...on one job all day | 18.5 -> **0** | 10 -> **0.5** | 10 -> **0.2** |
+| job changes between breaks | 14.9 -> **8.9** | 17.9 -> **8.3** | 22.2 -> **16.2** |
+| sent back to a job they left | 11.5 -> **1.0** | 11.9 -> **2.0** | 25.1 -> **4.5** |
+| hours short | 22.0 -> **18.3** | 34.8 -> **31.3** | 20.1 -> **16.8** |
+| hours a job had nobody on it | 10.6 -> **0** | 15.4 -> **0** | 6.6 -> **0** |
+
+The hours short are, within 0.1h, the fewest *any* schedule could leave with those people.
+About four of the changes between breaks are the startup crew at 08:00; most of the rest is
+the 11:00 wave.
+
+**A job with a big target carries more of a shortage.** On the thinnest saved day (9 of 45
+off) RT-pick was 11 hours short. Spreading a shortage in proportion was tried and changed
+nothing: RT-pick simply asks for the most people. If a job can wait at an hour, say so in the
+grid by lowering its target there.
+
+**A move may start whenever somebody comes in or goes home**, not only when a target or a break
+changes. A version that skipped those moments left a job empty when its only person went home
+early; `tests/builder.test.mjs` caught it.
+
+### Mixing jobs up from day to day
+
+Two similar days used to give everybody the same jobs. Since Dec 2026 the builder reads who
+did what on the last five **scheduled** days before the date (within two weeks, so Monday looks
+back at last week), from the saved schedules, hand edits included
+(`server/utils/recentJobs.ts`, `GET /api/schedule/recent-jobs?before=`). The latest day counts
+most, each earlier one 0.6 times the next (`recentShares()` in `prepare.ts`). A job somebody has
+just been doing then costs a little per 15 minutes (`recentJob` in `SMOOTHING`).
+
+- **It is not random.** The same people, targets, time off and past days always build the same
+  schedule. Rebuild a day without changing anything and nothing moves; change the day before
+  and it may.
+- **It comes last.** The price is too small to leave a job short or to pay for a change between
+  breaks; it only chooses among days that are otherwise as good.
+- **It can't invent options.** Somebody trained on two jobs keeps those two, and required
+  assignments repeat as asked.
+- **It never stops a build.** No past schedules, or a failed read, builds the day without the
+  mix-up; after a failed read the result window says so.
+- Days built out of order look back only at the days saved before them.
+
+Ten working days in a row, 45 people, with nobody off (the hardest case) and with the usual
+few off:
+
+| | old builder | new, no mix-up | new |
+|---|---|---|---|
+| people repeating the whole day before, nobody off | 100% | 100% | **5%** |
+| ...usual time off | 69% | 21% | **8%** |
+| different jobs per person in a week, nobody off | 1.6 | 2.4 | **5.4** |
+
+Hours short, split days and changes between breaks were the same with and without it.
+
+**Untangling never changes what is covered**, only who covers it. So a caller that only
+reads coverage can skip it (`untangle: false`), as it takes most of a build's time (45 people:
+under half a second with it). Nothing in the app does since the Staffing Outlook stopped
+running the engine. `tests/builder.test.mjs` holds that promise and the others above.
 
 ## Break and lunch holes are not gaps
 
@@ -228,20 +320,20 @@ fragmenting around it.
 History: for part of Sep 2026 each job had **Keep covered during 15-minute breaks**
 and **Keep covered through lunch** checkboxes (`break_coverage_required` /
 `lunch_coverage_required`, migration 006) that made its holes count and rewarded
-closing them. Measured on the dev data (Help desk at priority 1, 2 and 3, flag on
-vs off), they never covered one more break or lunch slot, so they were removed
+closing them. Measured on the dev data (Help desk, flag on vs off), they never covered one more break or lunch slot, so they were removed
 from the form and the engine. The columns are still in the database; nothing
 reads them.
 
 ## Job function settings the builder uses
 
 Team Setup → Job Functions → Edit holds only settings that change a build:
-**Staffing priority** (below), **Max people at once** (`max_headcount`: phases D and
+**Max people at once** (`max_headcount`: phases D and
 F stop adding people at that number; required assignments are placed regardless),
 **Send spare people here first** (`surplus_overflow`: phase F's preferred sink) and
 **Active** (inactive jobs are left out of the build and the targets grid).
 
-Removed from the form in Sep 2026, columns left in place and unread:
+Removed from the form, columns left in place and unread: **Staffing priority** in Dec 2026
+([why](#why-staffing-priorities-were-removed)), and in Sep 2026
 **Productivity rate / unit of measure** (nothing used them), **Exclude from
 staffing targets grid** (`exclude_from_targets`: it only hid the job's row — any
 targets the job already had were still staffed, just no longer visible; every
@@ -258,7 +350,8 @@ card) ran for most of Sep 2026. It answered the team lead's complaint that this
 engine moves people between jobs inside a couple of hours, by giving each person
 one function per stretch between breaks.
 
-The team lead judged its schedules worse, and the numbers agree. Ten dev days, same
+(Priorities below are the staffing priorities that were
+[removed in Dec 2026](#why-staffing-priorities-were-removed).) The team lead judged its schedules worse, and the numbers agreed. Ten dev days, same
 inputs, measured before removal:
 
 | | this engine (kept) | period engine |
@@ -273,36 +366,24 @@ highest go short: priority was only a score term there, where this engine fills 
 strict priority order. It also ignored `surplus_overflow` (it checked "keep doing
 what they already do" first, and almost everyone already had a function).
 
-**The trade that came back with it:** this engine moves 11–16 people a day to a
+**The trade that came back with it:** this engine moved 11–16 people a day to a
 different job mid-stretch, nearly always at an hour boundary where a target
-changes. The harness's **BOUNCING** line measures it. If that becomes the complaint
-again, fix it inside this engine without giving up strict priority.
+changes. It did become the complaint again, and [the smoothing pass](#the-smoothing-pass)
+(Dec 2026) is the answer, inside this engine.
 
-## Business priority (`staffing_priority`, migration 018)
+## Why staffing priorities were removed
 
-Set per job function in **Team Setup -> Job Functions -> Edit**. 1 = Critical (fill
-first) ... 5 = Optional (drop first), default 3 = Normal.
+From Aug to Dec 2026 each job had a **staffing priority**, 1 (fill first) to 5 (drop first),
+and it was strict. It answered a real complaint: scarcity alone staffed Projects, which can
+wait, while EM9 ran short. But it was one more thing to keep right, and strictness was
+expensive. Whenever a shift went home, people had to be pulled off priority 3 jobs in the
+middle of a stretch to refill priority 2 ones, and one-person jobs such as Runner stood empty
+for hours. Measured on the same days, dropping it left total coverage the same and removed
+about half of the job changes that remained.
 
-Priority *leads* the fill order; scarcity breaks ties inside a priority band, so
-genuinely hard-to-staff roles are still protected relative to their peers.
-
-**Why it was needed.** Scarcity is a supply heuristic, not a business one. Measured:
-Projects (14 trained / 10 demand = 1.40) looks scarcer than EM9 (49 / 28 = 1.75), so
-a short day staffed Projects and left EM9 under target — the opposite of what the
-floor wants, because Projects is work that can wait.
-
-**The counter-intuitive part, measured on 2026-08-03:** demoting Projects to 5 did
-*nothing* for EM9. Projects released its people, but they flowed to whichever
-priority-3 function was scarcest (X4), not to EM9. **Priority is a ranking, not a
-transfer** — to move labour *into* a function you must promote that function, not
-just demote another.
-
-There is no free coverage. Ranking EM9 to 1 fixed EM9 (26 -> 4 unmet) and made
-Conveyor the new victim (12 -> 25); ranking Conveyor too fixed it (-> 3) and pushed
-the shortfall onto Pick. **Rank the handful you actually care about and leave one or
-two genuine slack functions at 4-5 as designated absorbers.** Expect total unmet to
-rise slightly when you force allocation — that is the trade, and it is correct if
-the ranked function matters more than the total.
+Michael agreed to drop it on Dec 26 2026. What it costs: the big jobs that used to be
+protected (Locus, RT-pick) now share the shortage. The column and its API field are still
+there, unread by the builder, so nothing entered is lost.
 
 ---
 
@@ -419,6 +500,10 @@ can reach it.
 
 ## Gotchas that bite
 
+**A new hire is left out until their start date** (Dec 2026), and the result window says so.
+The builder used to look only at Active, so somebody typed in ahead of time was scheduled at
+once, while the Staffing Outlook waited for their start date.
+
 **Builds are scoped to one team** (since Aug 2026). The builder fetches inputs through
 the normal team-scoped APIs, and `getTeamFilter` now returns the caller's own team for
 everyone, super admins included. A super admin builds for a different site by switching
@@ -456,18 +541,23 @@ node scripts/sim-builder.mjs 2026-08-03                   # the first team
 node scripts/sim-builder.mjs 2026-08-03 --team "Site B"   # a specific team
 ```
 
+`npm test` runs the promises on made-up days (`tests/builder.test.mjs`). To see a readable
+schedule, `node scripts/seed-builder-mock.mjs` makes a 45-person team, "Builder Mock", on a
+copy of the Default Team's shifts, targets and training mix.
+
 The harness replays real DB rows through the **real** engine and prints idle hours,
 functions/person, unmet and over-target per function, **fixable unmet** — unmet
-demand at a moment when a trained person was free and idle — and **bouncing**, the
+demand at a moment when a trained person was idle or spare on a full job — **job
+changes** over the whole day, and **bouncing**, the
 stretches between breaks that carry more than one function. Fixable is the engine's
 own miss; a large unmet with zero fixable is simply a short floor. Because
 `prepare()` fixes the input order, it builds exactly the schedule the app would —
 checked row for row against a real build in Sep 2026.
 
-Run the same date before and after the change and confirm **zero functions made
-worse**. A lower *total* unmet is not automatically better — `staffing_priority`
-deliberately trades total coverage for covering the right things, so read the
-per-function breakdown, not the headline.
+Run the same date before and after the change and confirm the **total** short did not go
+up, no job has more hours with nobody on it, and days are still split in two. Then read
+the per-function breakdown: which job carries a shortage can move between jobs with equal
+totals, and a job that suddenly carries most of it is worth a look.
 
 Validate training against the `employee_training` table as the DB trigger reads it,
 never against an engine's own notion of training, which cannot catch a training bug
@@ -475,4 +565,4 @@ by construction. For anything that renders, also run `node scripts/ui-smoke.mjs`
 
 ---
 
-**Last Updated**: September 2026
+**Last Updated**: December 2026
