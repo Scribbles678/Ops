@@ -11,7 +11,7 @@
  *      the rest of the app's everyday saves, Site Metrics against numbers worked out by hand,
  *      who can read what, and that a stuck query is stopped
  *   5. in a browser: every screen at eight widths (nothing scrolls sideways, no errors), then
- *      the Supplies jobs a mistake would hurt most, lost Wi-Fi included
+ *      the jobs a mistake would hurt most: Supplies, lost Wi-Fi included, and the Staffing Targets
  *
  * Touches nothing of yours: its own container and port, its own build folder (not
  * .output), its own data — all removed at the end. Takes two to three minutes.
@@ -29,7 +29,7 @@ const ROOT = tidy(fileURLToPath(new URL('..', import.meta.url)))
 // Under the real node_modules (it may be a link): the build resolves packages from its folder.
 const WORK = `${tidy(realpathSync(`${ROOT}/node_modules`))}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
 /** The errors vue-tsc already reports. Lower it when you fix some; never raise it. */
-const TYPE_ERRORS = 194
+const TYPE_ERRORS = 191
 const SCREENS = !process.argv.includes('--skip-screens')
 
 const run = (cmd, args, env = {}) => new Promise((resolve) => {
@@ -153,7 +153,7 @@ try {
     report('every screen, eight widths', screens.code === 0, screens.out)
     // After, not beside: it changes the data the screens show.
     const flows = await run('node', ['scripts/check-flows.mjs', '--base', url])
-    report('counting and ordering in a browser', flows.code === 0, flows.code ? flows.out : '')
+    report('counting, ordering, targets and required assignments in a browser', flows.code === 0, flows.code ? flows.out : '')
   }
 } catch (e) {
   report('check', false, `${e.message}\n${log.slice(-1500)}`)

@@ -14,7 +14,8 @@ screen at eight widths, then the Supplies jobs a mistake would hurt most in a br
 (`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
 that agrees with it). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
-closer.
+closer. Its browser jobs (`scripts/check-flows.mjs`) also cover typing staffing targets and
+required assignments and picking a date on Create Schedule, on made-up answers, so they save nothing.
 
 **Documents go in the same commit as the code.** `scripts/check-docs.mjs` knows which document
 covers which part of the app. Git runs it before every commit (`.githooks/commit-msg`), for a

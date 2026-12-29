@@ -1,7 +1,7 @@
 /**
- * The Supplies jobs a mistake would hurt most, done in a real browser: counting through
- * lost Wi-Fi, ordering exactly what's on screen, a number changed days later. Part of
- * `npm run check`; on its own against a running app with the mock site:
+ * The jobs a mistake would hurt most, done in a real browser: counting supplies through
+ * lost Wi-Fi, ordering exactly what's on screen, a number changed days later, and typing
+ * staffing targets and required assignments. Part of `npm run check`; on its own against a running app with the mock site:
  *
  *   node scripts/check-flows.mjs --base http://localhost:3005
  *
@@ -349,9 +349,86 @@ const viewOnlyFromScratch = async () => {
   say('view only: every other address goes back to it', true)
 }
 
+/** Staffing Targets, Required Assignments and Create Schedule, on made-up answers: nothing is saved. */
+const targetsAreNeverLost = async () => {
+  const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
+  const people = [['p1', 'Ann', 'Able'], ['p2', 'Bo', 'Baker']].map(([id, first_name, last_name]) => ({ id, first_name, last_name, shift_id: 's1', is_active: true }))
+  const jobs = [['j1', 'Pick'], ['j2', 'Pack']].map(([id, name]) => ({ id, name, is_active: true }))
+  const answers = {
+    '/api/employees': people, '/api/job-functions': jobs,
+    '/api/shifts': [{ id: 's1', name: 'Day', start_time: '08:00:00', end_time: '16:00:00', is_active: true }],
+    '/api/staffing-targets': [{ job_function_id: 'j1', hour_start: '08:00:00', headcount: 5 }],
+    '/api/employees/training': [{ employee_id: 'p1', job_function_id: 'j1' }, { employee_id: 'p2', job_function_id: 'j1' }],
+    '/api/preferred-assignments': [{ id: 'r1', employee_id: 'p1', employee: people[0], job_function_id: 'j1', blocks: [{ start_time: '08:00:00', end_time: '12:00:00', job_function_id: 'j1' }] }],
+  }
+  let down = true
+  const sent = []
+  await page.route((url) => url.pathname in answers || url.pathname.startsWith('/api/preferred-assignments/') || /^\/api\/schedule\//.test(url.pathname), (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().method() !== 'GET') { sent.push(`${route.request().method()} ${pathname}`); return route.fulfill({ json: [] }) }
+    if (down && pathname === '/api/staffing-targets') return route.fulfill({ status: 500, json: { message: 'no database' } })
+    return route.fulfill({ json: answers[pathname] ?? [] })
+  })
+  const open = (path) => page.goto(BASE + path, { waitUntil: 'networkidle' })
+  await open('/admin/business-rules')
+  say('targets: not loaded, it says so instead of showing zeros', await page.getByText("Couldn't load staffing targets").isVisible() && !(await page.locator('td input').count()))
+  down = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  const pick = page.locator('tbody tr', { hasText: 'Pick' }).locator('input').first()
+  await pick.waitFor()
+  await pick.click()
+  await page.mouse.wheel(0, 300)
+  await settle(page, 300)
+  say('targets: the mouse wheel changes nothing', (await pick.inputValue()) === '5')
+  await pick.fill('7')
+  await page.getByRole('link', { name: /Back to Home/ }).click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  say('targets: leaving asks first, and staying keeps what was typed', /business-rules/.test(page.url()) && (await pick.inputValue()) === '7')
+  await page.getByRole('link', { name: /Back to Home/ }).click()
+  await page.getByRole('button', { name: 'Save and leave' }).click()
+  await page.waitForURL(`${BASE}/`)
+  say('targets: Save and leave saves', sent.join() === 'POST /api/staffing-targets', sent.join())
+
+  sent.length = 0
+  await open('/admin/business-rules?open=required')
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  say('required: Delete asks first', !sent.length)
+  await page.getByRole('button', { name: 'Add Required Assignment' }).click()
+  const form = page.locator('form')
+  const person = form.locator('select').first()
+  say('required: nobody can be picked twice', await person.locator('option', { hasText: 'Ann Able' }).isDisabled())
+  await person.selectOption({ label: 'Bo Baker' })
+  const job = form.locator('select').nth(1)
+  say('required: only jobs they can do', (await job.locator('option').allInnerTexts()).slice(1).join() === 'Pick')
+  const times = form.locator('input[type=time]')
+  await times.nth(0).fill('08:00')
+  await times.nth(1).fill('12:00')
+  await job.selectOption({ label: 'Pick' })
+  await form.getByRole('button', { name: '+ Add block' }).click()
+  await times.nth(2).fill('13:00')
+  await times.nth(3).fill('16:00')
+  await form.getByRole('button', { name: 'Create' }).click()
+  say('required: a block with no job is said, not dropped', await form.getByText('needs a start, an end and a job').isVisible() && !sent.length)
+
+  await open('/schedule/tomorrow')
+  const date = page.locator('#schedule-date')
+  const builder = page.locator('.card', { hasText: 'Automated Schedule Builder' })
+  for (const [value, words] of [['', 'Pick a date first.'], ['2020-01-06', 'That day has passed.']]) {
+    await date.fill(value)
+    await builder.click()
+    await page.locator('.card', { hasText: "Copy Today's Schedule" }).click()
+    say(`create schedule: ${value || 'no date'} is refused, with the reason`, await page.getByText(words).isVisible() && !sent.length && !(await page.getByText('Schedule saved').count()))
+  }
+  await date.fill('')
+  await page.locator('.card', { hasText: 'Manual Schedule' }).click()
+  await settle(page, 300)
+  say('create schedule: no date, Manual Schedule stays put', new URL(page.url()).pathname === '/schedule/tomorrow')
+}
+
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-await Promise.all([viewOnlyFromScratch, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
+await Promise.all([targetsAreNeverLost, viewOnlyFromScratch, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
   flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
 // By itself: it walks through the vendors the others are counting.
 await buttonsStayPut().catch((e) => say('buttonsStayPut', false, e.message.split('\n')[0]))

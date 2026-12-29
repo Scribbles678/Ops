@@ -65,6 +65,37 @@ test('the schedule: saved whole, copied, changed, and refused whole', { skip }, 
   eq(ok(await lead('GET', `/api/schedule/${day(1)}`)).length, 0)
 })
 
+test('copy: never onto a day that has passed', { skip }, async () => {
+  const r = await lead('POST', '/api/schedule/copy', { from_date: day(), to_date: '2020-01-06' })
+  eq(r.status, 400)
+  assert.match(r.body.message, /has passed/)
+})
+
+test('a required assignment: saved whole, or refused with the reason', { skip }, async () => {
+  const at = (start_time, end_time, job_function_id) => ({ start_time, end_time, job_function_id })
+  const add = (employee_id, ...blocks) => lead('POST', '/api/preferred-assignments', { employee_id, is_required: true, blocks })
+  const refused = (r, why, status = 400) => { eq(r.status, status, JSON.stringify(r.body)); assert.match(r.body.message, why) }
+  // Zoë works 9:00 to 5:30 and can pick and pack; Sam works 7:00 to 3:30 and can only pick.
+  const morning = at('09:00', '12:00', made.pick)
+  refused(await add(made.zoe, morning, at('13:00', '16:00', null)), /needs a start, an end and a job/)
+  refused(await add(made.zoe, at('12:00', '09:00', made.pick)), /ends before it starts/)
+  refused(await add(made.zoe, morning, at('11:00', '13:00', made.pack)), /overlap/)
+  refused(await add(made.zoe, at('02:00', '03:00', made.pick)), /outside Zoë O'Brien-Núñez’s shift, 9:00 AM–5:30 PM/)
+  refused(await add(made.sam, at('08:00', '11:00', made.pack)), /Sam Lee isn’t trained for Pack/)
+  eq(ok(await lead('GET', '/api/preferred-assignments')).length, 0)
+  // Running past the end of the shift is fine: the builder uses the part that is worked.
+  const saved = ok(await add(made.zoe, morning, at('13:00', '18:00', made.pack)))
+  refused(await add(made.zoe, at('13:00', '14:00', made.pack)), /already has a required assignment/, 409)
+  // Pressed twice, it is still one.
+  assert.deepEqual((await Promise.all([1, 2].map(() => add(made.sam, at('07:00', '11:00', made.pick))))).map((r) => r.status).sort(), [200, 409])
+  const put = (blocks) => lead('PUT', `/api/preferred-assignments/${saved.id}`, { is_required: true, blocks })
+  refused(await put([morning, at('13:00', '', made.pack)]), /needs a start, an end and a job/)
+  eq(ok(await lead('GET', '/api/preferred-assignments')).find((p) => p.id === saved.id).blocks.length, 2)
+  ok(await put([at('10:00', '12:00', made.pack)]))
+  const now = ok(await lead('GET', '/api/preferred-assignments')).find((p) => p.id === saved.id)
+  assert.deepEqual([now.job_function_id, now.blocks.length, now.blocks[0].start_time], [made.pack, 1, '10:00:00'])
+})
+
 test('time off: once per person per day, and changed or removed', { skip }, async () => {
   const pto = ok(await lead('POST', '/api/pto', { employee_id: made.sam, pto_date: day(2), pto_type: 'full_day', notes: 'Dentist — 2 pm' }))
   eq((await lead('POST', '/api/pto', { employee_id: made.sam, pto_date: day(2), pto_type: 'full_day' })).status, 409)

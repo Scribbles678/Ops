@@ -44,9 +44,7 @@
           Loading staffing targets...
         </div>
 
-        <div v-else-if="gridError" class="text-center py-5 text-sm text-red-600">
-          Error: {{ gridError }}
-        </div>
+        <UiLoadState v-else-if="gridError" state="error" :message="gridError" @retry="load" />
 
         <div v-else-if="gridJobFunctions.length === 0" class="text-center py-5 text-sm text-gray-600">
           No job functions found. Please create job functions first.
@@ -89,6 +87,7 @@
                       type="number"
                       min="0"
                       :value="getGridValue(jf.id, hour.value)"
+                      @wheel.passive="($event.target as HTMLInputElement).blur()"
                       @input="setGridValue(jf.id, hour.value, ($event.target as HTMLInputElement).value)"
                       class="w-14 px-1 py-1 text-center border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
                     />
@@ -234,7 +233,7 @@
                     Edit
                   </button>
                   <button
-                    @click="deletePreferredAssignmentHandler(pref.id)"
+                    @click="askRemove(pref)"
                     class="px-4 py-2 bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                   >
                     Delete
@@ -273,6 +272,7 @@
                   <select
                     v-model="preferredAssignmentFormData.employee_id"
                     required
+                    :disabled="!!editingPreferredAssignment"
                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="">Select employee...</option>
@@ -280,8 +280,9 @@
                       v-for="employee in employees"
                       :key="employee.id"
                       :value="employee.id"
+                      :disabled="!editingPreferredAssignment && hasRequired(employee.id)"
                     >
-                      {{ employee.first_name }} {{ employee.last_name }}
+                      {{ employee.first_name }} {{ employee.last_name }}{{ !editingPreferredAssignment && hasRequired(employee.id) ? ' (already has one)' : '' }}
                     </option>
                   </select>
                 </div>
@@ -309,7 +310,7 @@
                         class="flex-1 px-2 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
                         <option value="">Select function…</option>
-                        <option v-for="jf in sortedJobFunctions" :key="jf.id" :value="jf.id">{{ jf.name }}</option>
+                        <option v-for="jf in jobsFor(blk.job_function_id)" :key="jf.id" :value="jf.id">{{ jf.name }}</option>
                       </select>
                       <button
                         type="button"
@@ -328,6 +329,7 @@
                     Pin this employee to a function for each time block. Times are clock times (clipped to their shift; breaks auto-removed). Leave a gap to fill that time by demand. At least one block is required.
                   </p>
                 </div>
+                <p v-if="formError" role="alert" class="form-error">{{ formError }}</p>
                 <div class="flex justify-end space-x-3 pt-4">
                   <button
                     type="button"
@@ -339,8 +341,9 @@
                   <button
                     type="submit"
                     class="btn-primary"
+                    :disabled="savingRequired"
                   >
-                    {{ editingPreferredAssignment ? 'Update' : 'Create' }}
+                    {{ savingRequired ? 'Saving…' : editingPreferredAssignment ? 'Update' : 'Create' }}
                   </button>
                 </div>
               </form>
@@ -348,17 +351,46 @@
           </div>
         </div>
       </div>
+
+      <UiConfirmDialog
+        v-if="removing"
+        :title="`Delete ${removing.employee?.first_name} ${removing.employee?.last_name}’s required assignment?`"
+        message="From the next build on, the builder decides their jobs."
+        confirm-label="Delete"
+        busy-label="Deleting…"
+        danger
+        :busy="removeBusy"
+        :error="removeError"
+        @confirm="remove"
+        @cancel="removing = null"
+      />
+      <UiConfirmDialog
+        v-if="leaving"
+        title="Save your new targets first?"
+        :message="`${changedCells.length === 1 ? '1 target has' : `${changedCells.length} targets have`} changed and ${changedCells.length === 1 ? 'isn’t' : 'aren’t'} saved.`"
+        confirm-label="Save and leave"
+        busy-label="Saving…"
+        secondary-label="Leave without saving"
+        :busy="saving"
+        :error="leaveError"
+        @confirm="saveAndLeave"
+        @secondary="answerLeave(true)"
+        @cancel="answerLeave(false)"
+      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { onBeforeRouteLeave } from 'vue-router'
 import { shiftHours } from '~/utils/shiftHours'
+import { isBlankBlock, requiredAssignmentProblem, type RequiredBlock } from '~/utils/requiredAssignments'
+import { isTrainedFor } from '~/utils/scheduleEngineV2/prepare'
 
 const route = useRoute()
-const { jobFunctions, fetchJobFunctions } = useJobFunctions()
-const { employees, fetchEmployees } = useEmployees()
-const { shifts, fetchShifts } = useSchedule()
+const { jobFunctions, fetchJobFunctions, error: jobFunctionsError } = useJobFunctions()
+const { employees, fetchEmployees, error: employeesError } = useEmployees()
+const { shifts, fetchShifts, error: shiftsError } = useSchedule()
 const { targets, loading: targetsLoading, error: targetsError, fetchTargets, saveTargets } = useStaffingTargets()
 const {
   preferredAssignments,
@@ -517,9 +549,19 @@ const sortedJobFunctions = computed(() => {
     })
 })
 
-const hasChanges = computed(() => {
-  return JSON.stringify(gridData.value) !== JSON.stringify(originalGridData.value)
+/** Only the cells that differ from what is saved: untouched hours are never sent. */
+const changedCells = computed(() => {
+  const items: { job_function_id: string; hour_start: string; headcount: number }[] = []
+  for (const jf of gridJobFunctions.value) {
+    for (const hour of gridHours.value) {
+      const key = gridKey(jf.id, hour.value)
+      const current = gridData.value[key] ?? 0
+      if (current !== (originalGridData.value[key] ?? 0)) items.push({ job_function_id: jf.id, hour_start: hour.value, headcount: current })
+    }
+  }
+  return items
 })
+const hasChanges = computed(() => changedCells.value.length > 0)
 
 // Look up a job function name by ID (used for AM/PM display in the list)
 const getJfName = (id: string | null | undefined): string | null => {
@@ -559,37 +601,46 @@ const loadGridFromTargets = () => {
   originalGridData.value = { ...data }
 }
 
-const saveAllTargets = async () => {
+/** What went wrong, or '' when everything typed is saved. The grid keeps what was typed either way. */
+const saveTargetCells = async (): Promise<string> => {
+  const items = changedCells.value
+  if (!items.length) return ''
   saving.value = true
-  try {
-    // Only send cells that actually changed — never zero-out untouched hours
-    const items: { job_function_id: string; hour_start: string; headcount: number }[] = []
-    for (const jf of gridJobFunctions.value) {
-      for (const hour of gridHours.value) {
-        const key = gridKey(jf.id, hour.value)
-        const current = gridData.value[key] ?? 0
-        const original = originalGridData.value[key] ?? 0
-        if (current !== original) {
-          items.push({ job_function_id: jf.id, hour_start: hour.value, headcount: current })
-        }
-      }
-    }
-    if (items.length > 0) {
-      // saveTargets returns null on failure instead of throwing. This used to ignore
-      // that, reload the grid (throwing the edits away) and say "saved" (Sep 2026).
-      const saved = await saveTargets(items)
-      if (!saved) {
-        toast.error(`Staffing targets weren't saved: ${targetsError.value || 'unknown error'}. Your changes are still in the grid.`)
-        return
-      }
-    }
-    loadGridFromTargets()
-    showSuccessIndicator('Staffing targets saved')
-  } catch (e: any) {
-    gridError.value = e.message || 'Error saving targets'
-  } finally {
-    saving.value = false
-  }
+  // saveTargets returns null on failure instead of throwing.
+  const saved = await saveTargets(items)
+  saving.value = false
+  if (!saved) return `Staffing targets weren't saved: ${targetsError.value || 'unknown error'}. Your changes are still in the grid.`
+  const original = { ...originalGridData.value }
+  for (const i of items) original[gridKey(i.job_function_id, i.hour_start)] = i.headcount
+  originalGridData.value = original
+  return ''
+}
+
+const saveAllTargets = async () => {
+  const problem = await saveTargetCells()
+  if (problem) toast.error(problem)
+  else showSuccessIndicator('Staffing targets saved')
+}
+
+// ---- Leaving with targets typed but not saved. Until Dec 2026 they were lost without a word.
+const leaving = ref<((ok: boolean) => void) | null>(null)
+const leaveError = ref('')
+const answerLeave = (ok: boolean) => {
+  leaving.value?.(ok)
+  leaving.value = null
+  leaveError.value = ''
+}
+const saveAndLeave = async () => {
+  leaveError.value = await saveTargetCells()
+  if (!leaveError.value) answerLeave(true)
+}
+onBeforeRouteLeave(() => {
+  if (!hasChanges.value) return true
+  leaving.value?.(false) // Back pressed again while it was asking
+  return new Promise<boolean>((resolve) => { leaving.value = resolve })
+})
+const onBeforeUnload = (e: BeforeUnloadEvent) => {
+  if (hasChanges.value) e.preventDefault()
 }
 
 const showSuccessIndicator = (message: string) => {
@@ -603,7 +654,12 @@ const showSuccessIndicator = (message: string) => {
 // Required Assignments Functions
 const openPreferredAssignmentsModal = async () => {
   showPreferredAssignmentsModal.value = true
-  await fetchPreferredAssignments()
+  // Not read: every job is offered, and the server still refuses one they can't do.
+  const [, rows] = await Promise.all([
+    fetchPreferredAssignments(),
+    $fetch<{ employee_id: string; job_function_id: string }[]>('/api/employees/training').catch(() => null),
+  ])
+  trainingRows.value = rows
   if (employees.value.length === 0) {
     await fetchEmployees(false)
   }
@@ -615,7 +671,22 @@ const closePreferredAssignmentsModal = () => {
   editingPreferredAssignment.value = null
 }
 
+const trainingRows = ref<{ employee_id: string; job_function_id: string }[] | null>(null)
+const trainedIds = computed(() =>
+  trainingRows.value?.filter((r) => r.employee_id === preferredAssignmentFormData.value.employee_id).map((r) => r.job_function_id) ?? null
+)
+const hasRequired = (employeeId: string) => preferredAssignments.value.some((p) => p.employee_id === employeeId)
+/** The jobs this person can do, and the one already chosen, so an old choice stays visible. */
+const jobsFor = (chosen: string) => {
+  const trained = trainedIds.value
+  if (!trained || !preferredAssignmentFormData.value.employee_id) return sortedJobFunctions.value
+  return sortedJobFunctions.value.filter((jf) => jf.id === chosen || isTrainedFor(trained, jf, jobFunctions.value))
+}
+const formError = ref('')
+const savingRequired = ref(false)
+
 const openAddPreferredAssignmentModal = () => {
+  formError.value = ''
   editingPreferredAssignment.value = null
   preferredAssignmentFormData.value = {
     employee_id: '',
@@ -644,6 +715,7 @@ const legacyAmPmToBlocks = (pref: any): AssignmentBlock[] => {
 }
 
 const openEditPreferredAssignmentModal = (pref: any) => {
+  formError.value = ''
   editingPreferredAssignment.value = pref
   const blocks: AssignmentBlock[] = Array.isArray(pref.blocks) && pref.blocks.length
     ? pref.blocks.map((b: any) => ({
@@ -665,86 +737,95 @@ const closePreferredAssignmentFormModal = () => {
 }
 
 const handlePreferredAssignmentSubmit = async () => {
-  try {
-    const { employee_id, blocks } = preferredAssignmentFormData.value
-    if (!employee_id) {
-      alert('Select an employee.')
-      return
-    }
-    const valid = blocks
-      .filter((b) => b.start_time && b.end_time && b.job_function_id && b.end_time > b.start_time)
-      .map((b) => ({ ...b, start_time: b.start_time, end_time: b.end_time }))
-      .sort((a, b) => (a.start_time < b.start_time ? -1 : 1))
-    if (valid.length === 0) {
-      alert('Add at least one valid time block (start, end with end after start, and a function).')
-      return
-    }
-    // Reject overlapping blocks.
-    for (let i = 1; i < valid.length; i++) {
-      if (valid[i].start_time < valid[i - 1].end_time) {
-        alert('Time blocks overlap. Adjust them so they do not overlap.')
-        return
-      }
-    }
-    const payload = {
-      employee_id,
-      job_function_id: valid[0].job_function_id, // base (NOT NULL); blocks drive the builder
-      is_required: true,
-      priority: 0,
-      notes: '',
-      blocks: valid,
-    }
-    // Both return null on failure rather than throwing; this used to show the "saved"
-    // tick anyway, for a required assignment that didn't exist (Sep 2026).
-    const saved = editingPreferredAssignment.value
-      ? await updatePreferredAssignment(editingPreferredAssignment.value.id, payload)
-      : await createPreferredAssignment(payload)
-    if (!saved) {
-      toast.error(`The required assignment wasn't saved: ${preferredAssignmentsError.value || 'unknown error'}`)
-      return
-    }
-    await fetchPreferredAssignments()
-    showSavedIcon.value = true
-    setTimeout(() => {
-      showSavedIcon.value = false
-      closePreferredAssignmentFormModal()
-    }, 1500)
-  } catch (e: any) {
-    alert(`Error saving required assignment: ${e.message || 'Unknown error'}`)
+  if (savingRequired.value || showSavedIcon.value) return
+  const { employee_id, blocks } = preferredAssignmentFormData.value
+  const person = employees.value.find((e: any) => e.id === employee_id)
+  if (!person) {
+    formError.value = 'Pick an employee.'
+    return
+  }
+  // The server asks the same question; asking here first answers without a trip.
+  formError.value = requiredAssignmentProblem({
+    who: `${person.first_name} ${person.last_name}`,
+    blocks,
+    shift: shifts.value.find((s: any) => s.id === person.shift_id),
+    trainedIds: trainedIds.value,
+    jobFunctions: jobFunctions.value,
+  }) ?? ''
+  if (formError.value) return
+  const kept = (blocks.filter((b) => !isBlankBlock(b)) as RequiredBlock[]).sort((a, b) => (a.start_time < b.start_time ? -1 : 1))
+  const payload = {
+    employee_id,
+    job_function_id: kept[0]!.job_function_id, // base (NOT NULL); blocks drive the builder
+    is_required: true,
+    priority: 0,
+    notes: '',
+    blocks: kept,
+  }
+  savingRequired.value = true
+  // Both return null on failure rather than throwing.
+  const saved = editingPreferredAssignment.value
+    ? await updatePreferredAssignment(editingPreferredAssignment.value.id, payload)
+    : await createPreferredAssignment(payload)
+  savingRequired.value = false
+  if (!saved) {
+    formError.value = preferredAssignmentsError.value || "The required assignment wasn't saved."
+    preferredAssignmentsError.value = null // said in the form; the list behind it is fine
+    return
+  }
+  showSavedIcon.value = true
+  setTimeout(() => {
+    showSavedIcon.value = false
+    closePreferredAssignmentFormModal()
+  }, 1500)
+}
+
+// ---- Deleting one asks first. Until Dec 2026 a single click removed it for good.
+const removing = ref<any>(null)
+const removeBusy = ref(false)
+const removeError = ref('')
+const askRemove = (pref: any) => {
+  removeError.value = ''
+  removing.value = pref
+}
+const remove = async () => {
+  removeBusy.value = true
+  const ok = await deletePreferredAssignment(removing.value.id)
+  removeBusy.value = false
+  if (ok) {
+    removing.value = null
+  } else {
+    removeError.value = `It wasn't deleted: ${preferredAssignmentsError.value || 'unknown error'}`
+    preferredAssignmentsError.value = null
   }
 }
 
-const deletePreferredAssignmentHandler = async (id: string) => {
-  try {
-    if (!(await deletePreferredAssignment(id))) {
-      toast.error(`The required assignment wasn't deleted: ${preferredAssignmentsError.value || 'unknown error'}`)
-      return
-    }
-    await fetchPreferredAssignments()
-  } catch (e: any) {
-    alert(`Error deleting preferred assignment: ${e.message || 'Unknown error'}`)
-  }
+/** Everything the grid is drawn from. The loaders record a failure instead of throwing one. */
+const load = async () => {
+  loading.value = true
+  gridError.value = null
+  await Promise.all([fetchTargets(), fetchJobFunctions(), fetchEmployees(false), fetchShifts()])
+  // Until Dec 2026 a failure was drawn as a grid of zeros, as if every target were gone.
+  const failed = [
+    targetsError.value && 'staffing targets',
+    jobFunctionsError.value && 'job functions',
+    employeesError.value && 'employees',
+    shiftsError.value && 'shifts',
+  ].filter(Boolean)
+  if (failed.length) gridError.value = `Couldn't load ${failed.join(', ')}. Nothing has been changed.`
+  else loadGridFromTargets()
+  loading.value = false
 }
 
 onMounted(async () => {
-  try {
-    await Promise.all([
-      fetchTargets(),
-      fetchJobFunctions(),
-      fetchEmployees(false),
-      fetchShifts()
-    ])
-    loadGridFromTargets()
-  } catch (e: any) {
-    gridError.value = e.message || 'Error loading data'
-  } finally {
-    loading.value = false
-  }
+  window.addEventListener('beforeunload', onBeforeUnload)
+  await load()
   // The build-result window links here to fix a required assignment.
   if (route.query.open === 'required') await openPreferredAssignmentsModal()
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
   if (successTimeout) clearTimeout(successTimeout)
 })
 </script>

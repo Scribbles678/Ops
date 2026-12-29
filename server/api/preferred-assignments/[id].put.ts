@@ -1,6 +1,7 @@
-import { transaction } from '../../utils/db'
+import { query, transaction } from '../../utils/db'
 import { requireTeamLead, getTeamFilter, getWriteTeamId } from '../../utils/authorize'
 import { assertJobFunctionsOnTeam } from '../../utils/teamOwnership'
+import { checkedBlocks } from '../../utils/requiredAssignments'
 
 interface BlockInput {
   start_time: string
@@ -25,16 +26,20 @@ export default defineEventHandler(async (event) => {
   }
 
   const hasBlocks = Array.isArray(blocks)
-  const validBlocks = hasBlocks
-    ? blocks!.filter((b) => b && b.start_time && b.end_time && b.job_function_id && b.end_time > b.start_time)
-    : []
+  const sentBlocks = hasBlocks ? blocks! : []
   // When replacing with blocks, the base function follows the first block; am/pm cleared.
-  const baseJfId = validBlocks[0]?.job_function_id ?? job_function_id ?? null
+  const baseJfId = sentBlocks.find((b) => b?.job_function_id)?.job_function_id ?? job_function_id ?? null
   // Every job named must be this team's (the row itself is matched on team below).
   await assertJobFunctionsOnTeam(
-    [baseJfId, am_job_function_id, pm_job_function_id, ...validBlocks.map((b) => b.job_function_id)].filter(Boolean) as string[],
+    [baseJfId, am_job_function_id, pm_job_function_id, ...sentBlocks.map((b) => b?.job_function_id)].filter(Boolean) as string[],
     teamId
   )
+  let validBlocks: BlockInput[] = []
+  if (hasBlocks) {
+    const row = await query<{ employee_id: string }>('SELECT employee_id FROM preferred_assignments WHERE id::text = $1 AND team_id = $2', [id, teamId])
+    if (!row.rows[0]) throw createError({ statusCode: 404, message: 'Preferred assignment not found' })
+    validBlocks = await checkedBlocks({ query }, teamId, row.rows[0].employee_id, sentBlocks)
+  }
 
   const result = await transaction(async (client) => {
     const params: unknown[] = [

@@ -48,13 +48,14 @@
             <strong>Selected:</strong> {{ formatDate(selectedDate || '') }}
             <span v-if="isWeekend" class="ml-2 text-orange-600 font-medium">(Weekend)</span>
           </p>
+          <p v-if="dateProblem" role="alert" class="mt-1 text-sm font-medium text-red-700">{{ dateProblem }}</p>
         </div>
       </div>
 
       <!-- Schedule Generation Options -->
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
         <!-- Copy Today's Schedule -->
-        <div class="card hover:shadow-lg transition-all cursor-pointer" @click="copyTodaySchedule">
+        <div class="card hover:shadow-lg transition-all cursor-pointer" :class="{ 'opacity-50 cursor-not-allowed': dateProblem }" @click="copyTodaySchedule">
           <div class="text-center py-8">
             <div class="bg-blue-100 rounded-full p-6 mb-4 mx-auto w-20 h-20 flex items-center justify-center">
               <svg class="w-10 h-10 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -72,7 +73,7 @@
         <div
           class="card hover:shadow-lg transition-all cursor-pointer"
           @click="generateSchedule()"
-          :class="{ 'opacity-50 cursor-not-allowed': generating }"
+          :class="{ 'opacity-50 cursor-not-allowed': generating || dateProblem }"
         >
           <div class="text-center py-8">
             <div class="bg-purple-100 rounded-full p-6 mb-4 mx-auto w-20 h-20 flex items-center justify-center">
@@ -98,7 +99,7 @@
         </div>
 
         <!-- Manual Schedule -->
-        <div class="card hover:shadow-lg transition-all cursor-pointer" @click="goToManualSchedule">
+        <div class="card hover:shadow-lg transition-all cursor-pointer" :class="{ 'opacity-50 cursor-not-allowed': !selectedDate }" @click="goToManualSchedule">
           <div class="text-center py-8">
             <div class="bg-green-100 rounded-full p-6 mb-4 mx-auto w-20 h-20 flex items-center justify-center">
               <svg class="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -381,6 +382,23 @@ const today = computed(() => toLocalISO(new Date()))
 // Selected date for schedule creation
 const selectedDate = ref(tomorrowDate.value)
 
+/**
+ * Why nothing can be built or copied for the date picked. The box's `min` only greys out
+ * days in the calendar: a typed date or a cleared box gets past it. Until Dec 2026 a typed
+ * past date was built and saved over that day's record.
+ */
+const dateProblem = computed(() => {
+  if (!selectedDate.value) return 'Pick a date first.'
+  if (selectedDate.value < today.value) return 'That day has passed. Pick today or a later day.'
+  return ''
+})
+/** True when the date is fine; otherwise puts the cursor in the date box, under which it says why. */
+const dateReady = () => {
+  if (!dateProblem.value) return true
+  document.getElementById('schedule-date')?.focus()
+  return false
+}
+
 // Check if selected date is weekend
 const isWeekend = computed(() => {
   if (!selectedDate.value) return false
@@ -534,8 +552,8 @@ const answerReplacePrompt = (ok: boolean) => {
 }
 
 const copyTodaySchedule = async () => {
-  const target = selectedDate.value || ''
-  if (!target) return
+  if (!dateReady()) return
+  const target = selectedDate.value
   if (target === today.value) {
     showNotification('Pick a different date — this would copy today onto itself.', 'error')
     return
@@ -577,7 +595,7 @@ const copyTodaySchedule = async () => {
 
 // The Automated Schedule Builder. See composables/useScheduleBuilderV2.ts.
 const generateSchedule = async () => {
-  if (generating.value || !selectedDate.value) return
+  if (generating.value || !dateReady()) return
   if (!(await confirmReplace(selectedDate.value, 'Building a new schedule'))) return
   const date = selectedDate.value
   try {
@@ -612,8 +630,9 @@ const goToRulesAndTargets = () => {
 }
 
 const goToManualSchedule = () => {
-  // Navigate to the selected date's schedule page for manual editing
-  navigateTo(`/schedule/${selectedDate.value || ''}`)
+  // A past day may be opened: that page is where one is corrected.
+  if (!selectedDate.value) return dateReady()
+  navigateTo(`/schedule/${selectedDate.value}`)
 }
 
 

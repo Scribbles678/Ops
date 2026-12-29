@@ -3,6 +3,7 @@ import { requireTeamLead, getWriteTeamId } from '../../utils/authorize'
 import { describePto, subtractPto, ptoTimeToMinutes } from '../../../utils/ptoDisplay'
 import { DB_MIN_BLOCK_MINUTES } from '../../../utils/scheduleEngineV2/types'
 import { leaveDayRows } from '../../utils/leave'
+import { teamToday } from '../../utils/teamTime'
 
 /**
  * Copy one day's schedule onto another, for the caller's team.
@@ -36,6 +37,10 @@ export default defineEventHandler(async (event) => {
   }
   if (from_date === to_date) {
     throw createError({ statusCode: 400, message: 'Source and target dates are the same' })
+  }
+  // A past day is the record of who worked where. Corrections are made on the day itself.
+  if (to_date < (await teamToday({ query }, teamId))) {
+    throw createError({ statusCode: 400, message: 'That day has passed. Copy to today or a later day.' })
   }
 
   const [source, pto, swaps, employees, leaveDays] = await Promise.all([

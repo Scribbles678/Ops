@@ -37,6 +37,9 @@ The page sends the row ids it loaded (`seen_ids`). If the day has other rows by 
 nothing. The lead chooses **Add my changes** (theirs, with the people this lead changed put back
 on top, unsaved, to check) or **Use theirs**. The builder sends no ids: it asks before replacing.
 
+Past days are corrected here, and saving one is allowed. Create Schedule neither builds nor
+copies onto a day that has passed ([SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md)).
+
 ## Attendance
 
 Michael's rules (Dec 2026): the stand-up is one minute after the shift starts; whoever isn't

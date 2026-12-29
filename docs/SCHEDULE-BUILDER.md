@@ -22,6 +22,12 @@ word, so one click could wipe a hand-edited day. The check reads
 `fetchScheduleForDate` turns a failed lookup into an empty list, and "empty" there
 would mean "overwrite without asking".
 
+**Only today or later is built or copied** (Dec 2026). The date box's `min` greys out past
+days in the calendar only; a typed past date used to be built and saved over that day's
+record. The page now says why under the date and stops, for a cleared box too, and
+`POST /api/schedule/copy` refuses a past target by the team's own today. `replace` doesn't:
+the schedule page uses it to correct past days.
+
 > **Two other engines have come and gone.** "V1" (`composables/useAIScheduleBuilder.ts`,
 > hourly buckets) was deleted in Aug 2026 after the team lead confirmed this one
 > schedules better; the pre-flight "Build Schedule" checklist went with it (its
@@ -147,6 +153,15 @@ unpinned. Until Sep 2026 `prepare()` pinned the base function all day and never
 read the PM column — "X4 mornings, EM9 afternoons" ran X4 all day, and 4 of the 7
 live pins on the dev data were of that shape. Pins are resolved in `prepare()`; only
 `prepare()` may read those columns.
+
+**What the form refuses** (Dec 2026). `utils/requiredAssignments.ts` is the one rule, asked by
+the form and again by the server (`server/utils/requiredAssignments.ts`, a 400 with the
+reason): a time block missing its start, end or job; one that ends before it starts; two that
+overlap; a job the person isn't trained for (Meter-parent aware); a block wholly outside their
+regular shift. Partly outside is fine, the builder clips it. A person has one row: a second is
+a 409. Until then the server dropped an unfinished block and saved the rest without a word, and
+the others were stored for a build to skip. The builder's own reports above stay: training,
+shifts and swaps change after a required assignment is saved. Deleting one asks first.
 
 **Phase C — feasibility, before anything is assigned.** For every slot with demand,
 compare against trained people actually free. Produces "19:00 needs 19, only 2
@@ -448,6 +463,11 @@ foots with a per-hour summary:
   rows, so the effect of an edit shows before you save.
 - **On shift** — people whose shift covers any part of that hour.
 - **Spare** — the difference; red when negative, amber at zero.
+
+Nothing typed or saved is lost or misread (Dec 2026). If the targets, jobs, employees or shifts
+don't load, the page says so with Try again; it used to draw a grid of zeros, as if every target
+were gone. Leaving with unsaved numbers asks: save, leave without saving, or stay. The mouse
+wheel leaves a box instead of changing its number.
 
 **On shift ignores time off, breaks and lunch, on purpose.** This grid is a
 planning template with no date attached, so there is no PTO to apply. A specific
