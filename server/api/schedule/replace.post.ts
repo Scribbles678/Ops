@@ -1,6 +1,7 @@
 import { transaction } from '../../utils/db'
 import { requireTeamLead, getWriteTeamId } from '../../utils/authorize'
 import { assertScheduleRowsOnTeam } from '../../utils/teamOwnership'
+import { recordScheduleSave } from '../../utils/scheduleSaves'
 
 export default defineEventHandler(async (event) => {
   const user = requireTeamLead(event)
@@ -8,8 +9,10 @@ export default defineEventHandler(async (event) => {
   // super admin replacing their team's schedule can't wipe another team's day.
   const teamId = getWriteTeamId(user)
   const body = await readBody(event)
-  const { date, assignments } = body as {
+  const { date, assignments, seen_ids } = body as {
     date: string
+    /** The rows that were on the lead's screen. Sent by the Schedule page; the builder asks first instead. */
+    seen_ids?: string[]
     assignments: Array<{
       employee_id: string
       job_function_id: string
@@ -33,6 +36,23 @@ export default defineEventHandler(async (event) => {
 
   try {
     const inserted = await transaction(async (client) => {
+      // One save of a day at a time. If the day isn't the one this lead was looking at,
+      // somebody else saved it meanwhile: replacing it would undo their work without a word.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`schedule:${teamId}:${date}`])
+      if (Array.isArray(seen_ids)) {
+        const now = await client.query('SELECT id FROM schedule_assignments WHERE schedule_date = $1 AND team_id = $2', [date, teamId])
+        const seen = new Set(seen_ids)
+        if (now.rows.length !== seen.size || now.rows.some((r: any) => !seen.has(r.id))) {
+          const last = (await client.query('SELECT saved_at, saved_by_name FROM schedule_saves WHERE team_id = $1 AND schedule_date = $2', [teamId, date])).rows[0]
+          throw createError({
+            statusCode: 409,
+            message: `${last?.saved_by_name ?? 'Someone'} changed this day after you opened it.`,
+            data: { saved_by: last?.saved_by_name ?? null, saved_at: last?.saved_at ?? null },
+          })
+        }
+      }
+      await recordScheduleSave(client, teamId, date, user)
+
       // 1. Delete existing assignments for this date (same logic as [date].delete.ts)
       let deleteSql = `DELETE FROM schedule_assignments WHERE schedule_date = $1`
       const deleteParams: unknown[] = [date]

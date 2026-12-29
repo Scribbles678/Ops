@@ -107,3 +107,14 @@
   @apply text-xs md:text-sm;
 }
 
+
+/* A printed page (components/print/Sheet.vue): on paper only the sheet, on screen never. */
+.print-sheet { display: none; }
+@media print {
+  body.printing { background: #fff; }
+  body.printing > *:not(.print-sheet) { display: none !important; }
+  .print-sheet { display: block; color: #111827; font-family: 'Segoe UI', system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-sheet tr, .print-sheet header { break-inside: avoid; }
+  /* A shift stays on one page when it fits on one; its heading repeats when it doesn't. */
+  .print-sheet table.keep { break-inside: avoid; }
+}

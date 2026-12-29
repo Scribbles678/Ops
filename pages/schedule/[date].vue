@@ -2,40 +2,16 @@
   <div class="min-h-screen bg-gray-50">
     <div class="px-3 py-2">
       <!-- Header -->
-      <div class="flex items-center justify-between mb-2">
-        <div class="flex flex-col">
-          <h1 class="text-2xl font-bold text-gray-800">{{ viewOnly ? 'Schedule' : 'View/Edit Schedule' }} <UiBadge v-if="viewOnly" class="align-middle">View only</UiBadge></h1>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div>
+          <h1 class="flex items-center gap-1.5 text-2xl font-bold text-gray-800">{{ viewOnly ? 'Schedule' : 'View/Edit Schedule' }} <UiBadge v-if="viewOnly">View only</UiBadge><UiHelpButton title="What these numbers mean" :how="kpiHelp" /></h1>
           <p class="text-gray-600 mt-0.5 text-sm">
             <ClientOnly>
               {{ formatDate(scheduleDate || '') }}
             </ClientOnly>
           </p>
-          <!-- KPI strip under title -->
-          <div class="hidden md:flex items-center gap-1.5 mt-1.5">
-            <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
-              <div class="text-xs font-bold text-blue-600">{{ totalEmployees }}</div>
-              <div class="text-[10px] text-gray-600">Employees</div>
-            </div>
-            <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
-              <div class="text-xs font-bold text-green-600">{{ fmtHours(laborHoursAvailable) }}h</div>
-              <div class="text-[10px] text-gray-600">Labor Hours Available</div>
-            </div>
-            <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
-              <div class="text-xs font-bold text-purple-600">{{ totalShifts }}</div>
-              <div class="text-[10px] text-gray-600">Active Shifts</div>
-            </div>
-            <div class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
-              <div class="text-xs font-bold text-orange-600">{{ unassignedEmployees }}</div>
-              <div class="text-[10px] text-gray-600">Unassigned</div>
-            </div>
-            <div v-if="!viewOnly" class="rounded border border-gray-200 bg-white px-2 py-1 text-center">
-              <div class="text-xs font-bold text-red-600">{{ ptoUsed ? fmtHours(ptoUsed.used) : '—' }}</div>
-              <div class="text-[10px] text-gray-600">PTO Hours</div>
-            </div>
-            <UiHelpButton title="What these numbers mean" :how="kpiHelp" />
-          </div>
         </div>
-        <div class="flex space-x-2">
+        <div class="flex flex-wrap gap-2">
           <button
             v-if="!viewOnly"
             @click="saveSchedule()"
@@ -48,10 +24,11 @@
             </svg>
             {{ isSaving ? 'Saving...' : 'Save Schedule' }}
           </button>
+          <button v-if="canTakeAttendance" type="button" class="btn-line" @click="openAttendance(null)">Roll call</button>
+          <button type="button" class="btn-line" :disabled="!firstLoadDone || absencesFailed" @click="printDay()">Print</button>
           <button
             @click="showExportModal = true"
             class="btn-secondary text-sm px-3 py-1.5 flex items-center"
-            title="Download any historical schedule as CSV"
           >
             Export CSV
           </button>
@@ -59,10 +36,32 @@
         </div>
       </div>
 
+      <template v-if="firstLoadDone">
+        <ScheduleDayCards
+          class="mb-2"
+          :count="headcount"
+          :shifts="scheduleData"
+          :labor-hours="fmtHours(laborHoursAvailable)"
+          :unassigned="unassigned"
+          :pto-hours="viewOnly || !ptoUsed ? null : fmtHours(ptoUsed.used)"
+          :is-today="scheduleDate === todayISO"
+          :view-only="viewOnly"
+          :checked-in="checkedIn"
+          :failed="absencesFailed"
+        />
+        <p v-if="absencesFailed" role="alert" class="form-error mb-2">
+          Time off and shift swaps didn't load, so the headcount can't be shown and the schedule below may show people who are off.
+          <button type="button" class="link" @click="refreshAbsences()">Try again</button>
+        </p>
+        <p v-if="headcount.noShift.length" class="mb-2 rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+          Counted as here, but not on the schedule below because {{ headcount.noShift.length === 1 ? 'this person has' : 'these people have' }} no shift{{ viewOnly ? '' : ' (Team Setup, Employees)' }}: {{ headcount.noShift.map((p) => p.name).join('; ') }}.
+        </p>
+      </template>
+
       <!-- Date Selector and Job Function Breakdown Row -->
-      <div class="flex gap-3 mb-2 items-stretch">
+      <div class="flex flex-col lg:flex-row gap-3 mb-2 items-stretch">
         <!-- Date Selector (Left Side) -->
-        <div class="card flex-shrink-0 h-full" style="width: 320px;">
+        <div class="card flex-shrink-0 w-full lg:w-[320px]">
           <div class="p-2.5">
             <h2 class="text-base font-bold text-gray-800 mb-2">Select Schedule Date</h2>
             <div class="flex items-center space-x-2">
@@ -316,6 +315,10 @@
             :shift-swaps-by-employee-id="swapByEmployeeId"
             :preferred-assignments-map="preferredBadgeMap"
             :read-only="viewOnly"
+            :count="headcount"
+            :attendance-note="attendanceNote"
+            :can-take-attendance="canTakeAttendance"
+            @take-attendance="openAttendance"
             @add-assignment="handleAddAssignment"
             @addPTO="openPTOModal"
             @addShiftSwap="openShiftSwapModal"
@@ -556,6 +559,61 @@
       </div>
     </div>
 
+    <ScheduleAttendanceWindow
+      v-if="attendanceFor"
+      :shift="attendanceFor.shift"
+      :count="headcount"
+      :shift-of="shiftForEmployee"
+      :time-off="ptoByEmployeeId"
+      :slots="scheduleAssignmentsData"
+      :checks="attendance.checks.value"
+      :waiting="attendance.waiting.value.length"
+      :offline="attendance.offline.value"
+      :error="attendance.error.value"
+      :time-zone="user?.team_timezone"
+      @tap="attendance.tap"
+      @call-in="callInFromAttendance"
+      @close="attendanceFor = null"
+    />
+
+    <SchedulePrintDay
+      v-if="printingDay"
+      :date="scheduleDate"
+      :day-name="formatDate(scheduleDate)"
+      :team="teamName"
+      :count="headcount"
+      :shifts="scheduleData"
+      :slots="scheduleAssignmentsData"
+      :time-off="ptoByEmployeeId"
+      :job-functions="jobFunctions"
+      @done="printingDay = false"
+    />
+    <UiConfirmDialog
+      v-if="askSaveToPrint"
+      title="Save before printing?"
+      message="You have changes that aren't saved. The printout should match the saved schedule."
+      confirm-label="Save and print"
+      busy-label="Saving…"
+      :busy="isSaving"
+      @confirm="saveAndPrint"
+      @cancel="askSaveToPrint = false"
+    />
+
+    <!-- Someone else saved this day first: never undo their work, never lose this lead's. -->
+    <UiConfirmDialog
+      v-if="saveConflict"
+      :title="`${saveConflict.who} saved this day first`"
+      :message="`${saveConflict.who} saved${saveConflict.when ? ` at ${saveConflict.when}` : ''}, after you opened it. Saving yours over it would undo that.`"
+      :items="['Add my changes: loads their schedule and puts the people you changed back on top, so you can check and save.', 'Use theirs: your unsaved changes are dropped.']"
+      confirm-label="Add my changes"
+      secondary-label="Use theirs"
+      :busy="merging"
+      :error="mergeError"
+      @confirm="takeTheirs(true)"
+      @secondary="takeTheirs(false)"
+      @cancel="saveConflict = null"
+    />
+
     <!-- Export historical schedule -->
     <div
       v-if="showExportModal"
@@ -622,15 +680,16 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import ShiftGroupedSchedule from '~/components/schedule/ShiftGroupedSchedule.vue'
 import { toLocalISO, addDays } from '~/utils/localDate'
 import { describePto, formatTimeOfDay, MINUTES_IN_DAY, ptoTypeLabel, ptoTimeLabel } from '~/utils/ptoDisplay'
-import { workableSlots, type WorkableSlots } from '~/utils/workableSlots'
 import { downloadCsv } from '~/utils/csv'
+import { absencesOf, dayHeadcount } from '~/utils/dayHeadcount'
+import { canLead, canManageTeam } from '~/utils/roles'
 
 /**
  * View only accounts (utils/roles.ts) get this same page with nothing to press that saves:
  * no Save, no PTO / SS / CI buttons, no assign window, and time off that says just "Off" —
  * the server sends them no more than that (server/utils/boardView.ts).
  */
-const { viewOnly } = useAuth()
+const { viewOnly, user, myTeams } = useAuth()
 
 // Use real composables instead of mock data
 const { 
@@ -662,8 +721,8 @@ const {
   fetchScheduleForDate,
   fetchTargetHours,
   replaceScheduleForDate,
+  saveConflictInfo,
   createAssignment,
-  deleteAssignment,
   fetchScheduleExport
 } = useSchedule()
 
@@ -737,12 +796,14 @@ const {
   error: ptoWriteError
 } = usePTO()
 
+
 const {
   shiftSwaps,
   swapByEmployeeId,
   fetchShiftSwapsForDate,
   createShiftSwap,
   deleteShiftSwap: deleteShiftSwapAction,
+  error: swapError,
   getSwapForEmployee
 } = useShiftSwaps()
 
@@ -910,9 +971,9 @@ const onPickDate = async (e: Event) => {
 // YYYY-MM-DD strings compare correctly as text. These used `new Date('YYYY-MM-DD')`,
 // which is midnight UTC — the previous evening in the US — so today read "(Past)"
 // and "(Weekend)" landed on Sunday and Monday.
-const todayISO = toLocalISO(new Date())
-const isFuture = computed(() => !!scheduleDate.value && scheduleDate.value > todayISO)
-const isPast = computed(() => !!scheduleDate.value && scheduleDate.value < todayISO)
+const todayISO = ref(toLocalISO(new Date()))
+const isFuture = computed(() => !!scheduleDate.value && scheduleDate.value > todayISO.value)
+const isPast = computed(() => !!scheduleDate.value && scheduleDate.value < todayISO.value)
 const isWeekend = computed(() => {
   if (!scheduleDate.value) return false
   const [y, m, d] = scheduleDate.value.split('-').map(Number)
@@ -930,6 +991,7 @@ onMounted(() => {
   // Also listen for focus events to refresh when returning to the page
   const handleFocus = () => {
     loadTargetHours()
+    refreshDay()
   }
   
   window.addEventListener('focus', handleFocus)
@@ -1038,7 +1100,7 @@ onMounted(async () => {
   scheduleDate.value = (route.params.date as string) || toLocalISO(new Date())
   try {
     await Promise.all([
-      fetchEmployees(),
+      fetchEmployees({ on: scheduleDate.value }),
       // Inactive jobs too: the grid is built from this list and Save writes back only
       // what the grid holds, so a day's rows on a deactivated job never reached the
       // grid and the next Save erased them. New assignments still offer active jobs
@@ -1046,9 +1108,9 @@ onMounted(async () => {
       fetchJobFunctions({ includeInactive: true }),
       fetchShifts(),
       fetchScheduleForDate(scheduleDate.value),
-      fetchPTOForDate(scheduleDate.value),
-      fetchShiftSwapsForDate(scheduleDate.value),
+      loadAbsences(),
       loadTargetHours(),
+      loadAttendance(),
       // For the assign window and the PTO Hours tile, which View only accounts don't have.
       ...(viewOnly.value ? [] : [
         fetchPreferredAssignments(),
@@ -1065,84 +1127,155 @@ onMounted(async () => {
   firstLoadDone.value = !loadError.value
 })
 
-// --- KPI strip -----------------------------------------------------------------
-// Everyone counts as one person, and the figures follow the grid as you edit. The
-// old tiles counted a hardcoded 4:00–8:30 PM shift as half a person (and halved its
-// HOURS too), took Labor Hours from shift lengths rather than the schedule, and
-// priced PTO themselves.
+// --- The cards ------------------------------------------------------------------
+/** Something on the grid that day. */
+const hasAssignment = (employeeId: string): boolean =>
+  Object.values(scheduleAssignmentsData.value?.[employeeId] || {}).some((slot: any) => slot?.assignment)
 
-/** Each person with a shift today: their working slots, and what's left after time off. */
-const dayShapes = computed(() => {
-  const out: Record<string, WorkableSlots> = {}
-  for (const e of employees.value || []) {
-    const shift = shiftForEmployee(e.id)
-    const w = shift ? workableSlots(shift, ptoByEmployeeId.value?.[e.id] || []) : null
-    if (w) out[e.id] = w
-  }
-  return out
-})
-
-/** On a shift today and not off for all of it. */
-const workingToday = computed(() =>
-  Object.keys(dayShapes.value).filter((id) => dayShapes.value[id]!.free.includes(1))
-)
-
-/** Slot numbers (minute / 15) with something assigned on the grid. */
-const assignedSlots = (employeeId: string): number[] =>
-  Object.entries(scheduleAssignmentsData.value?.[employeeId] || {})
-    .filter(([, slot]: [string, any]) => slot?.assignment)
-    .map(([time]) => Math.floor(timeToMinutes(time) / 15))
-
-const totalEmployees = computed(() => workingToday.value.length)
+/** Team, on leave, off, here: utils/dayHeadcount.ts. A weekend counts as closed until the team's setting says otherwise. */
+const headcount = computed(() => dayHeadcount({
+  employees: employees.value,
+  shiftOf: shiftForEmployee,
+  timeOff: ptoByEmployeeId.value,
+  open: ptoUsed.value?.open ?? !isWeekend.value,
+  hasAssignment,
+}))
 
 /**
- * Labor Hours Available: the hours people are on the floor today — each person's
- * shift minus lunch, breaks and time off (utils/workableSlots.ts, the same rule the
- * builder schedules into).
+ * Labor Hours: the hours people are on the floor that day. Each person's shift minus lunch,
+ * breaks and time off (utils/workableSlots.ts, the same rule the builder schedules into).
  */
 const laborHoursAvailable = computed(() => {
   let slots = 0
-  for (const w of Object.values(dayShapes.value)) for (const v of w.free) slots += v
+  for (const w of Object.values(headcount.value.shapes)) for (const v of w.free) slots += v
   return slots / 4
 })
 
-const totalShifts = computed(() => shifts.value.length)
+/** Here with nothing on the grid yet. Someone off all day isn't "unassigned". */
+const unassigned = computed(() => headcount.value.here.filter((p) => !hasAssignment(p.id)))
 
-/** Working today with nothing on the grid yet. Someone off all day isn't "unassigned". */
-const unassignedEmployees = computed(() =>
-  workingToday.value.filter((id) => assignedSlots(id).length === 0).length
-)
+/** Time off and swaps, which every count depends on. A failed read used to count everyone as here. */
+const absencesFailed = ref(false)
+const loadAbsences = async () => {
+  await Promise.all([fetchPTOForDate(scheduleDate.value), fetchShiftSwapsForDate(scheduleDate.value)])
+  absencesFailed.value = !!ptoWriteError.value || !!swapError.value
+}
+
+// --- Attendance (components/schedule/AttendanceWindow.vue) ------------------------------------
+const toast = useToast()
+const attendance = useAttendance(() => scheduleDate.value === todayISO.value)
+const canTakeAttendance = computed(() => !viewOnly.value && canLead(user.value) && scheduleDate.value === todayISO.value && !absencesFailed.value)
+/** Other days are late history: Supervisors and up. */
+const loadAttendance = async () => {
+  if (viewOnly.value || !(scheduleDate.value === todayISO.value || (isPast.value && canManageTeam(user.value)))) return
+  try { await attendance.refresh(scheduleDate.value) } catch { /* the marks already on screen stay; the next refresh tries again */ }
+}
+const attendanceFor = ref<{ shift: any | null } | null>(null)
+const openAttendance = async (shift: any | null) => {
+  attendanceFor.value = { shift }
+  await refreshDay()
+}
+const callInFromAttendance = (employeeId: string) => {
+  attendanceFor.value = null
+  openCallInModal(employees.value.find((e: any) => e.id === employeeId))
+}
+const attendanceNote = computed(() => {
+  const out: Record<string, string> = {}
+  for (const c of attendance.checks.value) {
+    if (c.kind !== 'shift' || !c.shift_id) continue
+    const ids = new Set(headcount.value.here.filter((p) => p.shiftId === c.shift_id).map((p) => p.id))
+    out[c.shift_id] = `Attendance: ${c.marks.filter((m) => m.here_at && ids.has(m.employee_id)).length} of ${ids.size} here`
+  }
+  return out
+})
+const checkedIn = computed<number | null>(() => {
+  const marks = attendance.checks.value.filter((c) => c.kind === 'shift').flatMap((c) => c.marks)
+  if (!marks.length) return null
+  const here = new Set(headcount.value.here.map((p) => p.id))
+  return new Set(marks.filter((m) => m.here_at && here.has(m.employee_id)).map((m) => m.employee_id)).size
+})
+
+// --- Keeping an open page right ----------------------------------------------------------------
+// A call-in or a request recorded on another screen changes the day under a page left open.
+// The schedule itself is only re-read while nothing here is unsaved.
+const REFRESH_MS = 60_000
+const ATTENDANCE_REFRESH_MS = 5_000
+let refreshing = false
+const refreshDay = async () => {
+  if (!firstLoadDone.value || refreshing || document.hidden || isSaving.value) return
+  refreshing = true
+  todayISO.value = toLocalISO(new Date())
+  try {
+    await Promise.all([
+      loadAbsences(),
+      loadAttendance(),
+      fetchEmployees({ on: scheduleDate.value }),
+      ...(viewOnly.value ? [] : [loadPtoUsed()]),
+      ...(hasUnsavedChanges.value ? [] : [refreshSchedule()]),
+    ])
+  } finally {
+    refreshing = false
+  }
+}
+/** Read the day's rows apart, and take them only if nothing was changed here while they came. */
+const refreshSchedule = async () => {
+  const rows = await $fetch<any[]>(`/api/schedule/${scheduleDate.value}`).catch(() => null)
+  if (!rows || hasUnsavedChanges.value || isSaving.value) return
+  const ids = (list: any[]) => list.map((a) => a.id).sort().join()
+  if (ids(rows) !== ids(scheduleAssignments.value)) scheduleAssignmentsRef.value = rows
+}
+let refreshTimer: ReturnType<typeof setInterval> | null = null
+let attendanceTimer: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  refreshTimer = setInterval(refreshDay, REFRESH_MS)
+  attendanceTimer = setInterval(() => { if (attendanceFor.value && !document.hidden) loadAttendance() }, ATTENDANCE_REFRESH_MS)
+})
+onUnmounted(() => { for (const t of [refreshTimer, attendanceTimer]) if (t) clearInterval(t) })
+
+// --- Printing the day (components/schedule/PrintDay.vue) ----------------------------------------
+const teamName = computed(() => myTeams.value.find((t) => t.id === user.value?.team_id)?.name ?? '')
+const printingDay = ref(false)
+const askSaveToPrint = ref(false)
+const printDay = () => { if (hasUnsavedChanges.value) askSaveToPrint.value = true; else printingDay.value = true }
+const saveAndPrint = async () => {
+  const saved = await saveIfDirty()
+  askSaveToPrint.value = false
+  if (saved) printingDay.value = true
+  else if (!saveConflict.value) showNotification(saveFailedMessage('nothing was printed'), 'error')
+}
 
 /**
  * Today's time off in paid hours, from the server: the figure the daily PTO cap
  * measures (server/utils/ptoHours.ts). Never priced here — this tile used to do its
  * own sums and read an arrive-late as starting at midnight (34h for a real 18h).
  */
-const ptoUsed = ref<{ used: number; cap: number } | null>(null)
+const ptoUsed = ref<{ used: number; cap: number; open: boolean } | null>(null)
 const loadPtoUsed = async () => {
   try {
     const res = await $fetch<any>('/api/pto/availability', {
       params: { date_from: scheduleDate.value, date_to: scheduleDate.value },
     })
     const day = res?.days?.[0]
-    ptoUsed.value = day ? { used: Number(day.used) || 0, cap: Number(day.cap) || 0 } : null
+    ptoUsed.value = day ? { used: Number(day.used) || 0, cap: Number(day.cap) || 0, open: day.open !== false } : null
   } catch {
     ptoUsed.value = null
   }
 }
 
-/** Behind the ⓘ beside the tiles. These were hover tooltips until Dec 2026, which a tablet never shows. */
+/** Behind the ⓘ beside the title. */
 const kpiHelp = computed(() => [
-  'Employees: people on a shift today who aren\'t off for all of it.',
-  'Labor Hours Available: the hours people are on the floor today. Their shift, minus lunch, breaks and time off.',
-  'Active Shifts: the shifts this team has.',
-  'Unassigned: people working today with nothing assigned yet.',
-  ...(viewOnly.value ? [] : [`PTO Hours: paid hours off today${ptoUsed.value?.cap ? `, of the ${fmtHours(ptoUsed.value.cap)} hours a day the request rules allow` : ''}.`]),
-  'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job. Target Hours are the usual hours set for it in Team Setup.',
+  viewOnly.value ? 'Team, minus who is off, is the headcount.' : 'Team, minus who is on leave, minus who is off all day, is the headcount.',
+  'Team: everyone on the team that day. Someone hired counts from their start date.',
+  'Headcount: people working that day. Someone off for part of it still counts.',
+  ...(viewOnly.value ? [] : [`PTO hours: paid hours off that day, call-ins included${ptoUsed.value?.cap ? `, of the ${fmtHours(ptoUsed.value.cap)} hours a day the request rules allow` : ''}.`]),
+  'Labor hours: the hours people are on the floor. Their shift, minus lunch, breaks and time off.',
+  'Unassigned: people working that day with no job yet.',
+  'Shifts: the ones with somebody on them. One kept only for shift swaps is not counted.',
+  'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Target Hours are the usual hours set for it in Team Setup.',
 ])
 
 /** Re-read the day's absences after one changes — the rows and the paid hours. */
-const refreshAbsences = () => Promise.all([fetchPTOForDate(scheduleDate.value), loadPtoUsed()])
+const refreshAbsences = () => Promise.all([loadAbsences(), loadPtoUsed()])
 
 const fmtHours = (h: number) => String(Math.round(h * 10) / 10)
 
@@ -1181,10 +1314,15 @@ const jobFunctionHours = computed(() => {
     return timeMinutes >= lunchStartMinutes && timeMinutes < lunchEndMinutes
   }
   
+  const away = Object.fromEntries(Object.entries(ptoByEmployeeId.value).map(([id, rows]) => [id, absencesOf(rows)]))
+
   // Calculate hours for each employee's schedule
   Object.entries(scheduleAssignmentsData.value).forEach(([employeeId, employeeSchedule]: [string, any]) => {
     Object.entries(employeeSchedule).forEach(([timeSlot, data]: [string, any]) => {
       if (data.assignment && data.assignment.trim() !== '') {
+        // Someone off then isn't doing the job, whatever the grid still holds under their time off.
+        const at = timeToMinutes(timeSlot)
+        if (away[employeeId]?.some((d) => at + 15 > d.startMin && at < d.endMin)) return
         // Skip lunch time (unpaid) - but keep breaks (paid)
         if (isLunchTime(timeSlot, employeeId)) {
           return // Skip this time slot
@@ -1387,7 +1525,16 @@ const saveSchedule = async (quiet = false): Promise<boolean> => {
     
     // Atomic replace: DELETE + INSERT in one transaction (preserves previous schedule on failure)
     saveProgress.value = `Saving ${assignmentsToSave.length} assignments...`
-    const result = await replaceScheduleForDate(scheduleDate.value, assignmentsToSave)
+    const result = await replaceScheduleForDate(scheduleDate.value, assignmentsToSave, scheduleAssignments.value.map((a: any) => a.id))
+    if (!result && saveConflictInfo.value) {
+      const { saved_by, saved_at } = saveConflictInfo.value
+      const who = saved_by ?? 'Someone else'
+      saveConflict.value = { who, when: saved_at ? new Date(saved_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '' }
+      saveError.value = `${who} saved this day after you opened it.`
+      isSaving.value = false
+      saveProgress.value = ''
+      return false
+    }
     if (!result) throw new Error(assignmentsError.value || 'Failed to replace schedule')
     
     // Refresh the schedule data
@@ -1417,6 +1564,28 @@ const saveSchedule = async (quiet = false): Promise<boolean> => {
       )
     }
     return false
+  }
+}
+
+// ---- Someone else saved the day first (409 from /api/schedule/replace) --------------------------
+const saveConflict = ref<{ who: string; when: string } | null>(null)
+const merging = ref(false)
+const mergeError = ref('')
+/** Load what they saved; `keepMine` puts the people this lead changed back on top, unsaved, to check and save. */
+const takeTheirs = async (keepMine: boolean) => {
+  merging.value = true
+  mergeError.value = ''
+  const before = new Map<string, any>(JSON.parse(savedSnapshot.value || '[]'))
+  const slots = (row: any) => JSON.stringify(Object.keys(row ?? {}).sort().map((k) => [k, row[k]]))
+  const mine = Object.entries(scheduleAssignmentsData.value).filter(([id, row]) => slots(row) !== JSON.stringify(before.get(id) ?? []))
+  try {
+    await fetchScheduleForDate(scheduleDate.value)
+    if (assignmentsError.value) { mergeError.value = `Couldn't load their schedule: ${assignmentsError.value}`; return }
+    await nextTick() // the watcher below has put theirs on the grid
+    if (keepMine) scheduleAssignmentsData.value = { ...scheduleAssignmentsData.value, ...Object.fromEntries(mine) }
+    saveConflict.value = null
+  } finally {
+    merging.value = false
   }
 }
 
@@ -1552,7 +1721,7 @@ const openPTOModal = (employee: any) => {
   }
   // New time off starts on Unplanned for today or earlier, Planned for a future day;
   // existing time off shows what was recorded (none recorded = planned).
-  ptoForm.value.is_unplanned = existing ? existing.is_unplanned === true : scheduleDate.value <= todayISO
+  ptoForm.value.is_unplanned = existing ? existing.is_unplanned === true : scheduleDate.value <= todayISO.value
   ptoForm.value.is_protected_sick = !!existing?.is_protected_sick
   showPTOModal.value = true
 }
@@ -1668,16 +1837,9 @@ const openCallInModal = (employee: any) => {
 // Delete every schedule assignment for one employee on a given date. Used by call-in:
 // a called-in employee isn't working, so their day is wiped clean.
 const clearEmployeeAssignmentsForDate = async (employeeId: string, date: string): Promise<number> => {
-  let list: any[] = []
-  try {
-    list = await $fetch<any[]>(`/api/schedule/${date}`)
-  } catch {
-    list = []
-  }
-  const mine = (Array.isArray(list) ? list : []).filter((a: any) => a.employee_id === employeeId && a.id)
-  for (const a of mine) {
-    await deleteAssignment(a.id)
-  }
+  const list = await $fetch<any[]>(`/api/schedule/${date}`)
+  const mine = list.filter((a: any) => a.employee_id === employeeId && a.id)
+  for (const a of mine) await $fetch(`/api/schedule/assignments/${a.id}`, { method: 'DELETE' })
   return mine.length
 }
 
@@ -1688,7 +1850,16 @@ const clearEmployeeAssignmentsForDate = async (employeeId: string, date: string)
  * saveIfDirty() first: the refetch below rebuilds the grid from the server.
  */
 const wipeEmployeeDay = async (employeeId: string, date: string): Promise<number> => {
-  const cleared = await clearEmployeeAssignmentsForDate(employeeId, date)
+  // A failure used to read as "nothing to clear": the row went blank on screen while the
+  // assignments were still saved, and came back later.
+  let cleared = 0
+  try {
+    cleared = await clearEmployeeAssignmentsForDate(employeeId, date)
+  } catch (e: any) {
+    toast.error(`Their assignments couldn't be cleared: ${e?.data?.message || e?.message}. Clear them on their row.`)
+    await fetchScheduleForDate(scheduleDate.value)
+    return 0
+  }
   if (toYMD(date) === toYMD(scheduleDate.value)) {
     await fetchScheduleForDate(scheduleDate.value)
     scheduleAssignmentsData.value = { ...scheduleAssignmentsData.value, [employeeId]: {} }
@@ -1856,7 +2027,7 @@ const saveShiftSwap = async () => {
 
   const cleared = shiftChanges ? await wipeEmployeeDay(f.employee_id, f.swap_date) : 0
   // A swap changes which shift their time off is priced against, so re-read the hours too.
-  await Promise.all([fetchShiftSwapsForDate(scheduleDate.value), loadPtoUsed()])
+  await refreshAbsences()
   showShiftSwapModal.value = false
   if (shiftChanges) {
     showNotification(swapMessage('Shift swap saved.', cleared, hadPendingEdits, 'the new shift'), 'success')
@@ -1882,7 +2053,7 @@ const deleteShiftSwap = async () => {
 
   const cleared = await wipeEmployeeDay(swap.employee_id, scheduleDate.value)
   // A swap changes which shift their time off is priced against, so re-read the hours too.
-  await Promise.all([fetchShiftSwapsForDate(scheduleDate.value), loadPtoUsed()])
+  await refreshAbsences()
   showShiftSwapModal.value = false
   showNotification(swapMessage('Shift swap removed.', cleared, hadPendingEdits, 'their usual shift'), 'success')
 }

@@ -6,18 +6,21 @@ export const useEmployees = () => {
   // list it came from. (It always refetched active-only, so on a page listing
   // inactive people too, saving anyone made the inactive ones disappear.)
   let activeOnlyList = true
+  /** The Schedule page: whoever was on the team that day, not just who is active now. */
+  let onDay = ''
   // Only the newest request's answer lands. Two quick saves each refetch the list,
   // and the older reply can arrive last — it used to overwrite the newer one.
   let fetchSeq = 0
 
-  const fetchEmployees = async (activeOnly?: boolean) => {
-    if (typeof activeOnly === 'boolean') activeOnlyList = activeOnly
+  const fetchEmployees = async (which?: boolean | { on: string }) => {
+    if (typeof which === 'boolean') activeOnlyList = which
+    else if (which) onDay = which.on
     const mine = ++fetchSeq
     loading.value = true
     error.value = null
     try {
       const rows = await $fetch<any[]>('/api/employees', {
-        params: activeOnlyList ? { active: 'true' } : {},
+        params: onDay ? { on: onDay } : activeOnlyList ? { active: 'true' } : {},
       })
       if (mine === fetchSeq) employees.value = rows
       return employees.value

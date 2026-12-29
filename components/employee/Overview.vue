@@ -304,6 +304,22 @@
               </div>
             </div>
 
+            <!-- Stand-ups missed or come to late (utils/attendance.ts). Supervisors and up: null for
+                 everyone else, so the block isn't there at all. -->
+            <div v-if="data.standUps" class="mt-4 pt-3 border-t border-gray-100">
+              <div class="flex flex-wrap items-center justify-between gap-x-3 mb-2">
+                <div class="flex items-center gap-1"><h4 class="text-sm font-semibold text-gray-900">Start of shift</h4><UiHelpButton title="Start of shift" :how="STAND_UP_HELP" /></div>
+                <span class="text-sm text-gray-700 tabular-nums">On time {{ data.standUps.onTime }} · Late {{ data.standUps.late }}<template v-if="data.standUps.late"> ({{ data.standUps.overGrace }} over {{ LATE_GRACE_MINUTES }} min)</template> · Not here {{ data.standUps.notHere }}</span>
+              </div>
+              <p v-if="!data.standUps.entries.length" class="text-sm text-gray-600 py-2">{{ data.standUps.onTime ? 'Never late or missing in this period.' : 'No attendance taken in this period.' }}</p>
+              <ul v-else class="max-h-60 overflow-y-auto divide-y divide-gray-200 text-sm">
+                <li v-for="s in data.standUps.entries" :key="s.id" class="flex items-center justify-between gap-2 py-1">
+                  <span class="min-w-0"><span class="font-medium text-gray-900">{{ longDate(s.date) }}</span> <span :class="s.meaning.kind === 'late' && !s.meaning.overGrace ? 'text-gray-700' : 'text-orange-800'">{{ standUpText(s) }}</span> <span class="text-gray-600">· {{ s.shift }} shift{{ s.by ? `, marked by ${s.by}` : '' }}</span></span>
+                  <button type="button" class="link flex-none" :aria-label="`Remove the mark on ${longDate(s.date)}`" @click="removeStandUp(s)">Remove</button>
+                </li>
+              </ul>
+            </div>
+
             <!-- Attendance points in this period. Admin-only (null for everyone
                  else). Every entry stays readable and deletable, so a mis-click
                  can be corrected. -->
@@ -766,7 +782,8 @@ export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number]['key']
 <script setup lang="ts">
 import { canManageTeam } from '~/utils/roles'
 import { leaveBadge, leaveDay, leaveState, leaveToShow, type LeaveDates } from '~/utils/leaveDisplay'
-import { ptoTimeLabel, ptoTypeLabel } from '~/utils/ptoDisplay'
+import { formatTimeOfDay, ptoTimeLabel, ptoTypeLabel } from '~/utils/ptoDisplay'
+import { LATE_GRACE_MINUTES, siteMinutes } from '~/utils/attendance'
 import { requestTimeLabel, requestTypeLabel } from '~/utils/requestDisplay'
 import { downloadCsv } from '~/utils/csv'
 import { countOf, fmtPct } from '~/utils/siteMetricsDisplay'
@@ -1078,6 +1095,26 @@ const submitPoint = async () => {
     pointFormError.value = e.data?.message || e.message || 'Could not save'
   } finally {
     savingPoint.value = false
+  }
+}
+
+// --- start of shift (attendance marks) ------------------------------------------
+const STAND_UP_HELP = [
+  'From Take attendance on the Schedule page.',
+  `Late: marked Not here, then Here after the shift started. Over ${LATE_GRACE_MINUTES} minutes is counted apart. No attendance point is given by itself.`,
+  'Not here: never marked Here that shift, with no time off or call-in recorded for the day.',
+  'An approved late arrival counts from the time that was approved.',
+]
+const standUpText = (s: any): string => {
+  const at = (iso: string) => formatTimeOfDay(siteMinutes(iso, data.value?.timeZone))
+  return s.meaning.kind === 'late' ? `${s.meaning.minutes} min late, came ${at(s.hereAt)}` : `Not here (${at(s.notHereAt)})`
+}
+const removeStandUp = (s: any) => {
+  pendingDelete.value = {
+    title: 'Remove this mark?',
+    message: 'For a mark made by mistake. It is written in the change log.',
+    detail: `${longDate(s.date)}: ${standUpText(s)}`,
+    run: () => $fetch(`/api/attendance/marks/${s.id}`, { method: 'DELETE' }),
   }
 }
 

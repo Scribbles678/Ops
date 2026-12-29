@@ -106,7 +106,7 @@ version of the screen, its list in `tests/view-only.test.mjs`, and a row in the 
 didn't open itself to, so those never reach a team query. The coordinator's refusal lives there, not in each route, because about twenty
 team reads need only a signed-in account (they serve the kiosk). `getSiteFilter`
 refuses a no-role account and a team that isn't in a site yet. The Employee Overview API
-returns its review sections (`performance`, `attendancePoints`) only to Team Lead
+returns its review sections (`performance`, `attendancePoints`; `standUps`, the late history, to Supervisors and up) only to Team Lead
 and above.
 
 **Client** — `middleware/auth.global.ts` sends Kiosk accounts to `/display`,

@@ -154,14 +154,20 @@ export const useSchedule = () => {
     }
   }
 
-  const replaceScheduleForDate = async (date: string, assignments: any[]) => {
+  /** Set when a save was refused because somebody else saved the day first (409). */
+  const saveConflictInfo = ref<{ saved_by: string | null; saved_at: string | null } | null>(null)
+
+  /** `seenIds`: the rows the person was looking at, so nobody else's save is undone unseen. */
+  const replaceScheduleForDate = async (date: string, assignments: any[], seenIds?: string[]) => {
+    saveConflictInfo.value = null
     try {
       const result = await $fetch('/api/schedule/replace', {
         method: 'POST',
-        body: { date, assignments },
+        body: { date, assignments, ...(seenIds ? { seen_ids: seenIds } : {}) },
       })
       return result
     } catch (e: any) {
+      if (e?.statusCode === 409 && e?.data?.data) { saveConflictInfo.value = e.data.data; return null }
       const msg = e?.data?.message ?? e?.data?.data?.message ?? e?.message ?? 'Failed to replace schedule'
       error.value = msg
       return null
@@ -280,6 +286,7 @@ export const useSchedule = () => {
     deleteAssignment,
     clearAssignmentsForDate,
     replaceScheduleForDate,
+    saveConflictInfo,
     copySchedule,
     fetchDailyTargets,
     upsertDailyTarget,

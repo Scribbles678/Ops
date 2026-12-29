@@ -136,6 +136,7 @@ const ENTITY_LABELS: Record<string, string> = {
   performance_error: 'error log',
   account: 'account',
   leave: 'leave of absence',
+  attendance_mark: 'attendance',
 }
 const entityLabel = (t: string) => ENTITY_LABELS[t] ?? t
 const when = (iso: string) =>

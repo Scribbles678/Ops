@@ -375,6 +375,7 @@ change**, by `logChange()` in `server/utils/auditLog.ts`:
 | time off replaced by a call-in | `delete` on `request` / `pto_day`, *"… (replaced by a call-in)"* |
 | a password reset (Settings → Users), the person's own change, or an emailed reset link | `edit` on `account` (migration 026), *"Reset the password for … They were signed out on every device"* — never the password. Logged under the account's team, with no employee |
 | attendance point given / removed | `add` / `delete` on `attendance_point` |
+| a wrong attendance mark removed | `delete` on `attendance_mark` |
 | performance note added / edited / deleted, error logged / removed | `add` / `edit` / `delete` on `performance_note` / `performance_error` |
 
 Each entry carries the actor's id **and name as it was**, the employee's id and
@@ -523,6 +524,9 @@ admin pending panel are **dead UI** — see the note above: no code path leaves 
 request pending, so they cannot render from real data. An admin reverses a decision
 from the Requests table.
 
+**Shift swaps** made with the SS button on the schedule page show beside the requested ones
+(`shift_swaps` in the answer: only the swaps no approved request made, so none shows twice).
+
 **Per-day hours summary.** Each day column in the week view foots with the hours
 off that day, itemised: **Approved** (came through the request workflow),
 **Call-ins** (`pto_days` with `pto_type = 'call_in'` and no originating request),
@@ -633,6 +637,9 @@ one-at-a-time; there is no importer yet for the historical Excel error sheet.
 | `performance_errors` | one row per logged picking error (raw counts, not rates) |
 | `performance_notes` | free-text review notes, plus `tag` (migration 016) for the quick-add buttons |
 | `attendance_points` | one row per attendance point — **half or full only** (CHECK), on a date, optional note (migration 019) |
+
+**Start of shift** (Dec 2026, Supervisors and up): how often they were late to or missing from the
+stand-up, from Take attendance. The rules: [SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md).
 
 **Attendance points** (Sep 2026) are the last KPI tile and a list under Attendance
 & requests, both admin-only like the rest of the review material. "+ Add attendance

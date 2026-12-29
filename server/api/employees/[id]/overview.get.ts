@@ -2,7 +2,8 @@ import { query } from '../../../utils/db'
 import { requireTeamLead, getTeamFilter } from '../../../utils/authorize'
 import { countBusinessDaysBetween, fmtDate, HOUR_CONSUMING_TYPES } from '../../../utils/ptoHours'
 import { getPricedAbsences, isUnplannedAbsence } from '../../../utils/ptoUsage'
-import { canLead } from '../../../../utils/roles'
+import { canLead, canManageTeam } from '../../../../utils/roles'
+import { attendanceHistory } from '../../../utils/attendance'
 import { teamToday, teamTimeZone, dateOnly } from '../../../utils/teamTime'
 import { LEAVE_COLUMNS } from '../../../utils/leave'
 import { getPersonAbsenceRates } from '../../../utils/siteMetrics'
@@ -439,6 +440,9 @@ export default defineEventHandler(async (event) => {
     canSeePerformance: isAdmin,
     performance,
     attendancePoints,
+    // Stand-ups missed or come to late (migration 049): Supervisors and up; null hides it.
+    standUps: canManageTeam(user) ? await attendanceHistory({ query }, { teamId: teamId ?? viewerTeam, employeeId, from, to, timeZone }) : null,
+    timeZone,
     employee: {
       id: employee.id,
       name: `${employee.last_name}, ${employee.first_name}`,

@@ -16,6 +16,7 @@ all three drifted apart.
 | **[CONTEXT.md](./CONTEXT.md)** | Architecture, directory map, data model, auth & multi-tenancy, DB triggers, migrations ledger, env vars, deployment/bootstrap | slowly |
 | **[SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md)** | The builder engine: pipeline, cost function and weights, `staffing_priority`, the two block minimums, the review modal, how to validate a change | often |
 | **[PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md)** | PTO hours model, the shared modules, auto-approval rules and settings keys, `pto_days` storage conventions, PTO calendar, the kiosk UPI lookup, the change log, Employee Overview, attendance points, performance tracking | often |
+| **[SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md)** | The Schedule page: how the headcount cards count, opening and closing shifts, attendance and what late means, two leads saving one day, the printed schedule and PTO calendar | when it changes |
 | **[TESTING.md](./TESTING.md)** | How to verify a change: the four tiers, the engine harness (`sim-builder.mjs`), the browser smoke test (`ui-smoke.mjs`), multi-tenancy checks and fixtures | often |
 | **[SUPPLIES.md](./SUPPLIES.md)** | Supplies Management: why it exists, Michael's decisions, who can use it, the screens, how every number is worked out, and the December 2026 review |
 | **[UI-STANDARD.md](./UI-STANDARD.md)** | **Read before touching any screen.** The rules (no sideways scrolling, one main button, few plain words), the shared pieces, the checklist, which pages have passed |

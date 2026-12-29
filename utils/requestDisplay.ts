@@ -8,7 +8,7 @@
  *   pto_partial   start_time .. end_time
  *   others        no times
  */
-import { formatTimeOfDay, ptoTimeToMinutes } from './ptoDisplay'
+import { describePto, formatTimeOfDay, ptoTimeToMinutes } from './ptoDisplay'
 
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   leave_early: 'Leave Early',
@@ -27,6 +27,28 @@ export const TIME_OFF_REQUEST_TYPES = ['pto_full_day', 'pto_partial', 'leave_ear
 
 export const requestTypeLabel = (type: string | null | undefined): string =>
   (type && REQUEST_TYPE_LABELS[type]) || type || ''
+
+/**
+ * What the printed PTO calendar says beside a name: "Off", "Leaves early 2:30 PM",
+ * "Arrives late 9 AM", "Shift swap to 12pm". Never why: it hangs on a wall.
+ */
+export const printedRequest = (req: { request_type?: string; start_time?: string | null; requested_shift_name?: string | null }): string => {
+  const at = fmt(req.start_time).replace(':00', '')
+  switch (req.request_type) {
+    case 'shift_swap': return `Shift swap${req.requested_shift_name ? ` to ${req.requested_shift_name}` : ''}`
+    case 'leave_on_time': return 'Leaves on time'
+    case 'leave_early': return `Leaves early ${at}`.trim()
+    case 'arrive_late': return `Arrives late ${at}`.trim()
+    default: return 'Off'
+  }
+}
+/** The same for a pto_days row or a leave of absence day. */
+export const printedTimeOff = (row: any): string => {
+  const d = describePto(row)
+  if (!d || d.allDay) return 'Off'
+  const time = d.timeText.replace(/:00/g, '')
+  return d.label === 'LEAVES' ? `Leaves early ${time}` : d.label === 'ARRIVES' ? `Arrives late ${time}` : `Off ${time}`
+}
 
 const fmt = (t: string | null | undefined): string => {
   const mins = ptoTimeToMinutes(t)

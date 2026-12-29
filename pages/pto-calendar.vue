@@ -15,6 +15,7 @@
             >
               New Request
             </button>
+            <button type="button" class="btn-line mr-2" :disabled="loading || !!calendarError" @click="print">Print</button>
             <button
               @click="viewMode = 'week'"
               :class="viewMode === 'week' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 border border-gray-300'"
@@ -355,6 +356,17 @@
       @close="showChangeLog = false"
     />
 
+    <PrintPtoCalendar
+      v-if="printing"
+      :title="printTitle"
+      :team="teamName"
+      :days="(viewMode === 'week' ? weekDays : monthDays).map((d) => d.date)"
+      :month="viewMode === 'week' ? null : printMonth"
+      :entries="printedEntries"
+      :open-weekend="printing.openWeekend"
+      @done="printing = null"
+    />
+
     <!-- Request Modal -->
     <ScheduleRequestsRequestFormModal
       v-if="showRequestModal"
@@ -366,7 +378,10 @@
 
 <script setup lang="ts">
 import { ptoTimeLabel, ptoTypeLabel } from '~/utils/ptoDisplay'
-import { requestTimeLabel, requestTypeLabel as formatRequestType } from '~/utils/requestDisplay'
+import { printedRequest, printedTimeOff, requestTimeLabel, requestTypeLabel as formatRequestType } from '~/utils/requestDisplay'
+import { openWeekendDays, type WeekendKey } from '~/utils/requestRuleSettings'
+import { toLocalISO } from '~/utils/localDate'
+import type { PrintedTimeOff } from '~/components/print/PtoCalendar.vue'
 import { canLead, canManageTeam } from '~/utils/roles'
 
 const { user } = useAuth()
@@ -388,7 +403,7 @@ const onRequestSubmitted = () => {
 const isAdmin = computed(() => canLead(user.value))
 
 // Calendar data from the PTO calendar API
-const calendarData = ref<{ pto_days: any[]; leave_days?: any[]; requests: any[]; hours_by_date?: Record<string, DayHours> }>({ pto_days: [], requests: [] })
+const calendarData = ref<{ pto_days: any[]; leave_days?: any[]; shift_swaps?: any[]; requests: any[]; hours_by_date?: Record<string, DayHours> }>({ pto_days: [], requests: [] })
 
 const todayStr = computed(() => {
   const d = new Date()
@@ -522,14 +537,58 @@ const entriesByDate = computed(() => {
       id: `req-${req.id}`,
       employee_name: req.employee_name || 'Unknown',
       status: req.status,
-      typeLabel: formatRequestType(req.request_type),
+      typeLabel: formatRequestType(req.request_type) + (req.request_type === 'shift_swap' && req.requested_shift_name ? ` to ${req.requested_shift_name}` : ''),
       time: requestTimeLabel(req),
       notes: req.notes,
       date,
     })
   }
 
+  // Swaps made with the SS button on the schedule page.
+  for (const swap of calendarData.value.shift_swaps ?? []) {
+    ;(map[swap.swap_date] ??= []).push({
+      id: `swap-${swap.id}`,
+      employee_name: swap.employee_name,
+      status: 'approved',
+      typeLabel: `${formatRequestType('shift_swap')} to ${swap.shift_name}`,
+      time: '',
+      notes: null,
+      date: swap.swap_date,
+    })
+  }
+
   return map
+})
+
+// ---- Printing the week or month on screen (components/print/PtoCalendar.vue) -----------------
+const { fetchSettings } = useTeamSettings()
+const { myTeams } = useAuth()
+const teamName = computed(() => myTeams.value.find((t) => t.id === user.value?.team_id)?.name ?? '')
+const printing = ref<{ openWeekend: WeekendKey[] } | null>(null)
+const print = async () => {
+  const settings = await fetchSettings()
+  printing.value = { openWeekend: openWeekendDays(settings.open_weekend_days) }
+}
+const printMonth = computed(() => toLocalISO(referenceDate.value).slice(0, 7))
+const printTitle = computed(() => {
+  if (viewMode.value === 'month') return dateRangeLabel.value
+  const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return `${day(weekDays.value[0]!.date)} to ${day(weekDays.value[6]!.date)}, ${weekDays.value[6]!.date.slice(0, 4)}`
+})
+const printedEntries = computed<PrintedTimeOff[]>(() => {
+  const day = (d: any) => String(d ?? '').slice(0, 10)
+  const { pto_days, leave_days = [], shift_swaps = [], requests: asked } = calendarData.value
+  const rows = [...pto_days, ...leave_days].map((p: any) => {
+    const what = printedTimeOff(p)
+    return { id: `off-${p.id}`, date: day(p.pto_date), employeeId: p.employee_id, name: p.employee_name || 'Unknown', what, allDay: what === 'Off' }
+  })
+  const booked = new Set(pto_days.map((p: any) => p.id))
+  return [
+    ...rows,
+    ...shift_swaps.map((s: any) => ({ id: `swap-${s.id}`, date: s.swap_date, employeeId: s.employee_id, name: s.employee_name, what: printedRequest({ request_type: 'shift_swap', requested_shift_name: s.shift_name }), allDay: false })),
+    ...asked.filter((r: any) => r.status === 'approved' && !booked.has(r.created_pto_id))
+      .map((r: any) => ({ id: `req-${r.id}`, date: day(r.request_date), employeeId: r.employee_id, name: r.employee_name || 'Unknown', what: printedRequest(r), allDay: r.request_type === 'pto_full_day' })),
+  ]
 })
 
 const getEntriesForDate = (date: string): CalendarEntry[] => {

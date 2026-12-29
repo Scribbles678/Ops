@@ -681,6 +681,7 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 046-supply-battery | `sites.supply_weeks_per_bar` (numeric(3,1) NOT NULL DEFAULT 1, CHECK 0.5–12): how many weeks of stock one bar of the battery on Supplies → Stock stands for. Constant default, no rewrite; only how a list looks. Additive; multi-team safe. |
 | 047-view-only-role | `user_profiles.is_viewer` (NOT NULL DEFAULT false) and `user_view_access (user_id, team_id, page)`, empty — the View only role ([ROLES.md](./ROLES.md)). Nobody's access changes on deploy; deleting a team or an account removes its rows. Additive; multi-team safe. |
 | 048-attrition-over | `sites.attrition_over` (text NOT NULL DEFAULT `last_12_months`, CHECK, or `year_to_date`) — what Site Metrics' attrition rate covers ([SITE-METRICS.md](./SITE-METRICS.md)). Every site starts on the last 12 months. Additive; multi-team safe. |
+| 049-attendance-checks | `attendance_checks` and `attendance_marks` (who was at each shift's stand-up or a roll call, and when), `schedule_saves` (who saved a day last), and `attendance_mark` in the change log's allowed kinds — [SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md). Three new empty tables; nothing existing changes |
 
 ---
 

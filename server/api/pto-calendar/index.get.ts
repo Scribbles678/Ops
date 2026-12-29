@@ -59,14 +59,30 @@ export default defineEventHandler(async (event) => {
 
   // Fetch schedule requests (approved + pending)
   const requestResult = await query(
-    `SELECT sr.*, e.last_name || ', ' || e.first_name as employee_name
+    `SELECT sr.*, e.last_name || ', ' || e.first_name as employee_name, COALESCE(ws.name, rs.name) AS requested_shift_name
      FROM schedule_requests sr
      LEFT JOIN employees e ON e.id = sr.employee_id
+     LEFT JOIN shifts rs ON rs.id = sr.requested_shift_id
+     LEFT JOIN shift_swaps w ON w.id = sr.created_swap_id
+     LEFT JOIN shifts ws ON ws.id = w.swapped_shift_id
      WHERE sr.request_date BETWEEN $1 AND $2
        AND sr.status IN ('approved', 'pending')
        ${teamWhere.replace(/team_id/g, 'sr.team_id')}
      ORDER BY sr.request_date, e.last_name, e.first_name`,
     values
+  )
+
+  // Swaps made with the SS button on the schedule page: the ones no request made. No note.
+  const swapResult = await query(
+    `SELECT w.id, w.employee_id, w.swap_date::text AS swap_date, s.name AS shift_name,
+            e.last_name || ', ' || e.first_name AS employee_name
+     FROM shift_swaps w
+     JOIN employees e ON e.id = w.employee_id
+     JOIN shifts s ON s.id = w.swapped_shift_id
+     WHERE w.team_id = $3 AND w.swap_date BETWEEN $1 AND $2
+       AND NOT EXISTS (SELECT 1 FROM schedule_requests r WHERE r.created_swap_id = w.id AND r.status = 'approved')
+     ORDER BY w.swap_date, e.last_name, e.first_name`,
+    [date_from, date_to, teamId]
   )
 
   const hoursByDate = await getUsedHoursBreakdownByDate(
@@ -92,6 +108,7 @@ export default defineEventHandler(async (event) => {
     pto_days: ptoResult.rows,
     leave_days: leaveDays.map((d) => ({ ...d, employee_name: names.get(d.employee_id) ?? null })),
     requests: requestResult.rows,
+    shift_swaps: swapResult.rows,
     hours_by_date: hoursByDate,
   }
 })

@@ -7,13 +7,24 @@
       class="shift-group mb-3"
       style="width: 100%"
     >
-      <!-- Shift Header -->
-      <div class="shift-header">
-        <h2 class="text-lg font-bold text-gray-800 mb-2 pb-1.5 border-b border-gray-300">
-          {{ shift.name }}
-        </h2>
+      <!-- Shift Header: opens and closes the shift. An empty one starts closed. -->
+      <div class="shift-header flex flex-wrap items-center gap-x-3 gap-y-1 pr-3"
+        :class="isOpen(shift) ? 'mb-3' : ''">
+        <button
+          type="button"
+          class="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:min-h-[36px]"
+          :aria-expanded="isOpen(shift)"
+          @click="toggleShift(shift)"
+        >
+          <svg class="h-4 w-4 flex-none text-gray-600" :class="isOpen(shift) ? 'rotate-90' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+          <h2 class="text-lg font-bold text-gray-800">{{ shift.name }}</h2>
+          <span class="text-sm text-gray-600">{{ shiftNote(shift) }}</span>
+        </button>
+        <span v-if="attendanceNote?.[shift.id]" class="text-sm text-gray-700">{{ attendanceNote[shift.id] }}</span>
+        <button v-if="canTakeAttendance && shift.employees.length" type="button" class="btn-line" @click="emit('takeAttendance', shift)">{{ attendanceNote?.[shift.id] ? 'Attendance' : 'Take attendance' }}</button>
       </div>
 
+      <template v-if="isOpen(shift)">
       <!-- Time Block Headers -->
       <div class="time-blocks-header-grid">
         <div class="employee-name-header">Staff</div>
@@ -175,6 +186,7 @@
           </div>
         </div>
       </div>
+      </template>
     </div>
 
     <!-- Assignment Modal -->
@@ -337,6 +349,7 @@
 import { ref, computed } from 'vue'
 import { describePto, formatTimeOfDay, ptoTimeLabel } from '~/utils/ptoDisplay'
 import { leaveSpan } from '~/utils/leaveDisplay'
+import type { DayHeadcount } from '~/utils/dayHeadcount'
 
 const BLOCK_WIDTH = 24
 
@@ -379,7 +392,35 @@ const props = defineProps<{
   preferredAssignmentsMap?: Record<string, Record<string, any>>
   /** View only accounts: nothing to press, and time off reads "Off" with its hours. */
   readOnly?: boolean
+  /** Who is here and off, for the numbers beside each shift (utils/dayHeadcount.ts). */
+  count: DayHeadcount
+  /** Shift id → "12 of 13 here", once attendance was taken. */
+  attendanceNote?: Record<string, string>
+  /** Today only, Team Lead and up. */
+  canTakeAttendance?: boolean
 }>()
+
+// ---- Opening and closing shifts --------------------------------------------------------------
+// Remembered on this device for shifts with people. A shift nobody is on always starts closed,
+// so it opens by itself the day someone swaps into it.
+const { user } = useAuth()
+const openKey = `schedule:shifts:${user.value?.team_id ?? ''}`
+const chosen = ref<Record<string, boolean>>({})
+const opened = ref<Record<string, boolean>>({})
+onMounted(() => { try { chosen.value = JSON.parse(localStorage.getItem(openKey) ?? '{}') ?? {} } catch { /* nothing remembered */ } })
+const isOpen = (shift: any): boolean => (shift.employees.length ? chosen.value[shift.id] ?? true : opened.value[shift.id] ?? false)
+const toggleShift = (shift: any) => {
+  const next = !isOpen(shift)
+  if (!shift.employees.length) { opened.value = { ...opened.value, [shift.id]: next }; return }
+  chosen.value = { ...chosen.value, [shift.id]: next }
+  try { localStorage.setItem(openKey, JSON.stringify(chosen.value)) } catch { /* not remembered, still works */ }
+}
+const shiftNote = (shift: any): string => {
+  if (!shift.employees.length) return 'Nobody today'
+  const on = (list: { shiftId: string | null }[]) => list.filter((p) => p.shiftId === shift.id).length
+  const off = on(props.count.offToday) + on(props.count.onLeave)
+  return `${on(props.count.here)} here${off ? ` · ${off} off` : ''}`
+}
 
 // Emits
 const emit = defineEmits<{
@@ -388,6 +429,7 @@ const emit = defineEmits<{
   addShiftSwap: [employee: any]
   addCallIn: [employee: any]
   clearEmployee: [employee: any]
+  takeAttendance: [shift: any]
 }>()
 
 // Use the passed scheduleAssignmentsData directly instead of local state
@@ -1057,10 +1099,6 @@ const clearAssignmentsInRange = (employeeId: string, startMinutes: number, endMi
   padding: 12px 0 12px 16px; /* top right bottom left - only left/top/bottom padding, no right padding */
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
   /* Content extends to the right edge of container (no right padding) */
-}
-
-.shift-header {
-  @apply mb-3;
 }
 
 .shift-header h2 {

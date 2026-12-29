@@ -119,6 +119,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const replaced = await transaction(async (client) => {
+      await recordScheduleSave(client, teamId, to_date, user)
       const del = await client.query(
         `DELETE FROM schedule_assignments WHERE schedule_date = $1 AND team_id = $2`,
         [to_date, teamId]
