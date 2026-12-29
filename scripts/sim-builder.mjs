@@ -42,6 +42,8 @@ async function loadEngines() {
       contents: [
         "export { prepare } from './utils/scheduleEngineV2/prepare'",
         "export { runEngine } from './utils/scheduleEngineV2/engine'",
+        "export { leaveDayRows } from './server/utils/leave'",
+        "export { recentJobRows } from './server/utils/recentJobs'",
       ].join('\n'),
       resolveDir: ROOT,
       loader: 'ts',
@@ -57,7 +59,7 @@ async function loadEngines() {
 }
 
 /** Load one team's rows, the same set the team-scoped APIs would return. */
-async function loadInputs() {
+async function loadInputs(leaveDayRows, recentJobRows) {
   const c = new Client({ connectionString: CONN })
   await c.connect()
   const teams = (await c.query('select id, name from teams order by created_at asc')).rows
@@ -68,7 +70,11 @@ async function loadInputs() {
   const q = async (sql, params = []) => (await c.query(sql, params)).rows
   const T = [team.id]
 
-  const employees = await q('select * from employees where is_active is not false and team_id = $1', T)
+  // As the app: active, and started by this day.
+  const employees = await q(
+    'select * from employees where is_active is not false and team_id = $1 and (start_date is null or start_date <= $2)',
+    [team.id, DATE]
+  )
   const shifts = await q('select * from shifts where team_id = $1', T)
   const jobFunctions = await q('select * from job_functions where team_id = $1', T)
   const trainingRows = await q('select employee_id, job_function_id from employee_training where team_id = $1', T)
@@ -80,7 +86,11 @@ async function loadInputs() {
     "select pa.*, coalesce((select json_agg(json_build_object('id', b.id, 'start_time', b.start_time, 'end_time', b.end_time, 'job_function_id', b.job_function_id) order by b.start_time) from preferred_assignment_blocks b where b.preferred_assignment_id = pa.id), '[]'::json) as blocks from preferred_assignments pa where pa.team_id = $1",
     T
   )
-  const pto = await q('select * from pto_days where pto_date = $1 and team_id = $2', [DATE, team.id])
+  // Time off plus anyone on a leave of absence, as GET /api/pto/:date returns them.
+  const pto = [
+    ...(await q('select * from pto_days where pto_date = $1 and team_id = $2', [DATE, team.id])),
+    ...(await leaveDayRows(c, team.id, DATE, DATE)),
+  ]
   // Swaps replace an employee's shift for the date. The app honours them, so the
   // harness must too — a harness that models availability differently from the
   // engine is exactly the drift this file was rewritten to remove.
@@ -88,6 +98,7 @@ async function loadInputs() {
     'select employee_id, swapped_shift_id from shift_swaps where swap_date = $1 and team_id = $2',
     [DATE, team.id]
   )
+  const recentJobs = await recentJobRows(c, team.id, DATE)
   await c.end()
 
   const training = {}
@@ -101,7 +112,7 @@ async function loadInputs() {
     if (sw.employee_id && sw.swapped_shift_id) swappedShiftByEmployee[sw.employee_id] = sw.swapped_shift_id
   }
 
-  return { team, employees, shifts, jobFunctions, targets, training, prefMap, ptoByEmployee, pto, swappedShiftByEmployee, swaps }
+  return { team, employees, shifts, jobFunctions, targets, training, prefMap, ptoByEmployee, pto, swappedShiftByEmployee, swaps, recentJobs }
 }
 
 const hrs = (slots) => (slots / 4).toFixed(1)
@@ -144,6 +155,13 @@ function score(label, assignments, prepared) {
   let periods = 0
   let switchedPeriods = 0
   let peopleWhoSwitch = 0
+  // Job changes over the whole day, breaks included: what a person lives through.
+  let changes = 0
+  let midChanges = 0
+  let sentBack = 0
+  let fullDays = 0
+  let split = 0
+  let oneJob = 0
   const examples = []
   for (const e of prepared.employees) {
     onClock += e.onClockSlots
@@ -171,12 +189,30 @@ function score(label, assignments, prepared) {
       }
     }
     if (switched) peopleWhoSwitch++
+
+    const day = (byEmp.get(e.id) ?? []).sort((x, y) => x.startSlot - y.startSlot)
+    const moves = day.filter((a, i) => i > 0 && a.functionId !== day[i - 1].functionId)
+    changes += moves.length
+    midChanges += moves.filter((a) => day.some((b) => b.endSlot === a.startSlot)).length
+    if (day.length) sentBack += moves.length + 1 - new Set(day.map((a) => a.functionId)).size
+    // Full days (six working hours) of people whose job isn't set for them.
+    const slotsOn = {}
+    for (const a of day) slotsOn[a.functionId] = (slotsOn[a.functionId] ?? 0) + a.endSlot - a.startSlot
+    const worked = Object.values(slotsOn).reduce((x, y) => x + y, 0)
+    if (worked >= 24 && !prepared.requiredPins.some((p) => p.employeeId === e.id)) {
+      fullDays++
+      const share = Math.max(...Object.values(slotsOn)) / worked
+      if (share <= 2 / 3) split++
+      if (share === 1) oneJob++
+    }
   }
 
   let unmet = 0
   let over = 0
   let fixable = 0
   let notCounted = 0
+  const demandOf = new Map(prepared.functions.map((f) => [f.id, f.demand]))
+  const pinned = (id, s) => prepared.requiredPins.some((p) => p.employeeId === id && p.startSlot <= s && p.endSlot > s)
   const unmetByFn = {}
   const overByFn = {}
   for (const fn of prepared.functions) {
@@ -191,15 +227,17 @@ function score(label, assignments, prepared) {
         if (fn.mustCover[s] !== 1) { notCounted += short; continue }
         unmet += short
         unmetByFn[fn.name] = (unmetByFn[fn.name] ?? 0) + short
-        // Fixable: somebody trained for this function was free and unassigned at
-        // this very slot. That is the builder's own miss, not a short floor.
-        for (const e of prepared.employees) {
-          if (!e.trained.has(fn.id)) continue
-          if (e.free[s] === 1 && busy.get(e.id)[s] === 0) {
-            fixable += short
-            break
-          }
-        }
+        // Fixable: at this very slot somebody trained for this function was idle, or
+        // spare on a job already over its target. That is the builder's own miss, not a
+        // short floor. (Until Dec 2026 only idle people counted, so this read 0.0 on
+        // days that left Help desk 8 hours short beside a job with people to spare.)
+        const spare = prepared.employees.filter((e) => {
+          if (!e.trained.has(fn.id) || e.free[s] !== 1) return false
+          if (busy.get(e.id)[s] === 0) return true
+          const on = (byEmp.get(e.id) ?? []).find((a) => a.startSlot <= s && a.endSlot > s)
+          return covered.get(on.functionId)[s] > (demandOf.get(on.functionId)[s] ?? 0) && !pinned(e.id, s)
+        })
+        fixable += Math.min(short, spare.length)
       } else if (need > 0 && have > need) {
         over += have - need
         overByFn[fn.name] = (overByFn[fn.name] ?? 0) + (have - need)
@@ -225,13 +263,15 @@ function score(label, assignments, prepared) {
   console.log('UNMET ' + hrs(unmet) + 'h  |  OVER-target ' + hrs(over) + 'h  |  break/lunch holes not counted: ' + hrs(notCounted) + 'h')
   console.log('  unmet by function: ' + top(unmetByFn))
   console.log('  over by function:  ' + top(overByFn))
-  console.log("FIXABLE unmet (a trained person was free and idle): " + hrs(fixable) + "h  <-- the engine's own misses")
+  console.log("FIXABLE unmet (a trained person was idle, or spare on a full job): " + hrs(fixable) + "h  <-- the engine's own misses")
+  console.log('JOB CHANGES: ' + changes + ' (' + midChanges + ' mid-stretch) | sent back to a job they had left: ' + sentBack)
+  console.log('DAY IN TWO JOBS: ' + split + ' of ' + fullDays + ' full-day people without a required job | one job all day: ' + oneJob)
   console.log('BOUNCING: ' + switchedPeriods + ' of ' + periods + ' stretches between breaks carry more than one function | people who switch mid-stretch: ' + peopleWhoSwitch)
   for (const x of examples) console.log('    e.g. ' + x)
 }
 
-const { prepare, runEngine } = await loadEngines()
-const input = await loadInputs()
+const { prepare, runEngine, leaveDayRows, recentJobRows } = await loadEngines()
+const input = await loadInputs(leaveDayRows, recentJobRows)
 
 const prepArgs = () => ({
   employees: input.employees,
@@ -242,6 +282,7 @@ const prepArgs = () => ({
   preferredAssignments: input.prefMap,
   ptoByEmployee: input.ptoByEmployee,
   swappedShiftByEmployee: input.swappedShiftByEmployee,
+  recentJobs: input.recentJobs,
 })
 
 console.log(
@@ -258,6 +299,7 @@ const result = runEngine({
   employees: prepared.employees,
   functions: prepared.functions,
   preferred: prepared.preferred,
+  recent: prepared.recent,
   requiredPins: prepared.requiredPins,
 })
 score('Automated Schedule Builder', result.assignments, prepare(prepArgs()))
