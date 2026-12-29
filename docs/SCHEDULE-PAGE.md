@@ -5,22 +5,30 @@ The grid is `components/schedule/ShiftGroupedSchedule.vue`. Building a schedule 
 [SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md); time off is [PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md);
 what View only accounts see here is [ROLES.md](./ROLES.md).
 
-## The cards
+## The tiles
 
-**Team − On leave − Off today = Today's headcount.** Always: `utils/dayHeadcount.ts` puts every
-person in exactly one of the last three, and the cards, the numbers beside each shift, the
-attendance lists and the printout all read it. Press a card for the names.
+Team, On leave, Hours off, Headcount, Labor hours, Unassigned, Shifts. `utils/dayHeadcount.ts` puts
+every person in exactly one of on leave, off all day or here, and the tiles, the numbers beside each
+shift, the attendance lists and the printout all read it. Press a tile for the names.
 
-- **Team**: on the team that day (`GET /api/employees?on=<date>`): started, and not left yet.
-  Anyone with a schedule that day is included whatever their dates say, so an old day keeps
-  the people who worked it and a saved row never disappears.
-- **Off today**: off for the whole shift (time off, call-in). Off for part of it = here.
-  The PTO hours are the daily limit's (`/api/pto/availability`), never priced on the page.
-- **No shift**: counted as here and named above the schedule, which has no row for them.
+**Counted in halves** (Michael, Dec 2026). A person counts for their paid hours over 8, to the
+nearest half, never more than 1: the 4:00-8:30 PM shift is 0.5, so is leaving at half day, and
+leaving an hour early is still 1. Shifts, attendance and the printout count whole people; the
+Headcount tile says both.
+
+- **Team**: everyone on the team that day (`GET /api/employees?on=<date>`), on leave and off
+  included: started, and not left yet. Anyone with a schedule that day is in it whatever their
+  dates say, so an old day keeps the people who worked it and a saved row never disappears.
+- **Hours off**: paid hours off, call-ins and part days included, leave not (it has its own tile).
+  `utils/paidHours.ts`, the arithmetic the time-off limits use.
+- **Headcount**: who is left after all time off. **Labor hours**: the same in hours, exact, with paid
+  breaks and without lunch. The builder leaves breaks out of its blocks, so the Scheduled Hours by job
+  add up to less. They also leave out hours someone is off, even if the grid still holds them.
+- **No shift**: counted as a full day here and named above the schedule, which has no row for them.
 - **A day the site doesn't work**: only people with something on the schedule are here.
-- **Time off or swaps didn't load**: the cards show "—" and the page says so. It used to count everyone.
-- **Labor hours**: `utils/workableSlots.ts`. **Shifts**: the ones with somebody on them.
-- Scheduled Hours by job leave out hours someone is off, even if the grid still holds them.
+- **Time off or swaps didn't load**: the tiles show "—" and the page says so. It used to count everyone.
+- **Shifts**: the ones with somebody on them. Inactive people are not counted anywhere: most have left.
+- A **View only** account has no On leave tile; those hours are simply off.
 
 An open page re-reads the day every minute and when you come back to it. The schedule itself
 only while nothing on it is unsaved.

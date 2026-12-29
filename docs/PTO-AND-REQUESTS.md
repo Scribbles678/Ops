@@ -13,7 +13,8 @@ apart — so treat a second implementation as a bug, not a shortcut.
 
 | Module | Owns |
 |---|---|
-| `server/utils/ptoHours.ts` | How many paid hours an absence costs. Business-day math. Per-weekday caps. |
+| `utils/paidHours.ts` | How many paid hours a shift, or time off from it, is worth. Shared by the server and the Schedule page's tiles. |
+| `server/utils/ptoHours.ts` | What a request costs, on that arithmetic. Business-day math. Per-weekday caps. |
 | `server/utils/ptoUsage.ts` | How many hours a team has already committed on a date, in total (`getUsedHoursByDate`) or itemised by source (`getUsedHoursBreakdownByDate`); and every absence over a range priced row by row (`getPricedAbsences` — one person's for the Employee Overview, a site's teams' for [Site Metrics](./SITE-METRICS.md)). |
 | `server/utils/requestRules.ts` | `evaluateRequest()` — the auto-approval rule engine. |
 | `server/utils/timeOff.ts` | Whether a person is **already off** at that time (one absence at a time), the request → `pto_days` row mapping and the one INSERT of that row (`insertPtoForRequest`, which copies protected sick time), the team lock on time-off writes, deleting a request with its rows. See [One absence at a time](#one-absence-at-a-time). |

@@ -3,14 +3,22 @@
  * shifts, the attendance lists and the printout all come from here, so they can't disagree.
  * docs/SCHEDULE-PAGE.md
  *
- *   team − on leave − off all day = headcount, always.
+ * People: everyone on the team is on leave, off all day or here, always one of the three.
+ * Totals: counted in halves (Michael, Dec 2026). Someone is worth their paid hours over a
+ * full-time day's 8, to the nearest half and never more than 1: a 4:00-8:30 PM shift is 0.5,
+ * and so is somebody who leaves at half day. Attendance and the printout count whole people.
  *
  * Somebody off for part of the day is here. Somebody with no shift is here too (nothing says
  * otherwise) and is listed apart, because the schedule has no row for them. On a day the
  * site doesn't work, only people with something on the schedule are here.
  */
 import { describePto, ptoTypeLabel, type PtoDescription } from './ptoDisplay'
-import { workableSlots, type WorkableSlots } from './workableSlots'
+import { hoursForPtoDay, paidMinutesFullDay } from './paidHours'
+import { workableSlots } from './workableSlots'
+
+const FULL_TIME_HOURS = 8
+/** Paid hours as a person: 8 or more is 1, else to the nearest half. */
+export const asPeople = (hours: number): number => Math.min(1, Math.round((hours / FULL_TIME_HOURS) * 2) / 2)
 
 export interface DayPerson {
   id: string
@@ -19,6 +27,12 @@ export interface DayPerson {
   shiftName: string
   /** Why they're off or away, or the part of the day they're off; '' when here all day. */
   note: string
+  /** Paid hours off that day; 0 on leave, which is counted apart. */
+  hoursOff: number
+  /** Paid hours they're here for. */
+  hoursHere: number
+  /** What they count for in the list they're in: 1, 0.5 or 0. */
+  counts: number
 }
 export interface DayHeadcount {
   team: DayPerson[]
@@ -27,8 +41,8 @@ export interface DayHeadcount {
   here: DayPerson[]
   /** In `here`, with no shift (or one that's switched off). */
   noShift: DayPerson[]
-  /** Working time of everyone here with a shift: what's left after breaks and time off. */
-  shapes: Record<string, WorkableSlots>
+  /** `labor` is `headcount` in hours, exact instead of to the half. */
+  totals: { team: number; onLeave: number; hoursOff: number; headcount: number; labor: number }
 }
 
 export const personName = (e: any): string => `${e.last_name}, ${e.first_name}`
@@ -45,27 +59,38 @@ export function dayHeadcount(day: {
   open: boolean
   hasAssignment: (employeeId: string) => boolean
 }): DayHeadcount {
-  const out: DayHeadcount = { team: [], onLeave: [], offToday: [], here: [], noShift: [], shapes: {} }
+  const out: DayHeadcount = { team: [], onLeave: [], offToday: [], here: [], noShift: [], totals: { team: 0, onLeave: 0, hoursOff: 0, headcount: 0, labor: 0 } }
   for (const e of day.employees) {
     const shift = day.shiftOf(e.id)
     const rows = day.timeOff[e.id] ?? []
     const absences = absencesOf(rows)
-    const shape = shift ? workableSlots(shift, rows) : null
-    const person: DayPerson = { id: e.id, name: personName(e), shiftId: shift?.id ?? null, shiftName: shift?.name ?? 'No shift', note: '' }
+    // No shift set: a full-time day, like the time-off limits count it.
+    const paid = paidMinutesFullDay(shift) / 60
+    const hoursOff = Math.min(paid, rows.reduce((sum, r) => sum + (r.pto_type === 'leave' ? 0 : hoursForPtoDay(r.pto_type, r.start_time, r.end_time, shift)), 0))
+    const person: DayPerson = {
+      id: e.id, name: personName(e), shiftId: shift?.id ?? null, shiftName: shift?.name ?? 'No shift',
+      note: '', hoursOff: 0, hoursHere: 0, counts: asPeople(paid),
+    }
     out.team.push(person)
-    const typeOf = (r: any) => (r ? ptoTypeLabel(r.pto_type) : '')
     if (rows.some((r) => r.pto_type === 'leave')) {
       out.onLeave.push({ ...person, note: 'Leave of absence' })
-    } else if (absences.some((d) => d.allDay) || (shape && absences.length && !shape.free.includes(1))) {
-      out.offToday.push({ ...person, note: typeOf(rows[0]) })
+    } else if (absences.some((d) => d.allDay) || (shift && absences.length && !workableSlots(shift, rows)?.free.includes(1))) {
+      out.offToday.push({ ...person, note: ptoTypeLabel(rows[0]?.pto_type), hoursOff })
     } else if (!day.open && !day.hasAssignment(e.id)) {
       out.offToday.push({ ...person, note: 'Not a working day' })
     } else {
-      const here = { ...person, note: absences.map((d) => (d.label === 'OFF' ? `off ${d.timeText}` : `${d.label.toLowerCase()} ${d.timeText}`)).join(', ') }
+      const here = {
+        ...person, hoursOff, hoursHere: paid - hoursOff, counts: asPeople(paid - hoursOff),
+        note: absences.map((d) => (d.label === 'OFF' ? `off ${d.timeText}` : `${d.label.toLowerCase()} ${d.timeText}`)).join(', '),
+      }
       out.here.push(here)
-      if (shape) out.shapes[e.id] = shape
-      else out.noShift.push(here)
+      if (!shift) out.noShift.push(here)
     }
+  }
+  const sum = (list: DayPerson[], of: 'counts' | 'hoursOff' | 'hoursHere') => Math.round(list.reduce((s, p) => s + p[of], 0) * 100) / 100
+  out.totals = {
+    team: sum(out.team, 'counts'), onLeave: sum(out.onLeave, 'counts'), headcount: sum(out.here, 'counts'),
+    hoursOff: sum([...out.offToday, ...out.here], 'hoursOff'), labor: sum(out.here, 'hoursHere'),
   }
   return out
 }

@@ -41,9 +41,7 @@
           class="mb-2"
           :count="headcount"
           :shifts="scheduleData"
-          :labor-hours="fmtHours(laborHoursAvailable)"
           :unassigned="unassigned"
-          :pto-hours="viewOnly || !ptoUsed ? null : fmtHours(ptoUsed.used)"
           :is-today="scheduleDate === todayISO"
           :view-only="viewOnly"
           :checked-in="checkedIn"
@@ -1141,16 +1139,6 @@ const headcount = computed(() => dayHeadcount({
   hasAssignment,
 }))
 
-/**
- * Labor Hours: the hours people are on the floor that day. Each person's shift minus lunch,
- * breaks and time off (utils/workableSlots.ts, the same rule the builder schedules into).
- */
-const laborHoursAvailable = computed(() => {
-  let slots = 0
-  for (const w of Object.values(headcount.value.shapes)) for (const v of w.free) slots += v
-  return slots / 4
-})
-
 /** Here with nothing on the grid yet. Someone off all day isn't "unassigned". */
 const unassigned = computed(() => headcount.value.here.filter((p) => !hasAssignment(p.id)))
 
@@ -1264,14 +1252,14 @@ const loadPtoUsed = async () => {
 
 /** Behind the ⓘ beside the title. */
 const kpiHelp = computed(() => [
-  viewOnly.value ? 'Team, minus who is off, is the headcount.' : 'Team, minus who is on leave, minus who is off all day, is the headcount.',
-  'Team: everyone on the team that day. Someone hired counts from their start date.',
-  'Headcount: people working that day. Someone off for part of it still counts.',
-  ...(viewOnly.value ? [] : [`PTO hours: paid hours off that day, call-ins included${ptoUsed.value?.cap ? `, of the ${fmtHours(ptoUsed.value.cap)} hours a day the request rules allow` : ''}.`]),
-  'Labor hours: the hours people are on the floor. Their shift, minus lunch, breaks and time off.',
+  'Counted in halves: 8 paid hours is 1, and less goes to the nearest half. The 4:00 to 8:30 PM shift is 0.5, and so is someone who leaves at half day.',
+  `Team: everyone on the team that day, ${viewOnly.value ? '' : 'on leave and '}off included. Someone hired counts from their start date.`,
+  `Hours off: paid hours off that day, call-ins and part days included.${viewOnly.value ? '' : ` Leave has its own tile.${ptoUsed.value?.cap ? ` The request rules allow ${fmtHours(ptoUsed.value.cap)} hours a day.` : ''}`}`,
+  'Headcount: who is left after all time off. Beside it, how many people that is.',
+  'Labor hours: the headcount in hours, exact. Paid breaks are in it, lunch is not.',
   'Unassigned: people working that day with no job yet.',
   'Shifts: the ones with somebody on them. One kept only for shift swaps is not counted.',
-  'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Target Hours are the usual hours set for it in Team Setup.',
+  'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the usual hours set for it in Team Setup.',
 ])
 
 /** Re-read the day's absences after one changes — the rows and the paid hours. */

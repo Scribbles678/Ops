@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadTs } from './load-ts.mjs'
 
-const { dayHeadcount, inBuilding, assignmentAt, absencesOf } = await loadTs('utils/dayHeadcount.ts')
+const { dayHeadcount, asPeople, inBuilding, assignmentAt, absencesOf } = await loadTs('utils/dayHeadcount.ts')
 const { readMark, dueAt } = await loadTs('utils/attendance.ts')
 const eq = assert.equal
 
@@ -26,14 +26,26 @@ test('team − on leave − off = headcount, whatever the day holds', () => {
   })
   assert.deepEqual(sizes(c), [8, 1, 3, 4, 1])
   eq(c.team.length - c.onLeave.length - c.offToday.length, c.here.length)
-  // g works 8 hours; d leaves after 5.5; f comes for 6. Nobody without a shift adds hours.
-  const hours = Object.values(c.shapes).reduce((s, w) => s + w.free.reduce((a, b) => a + b, 0), 0) / 4
-  eq(hours, 8 + 5.5 + 6)
+  // Off: b, c and e 8 each, d 2.5, f 2. Here: d 5.5 (half), f 6 (one), g and the one with no shift 8.
+  assert.deepEqual(c.totals, { team: 8, onLeave: 1, hoursOff: 28.5, headcount: 3.5, labor: 27.5 })
+})
+
+test("Michael's examples: a part-timer is 0.5, and so is someone who leaves at half day", () => {
+  const four = { id: 'four', name: '4pm', start_time: '16:00:00', end_time: '20:30:00' }
+  const forty = Array.from({ length: 40 }, (_, i) => who(`p${i}`, i ? day : four))
+  const a = count(forty)
+  assert.deepEqual([a.totals.team, a.totals.headcount, a.totals.labor, a.here.length], [39.5, 39.5, 39 * 8 + 4.5, 40])
+  const full = Array.from({ length: 40 }, (_, i) => who(`p${i}`))
+  const b = count(full, { p7: [{ pto_type: 'leave_early', start_time: '12:30:00', end_time: null }] })
+  assert.deepEqual([b.totals.team, b.totals.hoursOff, b.totals.headcount, b.totals.labor, b.here.length], [40, 4, 39.5, 316, 40])
+  // To the nearest half, and a 10-hour day is still one person.
+  assert.deepEqual([0, 1.5, 2, 4.5, 5.5, 6, 7, 8, 10].map(asPeople), [0, 0, 0.5, 0.5, 0.5, 1, 1, 1, 1])
 })
 
 test("a day the site doesn't work: only people on the schedule are here", () => {
   const c = count([who('a'), who('b'), who('c')], {}, { open: false, hasAssignment: (id) => id === 'b' })
   assert.deepEqual(sizes(c), [3, 0, 2, 1, 0])
+  assert.deepEqual(c.totals, { team: 3, onLeave: 0, hoursOff: 0, headcount: 1, labor: 8 })
 })
 
 const TZ = 'America/Chicago'

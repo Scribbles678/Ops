@@ -1,38 +1,35 @@
 <!--
-  The Schedule page's cards: Team − On leave − Off today = Today's headcount, then the day's
-  labor hours, who has no job yet and the shifts. Press a card to see the names. Every count
-  is utils/dayHeadcount.ts. A View only account isn't told who is on leave: they're "Off".
+  The Schedule page's tiles: Team, On leave, Hours off, Headcount, Labor hours, Unassigned,
+  Shifts. Press one for the names. Every count is utils/dayHeadcount.ts, in halves. A View only
+  account isn't told who is on leave: their hours are simply off. Colors: Michael's pick, Dec 2026.
 -->
 <template>
   <div>
-    <div class="grid grid-cols-6 gap-2 xl:flex">
-      <template v-for="c in cards" :key="c.label">
-        <span v-if="c.sign" class="hidden self-center text-xl text-gray-600 xl:block" aria-hidden="true">{{ c.sign }}</span>
-        <component
-          :is="c.list ? 'button' : 'div'"
-          :type="c.list ? 'button' : undefined"
-          class="flex min-w-0 flex-col items-start rounded-lg border px-3 py-2 text-left xl:flex-1"
-          :class="[
-            c.main ? 'col-span-6 border-blue-700 bg-blue-700 text-white xl:flex-[1.6]' : 'border-gray-200 bg-white text-gray-900',
-            c.main ? '' : viewOnly && (c.label === 'Team' || c.sign) ? 'col-span-3' : 'col-span-2',
-            c.list ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1' : '',
-            c.list && !c.main ? 'hover:border-blue-600' : '', c.list && c.main ? 'hover:bg-blue-800' : '',
-          ]"
-          @click="c.list && (open = c.label)"
-        >
-          <span class="text-sm" :class="c.main ? '' : 'text-gray-600'">{{ c.label }}</span>
-          <span class="text-2xl font-bold leading-tight">{{ failed && c.needsTimeOff ? '—' : c.value }}</span>
-          <span class="text-[13px]" :class="c.main ? '' : 'text-gray-600'">{{ c.sub }}</span>
-        </component>
-      </template>
+    <div class="grid grid-cols-2 gap-2 xl:flex" :class="viewOnly ? 'sm:grid-cols-3' : 'sm:grid-cols-4'">
+      <component
+        :is="t.list ? 'button' : 'div'"
+        v-for="(t, i) in tiles"
+        :key="t.label"
+        :type="t.list ? 'button' : undefined"
+        class="flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left sm:min-h-[36px] xl:flex-auto"
+        :class="[t.color, t.list ? 'hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1' : '', i === tiles.length - 1 && !viewOnly ? 'col-span-2' : '']"
+        @click="t.list && (open = t.key)"
+      >
+        <span class="text-sm leading-tight">{{ t.label }}<span v-if="t.sub && !failed" class="block text-[13px] xl:ml-1 xl:inline">{{ t.sub }}</span></span>
+        <span class="text-lg font-bold tabular-nums">{{ failed && t.key !== 'team' ? '—' : t.value }}</span>
+      </component>
     </div>
 
-    <UiModal v-if="shown" :title="`${shown.label}: ${shown.list!.length}`" size="lg" close-on-backdrop @close="open = ''">
+    <UiModal v-if="shown" :title="`${shown.label}: ${shown.value}`" size="lg" close-on-backdrop @close="open = ''">
+      <p v-if="shown.key === 'headcount'" class="mb-3 text-sm text-gray-700">{{ people(count.here.length) }}<template v-if="checkedIn !== null">, {{ checkedIn }} checked in so far</template>.</p>
       <p v-if="!shown.list!.length" class="text-sm text-gray-600">Nobody.</p>
       <div v-for="g in groups" :key="g.name" class="mb-3">
-        <h4 class="mb-1 text-sm font-semibold text-gray-900">{{ g.name }} <span class="font-normal text-gray-600">· {{ g.people.length }}</span></h4>
+        <h4 class="mb-1 text-sm font-semibold text-gray-900">{{ g.name }} <span class="font-normal text-gray-600">· {{ people(g.people.length) }}</span></h4>
         <ul class="divide-y divide-gray-200 border-y border-gray-200 text-sm">
-          <li v-for="p in g.people" :key="p.id" class="flex justify-between gap-3 py-1.5"><span>{{ p.name }}</span><span class="text-right text-gray-600">{{ p.note }}</span></li>
+          <li v-for="p in g.people" :key="p.id" class="flex justify-between gap-3 py-1.5">
+            <span>{{ p.name }}</span>
+            <span class="text-right text-gray-600">{{ p.note }}<strong v-if="amount(p)" class="ml-3 text-gray-900">{{ amount(p) }}</strong></span>
+          </li>
         </ul>
       </div>
       <template #footer><button type="button" data-autofocus class="btn-line" @click="open = ''">Close</button></template>
@@ -46,9 +43,7 @@ import type { DayHeadcount, DayPerson } from '~/utils/dayHeadcount'
 const props = defineProps<{
   count: DayHeadcount
   shifts: any[]
-  laborHours: string
   unassigned: DayPerson[]
-  ptoHours: string | null
   isToday: boolean
   viewOnly: boolean
   /** People marked Here at today's stand-ups, once attendance has been taken. */
@@ -58,27 +53,31 @@ const props = defineProps<{
 }>()
 
 const open = ref('')
-const hereOn = (id: string) => props.count.here.filter((p) => p.shiftId === id).length
-const inUse = computed(() => props.shifts.filter((s) => hereOn(s.id)))
+const number = (n: number) => String(Math.round(n * 10) / 10)
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+const inUse = computed(() => props.shifts.filter((s) => props.count.here.some((p) => p.shiftId === s.id)))
 
-interface Card { label: string; value: string | number; sub: string; sign?: string; main?: boolean; list?: DayPerson[]; needsTimeOff?: boolean }
-const cards = computed<Card[]>(() => [
-  { label: 'Team', value: props.count.team.length, sub: 'everyone', list: props.count.team },
-  ...(props.viewOnly ? [] : [{ label: 'On leave', value: props.count.onLeave.length, sub: 'long-term', sign: '−', list: props.count.onLeave, needsTimeOff: true }]),
-  { label: 'Off today', value: props.count.offToday.length, sub: props.ptoHours === null ? 'all day' : `${props.ptoHours} PTO hours`, sign: '−', list: props.count.offToday, needsTimeOff: true },
-  {
-    label: props.isToday ? "Today's headcount" : 'Headcount', value: props.count.here.length, sign: '=', main: true, list: props.count.here, needsTimeOff: true,
-    sub: props.checkedIn !== null ? `${props.checkedIn} checked in so far` : inUse.value.map((s) => `${s.name}: ${hereOn(s.id)}`).join(' · ') || 'nobody',
-  },
-  { label: 'Labor hours', value: props.laborHours, sub: 'on the floor', needsTimeOff: true },
-  { label: 'Unassigned', value: props.unassigned.length, sub: 'no job yet', list: props.unassigned, needsTimeOff: true },
-  { label: props.isToday ? 'Shifts today' : 'Shifts', value: inUse.value.length, sub: `of ${props.shifts.length} set up`, needsTimeOff: true },
-])
+interface Tile { key: string; label: string; value: string; color: string; sub?: string; list?: DayPerson[] }
+const tiles = computed<Tile[]>(() => {
+  const { totals, team, onLeave, offToday, here } = props.count
+  return [
+    { key: 'team', label: 'Team', value: number(totals.team), color: 'bg-gray-200 text-gray-800', list: team },
+    ...(props.viewOnly ? [] : [{ key: 'leave', label: 'On leave', value: number(totals.onLeave), color: 'bg-violet-100 text-violet-800', list: onLeave }]),
+    { key: 'off', label: props.isToday ? 'Hours off today' : 'Hours off', value: number(totals.hoursOff), color: 'bg-red-100 text-red-800', list: [...offToday, ...here].filter((p) => p.hoursOff > 0) },
+    { key: 'headcount', label: 'Headcount', value: number(totals.headcount), sub: `(${people(here.length)})`, color: 'bg-blue-100 text-blue-800', list: here },
+    { key: 'labor', label: 'Labor hours', value: number(totals.labor), color: 'bg-green-100 text-green-800' },
+    { key: 'unassigned', label: 'Unassigned', value: String(props.unassigned.length), color: 'bg-orange-100 text-orange-800', list: props.unassigned },
+    { key: 'shifts', label: 'Shifts', value: String(inUse.value.length), color: 'bg-gray-200 text-gray-800' },
+  ]
+})
 
-const shown = computed(() => cards.value.find((c) => c.label === open.value && c.list) ?? null)
+const shown = computed(() => tiles.value.find((t) => t.key === open.value && t.list) ?? null)
+/** Beside a name: the hours off, or that they count for less than one. */
+const amount = (p: DayPerson): string =>
+  open.value === 'off' ? `${number(p.hoursOff)} h` : open.value !== 'unassigned' && p.counts !== 1 ? number(p.counts) : ''
 /** By shift, in the page's order, then anyone without one. */
 const groups = computed(() => {
-  const list = shown.value?.list ?? []
+  const list = [...(shown.value?.list ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   return [...props.shifts.map((s) => ({ name: s.name, people: list.filter((p) => p.shiftId === s.id) })), { name: 'No shift', people: list.filter((p) => !p.shiftId) }].filter((g) => g.people.length)
 })
 </script>
