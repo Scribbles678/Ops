@@ -279,8 +279,10 @@ const viewOnlyFromScratch = async () => {
   await boss.getByLabel(/^Supplies/).check()
   await create.click()
   await boss.getByText('Lou Looker').waitFor({ timeout: 8000 })
-  await boss.getByRole('button', { name: 'What Lou Looker can do' }).click()
-  say('view only: the i beside them says what they have', await boss.getByRole('dialog').getByText('Supplies, all of Mock DC').isVisible())
+  await boss.locator('tr', { hasText: 'Lou Looker' }).getByRole('button', { name: 'Edit' }).click()
+  say('view only: Edit shows what they have', await boss.getByRole('dialog').getByLabel(/^Supplies/).isChecked() && !(await boss.getByRole('dialog').getByLabel(/^Schedule/).isChecked()))
+  await boss.keyboard.press('Escape')
+  say('one i explains the roles, beside the Role heading', await boss.getByRole('button', { name: 'What each role can do' }).count() === 1)
 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'x-real-ip': `10.70.0.${++people}` } })
   const page = await context.newPage()

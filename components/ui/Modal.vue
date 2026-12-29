@@ -23,7 +23,7 @@
       aria-modal="true"
       :aria-labelledby="titleId"
       class="flex max-h-full w-full min-w-0 flex-col rounded-xl bg-white shadow-2xl"
-      :class="size === 'lg' ? 'max-w-lg' : size === 'sm' ? 'max-w-sm' : 'max-w-md'"
+      :class="size === 'xl' ? 'max-w-4xl' : size === 'lg' ? 'max-w-lg' : size === 'sm' ? 'max-w-sm' : 'max-w-md'"
       @keydown="onKeydown"
       @focusin="onFocusIn"
     >
@@ -47,7 +47,7 @@ const openWindows: symbol[] = []
 const props = withDefaults(defineProps<{
   title: string
   busy?: boolean
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'xl'
   closeOnBackdrop?: boolean
   /** 'top' sits above other windows (a confirm opened from a form). */
   layer?: 'normal' | 'top'

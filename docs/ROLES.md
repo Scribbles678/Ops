@@ -27,9 +27,10 @@ There is no "regular user" any more. The old no-flag account could build schedul
 and edit the team setup; that role was folded into Team Lead / Coordinator when the
 roles were tightened in Sep 2026.
 
-**In the app**, the ⓘ beside a role (Settings → Users, the Create / Edit windows, My account)
-says what it can change, only see, and not open. Its words are in `utils/roleHelp.ts`; keep
-them in step with this page.
+**In the app**, one ⓘ beside the Role heading in Settings → Users compares every role in a
+table (`ROLE_TABLE`); the one on My account says what you can do yourself. Never one on every
+row: Michael found that too much (Dec 2026). The words are in `utils/roleHelp.ts`; keep them in
+step with this page.
 
 ---
 

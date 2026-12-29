@@ -34,7 +34,7 @@
           <dd class="mt-1">
             <span class="inline-flex items-center gap-1">
               <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(role)">{{ roleLabel(role) }}</span>
-              <SettingsRoleHelp v-if="role" :role="role" person="you" :access="role === 'viewer' ? myTeams.map((t) => ({ ...t, pages: t.pages ?? [] })) : null" />
+              <SettingsRoleHelp v-if="role" :role="role" :access="role === 'viewer' ? myTeams.map((t) => ({ ...t, pages: t.pages ?? [] })) : null" />
             </span>
             <p v-if="role" class="mt-1 text-xs text-gray-500">{{ roleDescription }}</p>
             <p v-else class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">

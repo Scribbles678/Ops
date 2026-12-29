@@ -2,7 +2,7 @@
   <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="users-title">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 id="users-title" class="flex items-center gap-1 text-lg font-semibold text-gray-900">User accounts <SettingsRoleHelp /></h2>
+        <h2 id="users-title" class="text-lg font-semibold text-gray-900">User accounts</h2>
         <p class="mt-1 text-sm text-gray-500">
           {{ isSuperAdmin ? "Every team's accounts." : `${ownTeamName || 'Your team'}'s accounts.` }}
           People sign in with their email; nothing is emailed to them, so pass on the password you set.
@@ -50,7 +50,7 @@
           <tr>
             <th scope="col" class="px-4 py-3">Name</th>
             <th v-if="isSuperAdmin" scope="col" class="px-4 py-3">Team</th>
-            <th scope="col" class="px-4 py-3">Role</th>
+            <th scope="col" class="px-4 py-3"><span class="inline-flex items-center gap-1">Role <SettingsRoleCompare /></span></th>
             <th scope="col" class="px-4 py-3">Status</th>
             <th scope="col" class="px-4 py-3">Last signed in</th>
             <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
@@ -80,10 +80,7 @@
               </div>
             </td>
             <td class="whitespace-nowrap px-4 py-3">
-              <span class="inline-flex items-center gap-1">
-                <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(roleOf(u))">{{ roleLabel(roleOf(u)) }}</span>
-                <SettingsRoleHelp :role="roleOf(u)" :person="nameOf(u)" :access="roleOf(u) === 'viewer' ? u.view_access : null" />
-              </span>
+              <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(roleOf(u))">{{ roleLabel(roleOf(u)) }}</span>
             </td>
             <td class="whitespace-nowrap px-4 py-3">
               <span
@@ -138,7 +135,7 @@
           <p v-else id="new-user-team" class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">{{ ownTeamName || 'Your team' }}</p>
         </div>
         <div>
-          <span class="mb-1 flex items-center gap-1 text-sm font-medium text-gray-700"><label for="new-user-role">Role</label><SettingsRoleHelp :role="createForm.role" /></span>
+          <label for="new-user-role" class="mb-1 block text-sm font-medium text-gray-700">Role</label>
           <select id="new-user-role" v-model="createForm.role" class="w-full rounded-md border border-gray-300 px-3 py-2">
             <option value="" disabled>Pick a role…</option>
             <option v-for="r in assignableRoles" :key="r.key" :value="r.key">{{ r.label }}</option>
@@ -181,7 +178,7 @@
           <p v-else id="edit-user-team" class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">{{ editing.team?.name || 'Your team' }}</p>
         </div>
         <div>
-          <span class="mb-1 flex items-center gap-1 text-sm font-medium text-gray-700"><label for="edit-user-role">Role</label><SettingsRoleHelp :role="editForm.role" /></span>
+          <label for="edit-user-role" class="mb-1 block text-sm font-medium text-gray-700">Role</label>
           <select
             id="edit-user-role"
             v-model="editForm.role"

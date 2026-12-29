@@ -20,7 +20,7 @@
     </button>
     <!-- In the page's body, not where the icon sits: a table cell's or a form's styles don't belong in it. -->
     <Teleport to="body">
-    <UiModal v-if="open" :title="title" size="lg" layer="top" close-on-backdrop @close="open = false">
+    <UiModal v-if="open" :title="title" :size="size" layer="top" close-on-backdrop @close="open = false">
       <div class="space-y-2 text-sm text-gray-700">
         <slot>
           <template v-for="(line, i) in how" :key="i">
@@ -51,10 +51,11 @@
 <script setup lang="ts">
 import type { HelpLine } from '~/utils/siteMetricsHelp'
 
-withDefaults(defineProps<{ title: string; how?: readonly HelpLine[]; numbers?: string[]; numbersTitle?: string }>(), {
+withDefaults(defineProps<{ title: string; how?: readonly HelpLine[]; numbers?: string[]; numbersTitle?: string; /** xl: for a table. */ size?: 'lg' | 'xl' }>(), {
   how: () => [],
   numbers: () => [],
   numbersTitle: 'This period',
+  size: 'lg',
 })
 const emit = defineEmits<{ opened: [] }>()
 const open = ref(false)

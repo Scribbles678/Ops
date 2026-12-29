@@ -22,7 +22,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
    (iPhones zoom in on less). The classes do both.
 6. **Few words.** One short line under a title at most. How something is worked out goes
    behind the ⓘ (`UiHelpButton`). No sentence that repeats what the screen already shows.
-   The ⓘ is the only way this app explains something: the same icon, beside the title,
+   The ⓘ is the only way this app explains something: the same icon, once, beside the title,
    number or box it's about, opening the same window. Never a hover tooltip (a tablet has
    no hover), a "Learn more" link or another icon.
 7. **Plain words.** "Minimum order", not MoQ. "Counted in", not UofM. "Expected", not ETA.
@@ -54,7 +54,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
 | `PrintSheet` | a printed page: only its slot, letter landscape, `one-page` to shrink a near fit. Never says why someone is off | Schedule, PTO calendar |
 | `UiHolidayBadge` | a holiday on any calendar: a dark strip with its name; `short` says "Holiday" on a phone | Staffing Outlook, PTO Calendar |
-| `SettingsRoleHelp` | the ⓘ beside a role: what it can change, only see, and not open | Settings › Users |
+| `SettingsRoleCompare` | the ⓘ beside the Role heading: every role side by side, in one table | Settings › Users |
 | `.panel` | white box, gray border, no shadow | |
 | `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
 | `.field` `.field-label` `.form-error` | boxes, their labels, a window's error | |

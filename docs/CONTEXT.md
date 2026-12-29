@@ -95,7 +95,8 @@ scheduling-app-v2/
 │   │   ├── AccountTab.vue     #   My account — details, password, the team switcher
 │   │   ├── ExtraTeamsField.vue #  "More teams" in Create / Edit user (Super Admin only)
 │   │   ├── ViewAccessField.vue #  View only: site, team and a tick per page, in the same windows
-│   │   ├── RoleHelp.vue       #   the ⓘ beside a role (utils/roleHelp.ts)
+│   │   ├── RoleCompare.vue    #   the ⓘ beside Users' Role heading: every role side by side
+│   │   ├── RoleHelp.vue       #   the ⓘ beside your own role on My account (utils/roleHelp.ts)
 │   │   ├── RequestRulesTab.vue #  Request rules (one Save, all or nothing; leaving with
 │   │   │                      #   unsaved edits asks) + blocked dates (upcoming first)
 │   │   ├── UsersTab.vue       #   accounts: search, team filter, last signed in

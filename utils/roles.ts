@@ -29,7 +29,7 @@ export type Role = 'super_admin' | 'site_manager' | 'supervisor' | 'team_lead' |
  */
 export type ViewPage = 'schedule' | 'staffing_outlook' | 'supplies' | 'site_metrics'
 export const VIEW_PAGES: readonly { key: ViewPage; label: string; description: string; site: boolean }[] = [
-  { key: 'schedule', label: 'Schedule', description: "The day's schedule and hours by job. Time off shows only as Off.", site: false },
+  { key: 'schedule', label: 'Schedule', description: "Any day's schedule and hours by job, for this team. Time off shows only as Off.", site: false },
   { key: 'staffing_outlook', label: 'Staffing Outlook', description: 'How well staffed the coming weeks look', site: false },
   { key: 'supplies', label: 'Supplies', description: 'Stock, counts, orders and reports, prices included', site: true },
   { key: 'site_metrics', label: 'Site Metrics', description: 'Staffing and absence totals, no names', site: true },
