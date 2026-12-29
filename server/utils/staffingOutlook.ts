@@ -270,6 +270,7 @@ export async function getStaffingOutlook(
     for (const emp of prepared.employees) for (let s = 0; s < SLOTS_PER_DAY; s++) if (emp.free[s] === 1) floorAt[s] = (floorAt[s] ?? 0) + 1
     const result = runEngine({
       employees: prepared.employees, functions: prepared.functions, preferred: prepared.preferred, requiredPins: prepared.requiredPins,
+      untangle: false, // only who does what, which this page doesn't show
     })
     const counts = new Uint8Array(SLOTS_PER_DAY)
     const needAt = new Int16Array(SLOTS_PER_DAY)
@@ -303,7 +304,15 @@ export async function getStaffingOutlook(
   /** The first day's normal-day run: the standing gaps, and the every-day training gaps. */
   let firstUsual: { run: DayRun; date: string; present: Set<string> } | null = null
 
-  const outDays: OutlookDay[] = days.map((d) => {
+  /** The normal-day run, kept: it only differs between days when the people or the swaps do. */
+  const normalDays = new Map<string, DayRun>()
+  const normalDay = (people: any[], swapped: Record<string, string | null>): DayRun => {
+    const key = JSON.stringify([people.map((e: any) => e.id), swapped])
+    if (!normalDays.has(key)) normalDays.set(key, runDay(people, {}, swapped))
+    return normalDays.get(key)!
+  }
+
+  const outlookDay = (d: string): OutlookDay => {
     const people = employees.filter((e: any) => onBooks(e, d)).map((e: any) => ({ ...e, is_active: true }))
     const present = new Set(people.map((e: any) => e.id))
     const ptoByEmployee: Record<string, any[]> = {}
@@ -313,8 +322,8 @@ export async function getStaffingOutlook(
     const swapped: Record<string, string | null> = {}
     for (const s of swapsByDay.get(d) ?? []) if (s.swapped_shift_id) swapped[s.employee_id] = s.swapped_shift_id
 
-    const run = runDay(people, ptoByEmployee, swapped)
-    const usual = runDay(people, {}, swapped)
+    const usual = normalDay(people, swapped)
+    const run = Object.keys(ptoByEmployee).length ? runDay(people, ptoByEmployee, swapped) : usual
     if (!firstUsual) firstUsual = { run: usual, date: d, present }
 
     // What time off adds, every 15 minutes.
@@ -426,7 +435,13 @@ export async function getStaffingOutlook(
       trainingGaps,
       summary,
     }
-  })
+  }
+  const outDays: OutlookDay[] = []
+  for (const d of days) {
+    outDays.push(outlookDay(d))
+    // A quarter is some 65 builds. Let the server answer everyone else between them.
+    await new Promise((next) => setImmediate(next))
+  }
 
   // ---- the gap a normal day leaves, with everyone in -------------------------------------
   const activeNow = employees.filter((e: any) => e.is_active)

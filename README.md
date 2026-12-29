@@ -5,7 +5,7 @@ A web-based scheduling application for distribution center operations. Built wit
 ## Features
 
 - **Daily Schedule Management** - Visual grid editor for employee assignments with 15-minute granularity
-- **Automated Schedule Builder** - Generates the day from staffing targets, training, shifts, required assignments, approved PTO and shift swaps. Deterministic (no LLM, no solver): 96 x 15-minute slots, a cost function over every candidate, pre-flight feasibility, per-gap explanations, and a business-priority matrix (`staffing_priority`) deciding which functions go short first. Targets are a minimum, so surplus labour is deployed (with per-function caps and overflow sinks) rather than parked. It asks before replacing a day that already has a schedule, and names any required assignment it could not place
+- **Automated Schedule Builder** - Generates the day from staffing targets, training, shifts, required assignments, approved PTO and shift swaps. Deterministic (no LLM, no solver): 96 x 15-minute slots, a cost function over every candidate, pre-flight feasibility, per-gap explanations, then a pass over the finished day that splits each full day between two jobs, changing at a break or lunch. Targets are a minimum, so surplus labour is deployed (with per-function caps and overflow sinks) rather than parked. It asks before replacing a day that already has a schedule, and names any required assignment it could not place
 - **Training Matrix** - Team Setup tab: how many people trained on each job are on shift each hour, against a per-job training target (hours below it show red)
 - **Employee Overview** - Per-employee page: hours by function, PTO usage, attendance points (half or full, per date), rolling picking-error trend, and performance notes for reviews
 - **Change Log** - Read-only audit of every manual change to a person's record (request approvals/rejections/deletions, hand-entered time off, attendance points, notes, errors) with who did it — for Supervisors, on the PTO Calendar and the Employee Overview
@@ -159,7 +159,7 @@ scheduling-app-v2/
 │   ├── ptoDisplay.ts         # Single source for reading/displaying a pto_days row
 │   ├── requestDisplay.ts     # Single source for labelling a schedule_requests row
 │   ├── localDate.ts          # "Today" as a local calendar date (never UTC)
-│   └── scheduleEngineV2/     # The schedule engine (types, slots, prepare, engine)
+│   └── scheduleEngineV2/     # The schedule engine (types, slots, prepare, engine, smooth)
 ├── sql-schema/
 │   ├── setup.sql             # Full database schema (applied once on empty DB)
 │   ├── migrations/           # 001–047 incremental migrations (applied on boot; no 009)
@@ -168,6 +168,7 @@ scheduling-app-v2/
 │   ├── seed-first-user.js    # Create initial admin account
 │   ├── seed-test-data.js     # 50-person demo team (local only; --reset is destructive)
 │   ├── sim-builder.mjs       # Engine harness (real engine, real data, quality metrics)
+│   ├── seed-builder-mock.mjs # A 45-person team for testing the builder (local only; --clear)
 │   ├── seed-pto-mock.mjs     # Mock PTO data for the calendar (local dev; --clear removes it)
 │   ├── seed-supplies-mock.mjs # A mock Supplies site with 26 weeks of work (local only)
 │   ├── check.mjs             # npm run check: every automatic check, in one command
@@ -203,7 +204,7 @@ Core tables:
 | `team_settings` | Per-team configuration (request-rule limits) |
 | `team_blocked_dates` | Dates that auto-reject PTO/leave-early requests |
 | `employees` | Employee records (name, shift, active status, UPI) |
-| `job_functions` | Job roles with colors, headcount caps, surplus overflow, staffing priority, training target |
+| `job_functions` | Job roles with colors, headcount caps, surplus overflow, training target |
 | `employee_training` | Which employees are trained for which functions (junction table) |
 | `shifts` | Shift definitions with break/lunch times |
 | `schedule_assignments` | Daily employee-to-function assignments |
@@ -227,8 +228,8 @@ Core tables:
 One deterministic pipeline (not an LLM, no solver) —
 [utils/scheduleEngineV2/](utils/scheduleEngineV2/), driven by
 [composables/useScheduleBuilderV2.ts](composables/useScheduleBuilderV2.ts):
-96 x 15-minute slots, cost-function placement, per-gap explanations, and a
-business-priority matrix, launched from the Automated Schedule Builder card on the
+96 x 15-minute slots, cost-function placement, per-gap explanations, and a pass that
+splits full days between two jobs at a break, launched from the Automated Schedule Builder card on the
 Create Schedule page.
 
 > Two earlier engines are gone: "V1" (deleted Aug 2026) and a "period engine", the
@@ -241,7 +242,7 @@ reported rather than suppressed.
 
 Inputs: `staffing_targets` + `employee_training` + `preferred_assignments` +
 `shifts` (with lunch/break times) + `job_functions` (incl. `max_headcount`,
-`surplus_overflow`, `staffing_priority`) + `pto_days` and `shift_swaps` for the
+`surplus_overflow`) + `pto_days` and `shift_swaps` for the
 target date.
 
 Outputs: `{ schedule, actions, warnings, errors, gaps, overTarget }` — reviewed in a

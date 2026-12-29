@@ -126,11 +126,6 @@
                     >
                       {{ jobFunction.name }}
                       <span
-                        v-if="(jobFunction.staffing_priority ?? 3) !== 3"
-                        :class="priorityBadgeClass(jobFunction.staffing_priority)"
-                        class="px-1.5 py-0.5 rounded text-[11px] font-medium"
-                      >{{ priorityLabel(jobFunction.staffing_priority) }}</span>
-                      <span
                         v-if="!isActive(jobFunction)"
                         class="px-1.5 py-0.5 rounded text-[11px] font-medium bg-gray-200 text-gray-600"
                       >Inactive</span>
@@ -392,21 +387,6 @@
         <!-- What the Automated Schedule Builder does with this job. -->
         <div class="space-y-4 border-t border-gray-200 pt-4">
           <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Schedule builder</p>
-          <div>
-            <label for="jobFunction_priority" class="block text-sm font-medium text-gray-700 mb-1">Staffing priority</label>
-            <select
-              id="jobFunction_priority"
-              v-model.number="jobForm.staffing_priority"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option :value="1">1 — Critical (fill first)</option>
-              <option :value="2">2 — High</option>
-              <option :value="3">3 — Normal</option>
-              <option :value="4">4 — Low</option>
-              <option :value="5">5 — Optional (drop first)</option>
-            </select>
-            <p class="text-xs text-gray-500 mt-1">When there aren't enough people for every job, higher priorities are filled first.</p>
-          </div>
           <div>
             <label for="jobFunction_max" class="block text-sm font-medium text-gray-700 mb-1">Max people at once</label>
             <input
@@ -835,18 +815,6 @@ const orderedJobFunctions = computed(() => activeFirst(jobFunctions.value))
 const orderedShifts = computed(() => activeFirst(shifts.value))
 const activeJobFunctions = computed(() => jobFunctions.value.filter(isActive))
 
-const PRIORITY_LABELS: Record<number, string> = {
-  1: 'Priority 1 · Critical',
-  2: 'Priority 2 · High',
-  4: 'Priority 4 · Low',
-  5: 'Priority 5 · Optional'
-}
-
-const priorityLabel = (p: number | null | undefined) => PRIORITY_LABELS[p ?? 3] ?? ''
-
-const priorityBadgeClass = (p: number | null | undefined) =>
-  (p ?? 3) <= 2 ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600'
-
 /** "07:00:00" → "7:00 AM". */
 const clockTime = (t: string | null | undefined): string => {
   if (!t) return ''
@@ -1014,7 +982,6 @@ interface JobForm {
   wasActive: boolean
   name: string
   color_code: string
-  staffing_priority: number
   max_headcount: number | '' | null // v-model.number leaves a cleared box as ''
   surplus_overflow: boolean
   is_active: boolean
@@ -1063,7 +1030,6 @@ const openAddJob = () => openJobForm({
   wasActive: true,
   name: '',
   color_code: '#3B82F6',
-  staffing_priority: 3,
   max_headcount: null,
   surplus_overflow: false,
   is_active: true
@@ -1074,7 +1040,6 @@ const openEditJob = (jobFunction: any) => openJobForm({
   wasActive: isActive(jobFunction),
   name: jobFunction.name,
   color_code: jobFunction.color_code,
-  staffing_priority: jobFunction.staffing_priority ?? 3,
   max_headcount: jobFunction.max_headcount ?? null,
   surplus_overflow: jobFunction.surplus_overflow ?? false,
   is_active: isActive(jobFunction)
@@ -1109,7 +1074,6 @@ const submitJobForm = async () => {
   const body: Record<string, unknown> = {
     name,
     color_code: f.color_code,
-    staffing_priority: f.staffing_priority,
     max_headcount: max,
     surplus_overflow: f.surplus_overflow
   }
