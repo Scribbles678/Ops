@@ -263,7 +263,8 @@ test('what a battery bar stands for: a Supervisor picks it, and it is only for t
 })
 
 test('a min too low for the vendor suggests a better one', { skip }, async () => {
-  ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 100 }))
+  // Less than one day's use: the deliveries above make the lead time one day on a weekday, longer on a weekend.
+  ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 99 }))
   // Enough for the vendor's lead time plus the five working days between counts, at 100 a day.
   const s = await outlook('Shipper')
   eq(s.min_suggested, 100 * (s.lead_time.days + 5))
