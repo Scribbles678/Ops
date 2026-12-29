@@ -94,6 +94,14 @@ There is **no SSH/PM2 and no unit tests** here. Changes reach prod only via git 
 - Never use `--no-verify`. If the hook is silent in your clone, turn it on: `git config core.hooksPath .githooks`.
 - A new part of the app gets a document, a row in the table above and in `docs/README.md`, and a line in `AREAS` in `scripts/check-docs.mjs`.
 
+### 7. Finished work goes to `main`
+**There is one branch: `main`** (Michael, Dec 2026). No feature branches on GitHub, and nothing left waiting on one.
+- When Michael has approved the work and `npm run check` passes, commit it and push to `main`. Don't ask again. Not approved or not passing: it isn't pushed anywhere.
+- `git fetch` and merge `origin/main` first, then check what you push. Never force-push `main`.
+- Several sessions work here at once. If the main folder holds someone else's unsaved work, build in a worktree beside it, but push with `git push origin HEAD:main`; its local branch is scratch and never goes to GitHub.
+- After pushing, bring the main folder up to date (`git pull --ff-only` there): his dev app runs from it. If unsaved work stops that, say whose.
+- `main` here is his development GitHub. It reaches real users only when he pulls it into the organization's.
+
 *These guidelines are working if: fewer unrequested changes in diffs, fewer rewrites from overcomplication, and clarifying questions arrive before implementation rather than after a bad deploy.*
 
 ---

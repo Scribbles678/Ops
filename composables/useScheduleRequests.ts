@@ -74,6 +74,8 @@ export const useScheduleRequests = () => {
     original_shift_id?: string | null
     requested_shift_id?: string | null
     notes?: string | null
+    /** Supervisors and above: approve it although the rules refuse it. */
+    override?: boolean
   }): Promise<SubmitResult> => {
     loading.value = true
     error.value = null

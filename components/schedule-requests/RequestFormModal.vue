@@ -147,6 +147,10 @@
             :rule-results="submitResult.ruleResults"
             :rejection-reason="submitResult.request.rejection_reason"
           />
+          <template v-if="mayOverride && submitResult.status === 'rejected'">
+            <p v-if="submitError" role="alert" class="form-error mt-3">{{ submitError }}</p>
+            <button type="button" class="btn-main mt-3 w-full" :disabled="submitting" @click="approveAnyway">{{ submitting ? 'Approving…' : 'Approve anyway' }}</button>
+          </template>
           <button
             @click="resetForm"
             class="mt-3 w-full px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 text-sm"
@@ -193,7 +197,7 @@
                 :key="day.date"
                 class="text-center rounded-md py-2 px-1.5 transition-colors border"
                 :class="[
-                  !day.eligible
+                  !mayPick(day)
                     ? 'bg-gray-100 border-gray-300 cursor-not-allowed opacity-70'
                     : form.request_date === day.date
                       ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-300 cursor-pointer'
@@ -203,7 +207,7 @@
                 :title="day.eligible
                   ? `${day.used}h of ${day.cap}h used`
                   : `${day.ineligibleReason} — ${day.used}h of ${day.cap}h used`"
-                @click="day.eligible ? (form.request_date = day.date) : null"
+                @click="mayPick(day) ? (form.request_date = day.date) : null"
               >
                 <div class="text-[11px] text-gray-500">{{ day.dayName }}</div>
                 <div class="text-base font-semibold leading-tight" :class="[
@@ -286,7 +290,7 @@
               {{ closedDateMessage }}
             </div>
             <div v-if="selectedDateBlock" class="mt-2 bg-red-50 border border-red-200 rounded-md p-2 text-xs text-red-700">
-              <strong>Date is blocked.</strong> Requests for this date will be auto-rejected.
+              <strong>Date is blocked.</strong> {{ mayOverride ? 'You can approve it anyway after you submit it.' : 'Requests for this date will be auto-rejected.' }}
               <span v-if="selectedDateBlock.reason">Reason: {{ selectedDateBlock.reason }}</span>
             </div>
           </div>
@@ -493,6 +497,10 @@
               Submit {{ availableDates.length }} available day<span v-if="availableDates.length !== 1">s</span>
             </button>
           </div>
+          <!-- Supervisors and above: the days only the limits refuse, too. -->
+          <button v-if="mayOverride && overridableDates.length" type="button" class="btn-line mt-3 w-full" :disabled="submitting" @click="approveRangeAnyway">
+            Approve {{ availableDates.length + overridableDates.length === 1 ? 'that day' : `${availableDates.length + overridableDates.length === rangePreview.results.length ? 'all ' : ''}${availableDates.length + overridableDates.length} days` }} anyway
+          </button>
         </div>
       </div>
     </div>
@@ -502,6 +510,7 @@
 <script setup lang="ts">
 import { isWorkingDay, closedDayMessage, type WeekendKey } from '~/utils/requestRuleSettings'
 import type { SubmitResult } from '~/composables/useScheduleRequests'
+import { canManageTeam } from '~/utils/roles'
 import { requestTypeLabel, requestTimeLabel, TIME_OFF_REQUEST_TYPES } from '~/utils/requestDisplay'
 
 // --- New request / Check my requests -----------------------------------------
@@ -545,10 +554,15 @@ const emit = defineEmits<{
   submitted: [result: SubmitResult]
 }>()
 
-const { submitRequest } = useScheduleRequests()
+const { submitRequest, overrideRequest } = useScheduleRequests()
 
 const { user, login: authLogin, fetchCurrentUser } = useAuth()
 const route = useRoute()
+
+/** Supervisors and above may go over the limits; never on the wall board, whoever is signed in there. */
+const mayOverride = computed(() => canManageTeam(user.value) && route.path !== '/display')
+/** A day in the week strip that can be clicked: open for requests, or refused only by a limit this person may go over. */
+const mayPick = (day: any) => day.eligible || (mayOverride.value && day.open !== false && !day.isPast)
 
 const employees = ref<any[]>([])
 const shifts = ref<any[]>([])
@@ -614,6 +628,8 @@ interface RangePreviewRow {
   requestedHours: number
   cap: number
   usedHours: number
+  /** Refused only by the limits: a Supervisor or above may approve it anyway. */
+  overridable: boolean
 }
 interface RangePreview {
   results: RangePreviewRow[]
@@ -749,7 +765,8 @@ const datesToSubmit = (): string[] => {
   return out
 }
 
-const buildBody = (date: string) => ({
+const buildBody = (date: string, override = false) => ({
+  override: override || undefined,
   employee_id: form.value.employee_id,
   request_type: form.value.request_type,
   request_date: date,
@@ -762,11 +779,11 @@ const buildBody = (date: string) => ({
 })
 
 // Actually submit a list of dates, one request per day.
-const runSubmit = async (dates: string[]) => {
+const runSubmit = async (dates: string[], override = false) => {
   submitting.value = true
   try {
     if (dates.length === 1) {
-      const result = await submitRequest(buildBody(dates[0]))
+      const result = await submitRequest(buildBody(dates[0], override))
       submitResult.value = result
       emit('submitted', result)
       return
@@ -776,7 +793,7 @@ const runSubmit = async (dates: string[]) => {
     let last = null
     for (const d of dates) {
       try {
-        const r = await submitRequest(buildBody(d))
+        const r = await submitRequest(buildBody(d, override))
         results.push({ date: d, status: r.status, reason: r.request.rejection_reason })
         last = r
       } catch (e: any) {
@@ -846,6 +863,31 @@ const confirmAvailableOnly = async () => {
   const dates = availableDates.value
   rangePreview.value = null
   if (dates.length) await runSubmit(dates)
+}
+
+/** The days the limits refuse and nothing else: not a day already off, a leave, or one the site doesn't work. */
+const overridableDates = computed(() => (rangePreview.value?.results ?? []).filter((r) => r.overridable).map((r) => r.date))
+const approveRangeAnyway = async () => {
+  const dates = [...availableDates.value, ...overridableDates.value].sort()
+  rangePreview.value = null
+  await runSubmit(dates, true)
+}
+
+/** One day that was just refused: approve that same request. */
+const approveAnyway = async () => {
+  const refused = submitResult.value
+  if (!refused) return
+  submitting.value = true
+  submitError.value = null
+  try {
+    const request = await overrideRequest(refused.request.id, { status: 'approved' })
+    submitResult.value = { ...refused, request, status: 'approved' }
+    emit('submitted', submitResult.value)
+  } catch (e: any) {
+    submitError.value = e.data?.message || e.message || 'Not approved'
+  } finally {
+    submitting.value = false
+  }
 }
 
 const cancelRange = () => {
