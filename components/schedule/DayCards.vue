@@ -1,22 +1,24 @@
 <!--
   The Schedule page's tiles: Team, On leave, Hours off, Headcount, Labor hours, Unassigned,
   Shifts. Press one for the names. Every count is utils/dayHeadcount.ts, in halves. A View only
-  account isn't told who is on leave: their hours are simply off. Colors: Michael's pick, Dec 2026.
+  account isn't told who is on leave: their hours are simply off. One slim white bar, only the
+  headcount in blue: Michael's pick, Dec 2026, after big cards and soft colors.
 -->
 <template>
   <div>
-    <div class="grid grid-cols-2 gap-2 xl:flex" :class="viewOnly ? 'sm:grid-cols-3' : 'sm:grid-cols-4'">
+    <!-- One white bar. The lines between the numbers are the gray behind it, so they stay right when it wraps. -->
+    <div class="grid grid-cols-4 gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 md:flex">
       <component
         :is="t.list ? 'button' : 'div'"
         v-for="(t, i) in tiles"
         :key="t.label"
         :type="t.list ? 'button' : undefined"
-        class="flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left sm:min-h-[36px] xl:flex-auto"
-        :class="[t.color, t.list ? 'hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1' : '', i === tiles.length - 1 && !viewOnly ? 'col-span-2' : '']"
+        class="flex min-w-0 flex-col items-start bg-white px-2 py-1.5 text-left sm:px-3 md:flex-1 xl:px-4"
+        :class="[t.key === 'headcount' ? 'md:flex-[1.5]' : '', t.list ? 'hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600' : '', i === tiles.length - 1 ? (viewOnly ? 'max-md:col-span-3' : 'max-md:col-span-2') : '']"
         @click="t.list && (open = t.key)"
       >
-        <span class="text-sm leading-tight">{{ t.label }}<span v-if="t.sub && !failed" class="block text-[13px] xl:ml-1 xl:inline">{{ t.sub }}</span></span>
-        <span class="text-lg font-bold tabular-nums">{{ failed && t.key !== 'team' ? '—' : t.value }}</span>
+        <span class="text-xl font-bold leading-7 tabular-nums" :class="t.key === 'headcount' ? 'text-blue-700' : 'text-gray-900'">{{ failed && t.key !== 'team' ? '—' : t.value }}</span>
+        <span class="text-xs leading-tight sm:text-[13px]" :class="t.key === 'headcount' ? 'font-semibold text-gray-900' : 'text-gray-600'">{{ t.label }}<span v-if="t.sub && !failed" class="block font-normal text-gray-600 xl:ml-1 xl:inline">{{ t.sub }}</span></span>
       </component>
     </div>
 
@@ -57,17 +59,17 @@ const number = (n: number) => String(Math.round(n * 10) / 10)
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const inUse = computed(() => props.shifts.filter((s) => props.count.here.some((p) => p.shiftId === s.id)))
 
-interface Tile { key: string; label: string; value: string; color: string; sub?: string; list?: DayPerson[] }
+interface Tile { key: string; label: string; value: string; sub?: string; list?: DayPerson[] }
 const tiles = computed<Tile[]>(() => {
   const { totals, team, onLeave, offToday, here } = props.count
   return [
-    { key: 'team', label: 'Team', value: number(totals.team), color: 'bg-gray-200 text-gray-800', list: team },
-    ...(props.viewOnly ? [] : [{ key: 'leave', label: 'On leave', value: number(totals.onLeave), color: 'bg-violet-100 text-violet-800', list: onLeave }]),
-    { key: 'off', label: props.isToday ? 'Hours off today' : 'Hours off', value: number(totals.hoursOff), color: 'bg-red-100 text-red-800', list: [...offToday, ...here].filter((p) => p.hoursOff > 0) },
-    { key: 'headcount', label: 'Headcount', value: number(totals.headcount), sub: `(${people(here.length)})`, color: 'bg-blue-100 text-blue-800', list: here },
-    { key: 'labor', label: 'Labor hours', value: number(totals.labor), color: 'bg-green-100 text-green-800' },
-    { key: 'unassigned', label: 'Unassigned', value: String(props.unassigned.length), color: 'bg-orange-100 text-orange-800', list: props.unassigned },
-    { key: 'shifts', label: 'Shifts', value: String(inUse.value.length), color: 'bg-gray-200 text-gray-800' },
+    { key: 'team', label: 'Team', value: number(totals.team), list: team },
+    ...(props.viewOnly ? [] : [{ key: 'leave', label: 'On leave', value: number(totals.onLeave), list: onLeave }]),
+    { key: 'off', label: props.isToday ? 'Hours off today' : 'Hours off', value: number(totals.hoursOff), list: [...offToday, ...here].filter((p) => p.hoursOff > 0) },
+    { key: 'headcount', label: 'Headcount', value: number(totals.headcount), sub: `(${people(here.length)})`, list: here },
+    { key: 'labor', label: 'Labor hours', value: number(totals.labor) },
+    { key: 'unassigned', label: 'Unassigned', value: String(props.unassigned.length), list: props.unassigned },
+    { key: 'shifts', label: 'Shifts', value: String(inUse.value.length) },
   ]
 })
 

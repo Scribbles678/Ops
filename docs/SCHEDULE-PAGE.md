@@ -10,6 +10,8 @@ what View only accounts see here is [ROLES.md](./ROLES.md).
 Team, On leave, Hours off, Headcount, Labor hours, Unassigned, Shifts. `utils/dayHeadcount.ts` puts
 every person in exactly one of on leave, off all day or here, and the tiles, the numbers beside each
 shift, the attendance lists and the printout all read it. Press a tile for the names.
+They are one slim white bar with only the headcount in blue: Michael tried big cards and soft
+colors first and didn't want either.
 
 **Counted in halves** (Michael, Dec 2026). A person counts for their paid hours over 8, to the
 nearest half, never more than 1: the 4:00-8:30 PM shift is 0.5, so is leaving at half day, and
