@@ -82,11 +82,12 @@ test('the schedule says Off and its hours, never why, and nothing private', { sk
 
 test('the outlook names who is off, not who is on leave', { skip }, async () => {
   // Five weeks, so there are always working days in it: one person on leave all through, one called in.
+  // From yesterday: in the evening the database (UTC) is already a day ahead of the site.
   const [job] = await sql('SELECT id FROM job_functions WHERE team_id = $1', [a.teamId])
   await db.query("INSERT INTO staffing_targets (team_id, job_function_id, hour_start, headcount) VALUES ($1, $2, '08:00', 9)", [a.teamId, job.id])
   const people = Object.fromEntries((await sql('SELECT last_name, id FROM employees WHERE team_id = $1', [a.teamId])).map((e) => [e.last_name, e.id]))
   await db.query("INSERT INTO employee_leaves (employee_id, team_id, start_date) VALUES ($1, $2, '2026-11-02')", [people.Awaylong, a.teamId])
-  await db.query("INSERT INTO pto_days (employee_id, team_id, pto_date, pto_type) SELECT $1, $2, d::date, 'call_in' FROM generate_series(now()::date, now()::date + 70, '1 day') d", [people.Calledin, a.teamId])
+  await db.query("INSERT INTO pto_days (employee_id, team_id, pto_date, pto_type) SELECT $1, $2, d::date, 'call_in' FROM generate_series(now()::date - 1, now()::date + 70, '1 day') d", [people.Calledin, a.teamId])
   const lead = JSON.stringify(ok(await (await as(a.lead))('GET', '/api/staffing-outlook')))
   assert.ok(/On leave/.test(lead) && /Call-in/.test(lead), 'a Team Lead is told, so there is something to hide')
   await tick(a.viewer, a.teamId, ['staffing_outlook'])
