@@ -45,7 +45,7 @@
           <select id="supply-bar-weeks" class="field sm:w-44" :value="site.draftOf('weeks_per_bar')" @change="saveSite('weeks_per_bar', ($event.target as HTMLSelectElement).value)">
             <option v-for="n in BAR_WEEKS" :key="n" :value="String(n)">{{ capital(weeksText(n)) }}</option>
           </select>
-          <p class="mt-1 text-[13px] text-gray-600">A full battery, {{ BATTERY_BARS }} bars, is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * BATTERY_BARS) }} of stock or more.</p>
+          <p class="mt-1 text-[13px] text-gray-600">A full battery, {{ BATTERY_BARS }} bars, is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * BATTERY_BARS) }} of stock or more. Orange is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * LOW_BARS.orange) }} or less, red is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * LOW_BARS.red) }} or less.</p>
           <UiSaveStatus v-if="site.stateOf('weeks_per_bar') !== 'idle'" :state="site.stateOf('weeks_per_bar')" :message="site.messageOf('weeks_per_bar')" label="Battery bar" :retryable="site.retryableOf('weeks_per_bar')" undoable @retry="site.retry('weeks_per_bar')" @undo="site.undo('weeks_per_bar')" />
         </div>
       </template>
@@ -124,7 +124,7 @@
 <script setup lang="ts">
 import { useSupplyData, type SupplyOption } from '~/composables/useSupplyData'
 import { SUPPLY_OPTION_KINDS, type SupplyOptionKind } from '~/utils/supplyOptions'
-import { BAR_WEEKS, BATTERY_BARS, WEEKDAY_NAMES, dayLabel, weeksText } from '~/utils/supplyMath'
+import { BAR_WEEKS, BATTERY_BARS, LOW_BARS, WEEKDAY_NAMES, dayLabel, weeksText } from '~/utils/supplyMath'
 import { countText, errorText } from '~/utils/supplyFormat'
 import { toLocalISO } from '~/utils/localDate'
 

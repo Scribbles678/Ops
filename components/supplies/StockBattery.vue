@@ -1,7 +1,7 @@
 <!--
   How long what's on hand lasts, as a battery of four bars. One bar is as many weeks as the
-  site chose in Supplies → Settings. Its color is what to do about it (utils/supplyStatus.ts
-  batteryOf), and its label says both in words.
+  site chose in Supplies → Settings. The color is the level too: orders on the way don't count
+  (utils/supplyStatus.ts batteryOf). Hover for the days it lasts and what's on order.
 -->
 <template>
   <span class="inline-flex items-center align-middle" role="img" :aria-label="label" :title="label">

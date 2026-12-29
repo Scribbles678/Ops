@@ -23,12 +23,12 @@ watch(view, (key) => { if (key !== fromAddress()) router.replace({ query: { ...r
 // Another tab's ?view= isn't ours: this one stays mounted behind it.
 watch(() => [route.query.tab, route.query.view], () => { if (route.query.tab === 'supplies') view.value = fromAddress() })
 
-const NO_FILTERS: ListFilters = { find: '', vendor: '', status: '', category: '', sort: 'urgent' }
+const NO_FILTERS: ListFilters = { find: '', vendor: '', status: '', category: '', sort: 'runs_out' }
 const filters = ref<ListFilters>(NO_FILTERS)
-// The Overview's Needs attention links here with ?all=1: filters left on earlier could hide what it counted.
+// The Overview's Needs attention links here with ?all=1: what it counted on top, and no filter left on earlier to hide any.
 watch(() => route.query.all, (all) => {
   if (!all || route.query.tab !== 'supplies') return
-  filters.value = NO_FILTERS
+  filters.value = { ...NO_FILTERS, sort: 'urgent' }
   const { all: _done, ...rest } = route.query
   router.replace({ query: rest })
 }, { immediate: true })

@@ -350,6 +350,8 @@ export const lastsDays = (onHand: number, dailyUsage: number | null): number | n
 
 // ---- The battery on Stock: four bars of so many weeks each (sites.supply_weeks_per_bar, migration 046) ----
 export const BATTERY_BARS = 4
+/** This many bars or fewer is red, or orange: the color is the level, nothing else. */
+export const LOW_BARS = { red: 1, orange: 2 } as const
 /** What a Supervisor can pick for one bar. */
 export const BAR_WEEKS: readonly number[] = [0.5, 1, 2, 3, 4]
 export const DEFAULT_BAR_WEEKS = 1

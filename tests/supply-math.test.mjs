@@ -224,13 +224,22 @@ test('the battery: a bar for each week, or whatever the site chose, lit until it
   assert.deepEqual(M.BAR_WEEKS.map(M.weeksText), ['half a week', '1 week', '2 weeks', '3 weeks', '4 weeks'])
 })
 
-test('the battery never shows green on something that needs ordering', () => {
-  const b = (status, lasts_days) => S.batteryOf({ status, lasts_days }, 1, 5)
-  assert.deepEqual(b('critical', 11), { bars: 3, tone: 'bad', label: '3 of 4 bars. Lasts 11 working days. Runs out before more can arrive.' })
-  assert.deepEqual([b('order_now', 6).tone, b('on_order', 10).tone, b('order_soon', 14).tone, b('ok', 30).tone], ['act', 'good', 'good', 'good'])
-  eq(b('critical', 0).label, '0 of 4 bars. Out now.')
-  eq(b('ok', null).bars, 4)
-  eq(b('unknown', null), null)
+test('the battery is what is on site: an order changes its label, never its bars or color', () => {
+  const none = { on_order: 0, overdue_order: null, next_arrival: null }
+  const coming = { on_order: 500, overdue_order: null, next_arrival: { qty: 500, date: '2026-12-29', confirmed: true } }
+  const b = (lasts_days, status = 'ok', order = none) => S.batteryOf({ status, lasts_days, ...order }, '2026-12-26', 1, 5)
+  // A week a bar, five working days a week.
+  assert.deepEqual([0, 1, 5, 6, 10, 11, 15, 16, 90].map((d) => `${b(d).bars} ${b(d).tone}`), ['0 bad', '1 bad', '1 bad', '2 act', '2 act', '3 good', '3 good', '4 good', '4 good'])
+  for (const d of [0, 5, 10, 11]) for (const status of ['critical', 'order_now', 'on_order', 'order_soon', 'ok']) {
+    const [bare, ordered] = [b(d, status), b(d, status, coming)]
+    assert.deepEqual([ordered.bars, ordered.tone], [bare.bars, bare.tone])
+  }
+  eq(b(5, 'on_order', coming).label, '1 of 4 bars. Lasts 5 working days. An order is in: 500 due Tue, Dec 29.')
+  eq(b(6, 'order_now').label, '2 of 4 bars. Lasts 6 working days. No order is in. Order now.')
+  eq(b(11, 'critical', { on_order: 82, overdue_order: { qty: 82, date: '2026-12-16' }, next_arrival: null }).label, '3 of 4 bars. Lasts 11 working days. An order is in: 82, 10 days late. Runs out before a new order could arrive.')
+  eq(b(0, 'critical').label, '0 of 4 bars. Out now. No order is in.')
+  eq(b(null).bars, 4)
+  eq(b(null, 'unknown'), null)
 })
 
 test('on hand reads in whole units, and never says something else than the status', () => {
@@ -249,4 +258,8 @@ test('Coming says what to do in words, not only in color', () => {
   eq(c({ status: 'critical' })[0].text, 'Order now')
   assert.deepEqual(c({ on_order: 82, overdue_order: { qty: 82, date: '2026-12-16' }, status: 'critical' }), [{ text: '82,', late: '10 days late' }])
   assert.deepEqual(c({ on_order: 30, next_arrival: { qty: 20, date: '2026-12-29', confirmed: true }, status: 'order_now' }).map((l) => l.text), ['20 due Tue, Dec 29', '10 more', 'Order more'])
+  const next = { on_order: 20, next_arrival: { qty: 20, date: '2026-12-31', confirmed: true }, status: 'critical', lasts_days: 2 }
+  assert.deepEqual(c({ ...next, runs_out_no_delivery: '2026-12-29' }).at(-1), { text: 'Runs out first', bad: true })
+  eq(c({ ...next, runs_out_no_delivery: '2026-12-31' }).length, 1, 'it comes that morning')
+  eq(c({ ...next, lasts_days: 0, runs_out_no_delivery: '2026-12-26' }).length, 1, 'already out: Lasts says so')
 })

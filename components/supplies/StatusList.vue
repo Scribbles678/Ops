@@ -1,6 +1,6 @@
 <!--
   Supplies → Stock: every active supply with a battery for how long it lasts, what's on hand,
-  its min, what's coming and the days it lasts, most urgent first. Each name opens the
+  its min, what's coming and the days it lasts, lowest stock first. Each name opens the
   supply's page. Numbers: GET /api/supply-outlook, the same as the Overview's.
 -->
 <template>
@@ -26,7 +26,7 @@
               <td class="fold-next" data-label="On hand"><template v-if="s.on_hand != null"><span class="font-semibold">{{ onHandText(s) }}</span> <span class="text-gray-600">{{ s.uom }}</span></template><template v-else>—</template></td>
               <td class="fold-next" data-label="Min">{{ qtyText(s.min_qty) }}</td>
               <td class="fold-next max-md:!order-4 max-md:basis-full" data-label="Coming">
-                <span v-for="c in coming" :key="c.text" class="md:block" :class="c.act ? 'font-medium text-orange-800' : c.none ? 'text-gray-600' : ''">{{ c.text }} <span v-if="c.late" class="font-medium text-red-800">{{ c.late }}</span></span>
+                <span v-for="c in coming" :key="c.text" class="md:block" :class="c.bad ? 'font-medium text-red-800' : c.act ? 'font-medium text-orange-800' : c.none ? 'text-gray-600' : ''">{{ c.text }} <span v-if="c.late" class="font-medium text-red-800">{{ c.late }}</span></span>
               </td>
               <td class="fold-next" data-label="Lasts">{{ s.lasts_days === 0 ? 'Out now' : s.lasts_days ? countText(s.lasts_days, 'day') : '—' }}</td>
             </tr>
@@ -42,7 +42,7 @@
 <script setup lang="ts">
 import { useSupplyData } from '~/composables/useSupplyData'
 import type { ListFilters } from '~/components/supplies/ListFilters.vue'
-import { BATTERY_BARS, DEFAULT_BAR_WEEKS, DEFAULT_WORK_DAYS, STATUS_RANK, weeksText } from '~/utils/supplyMath'
+import { BATTERY_BARS, DEFAULT_BAR_WEEKS, DEFAULT_WORK_DAYS, LOW_BARS, STATUS_RANK, weeksText } from '~/utils/supplyMath'
 import { batteryOf, comingLines, onHandText, statusBadge, qtyText, NEEDS_ATTENTION } from '~/utils/supplyStatus'
 import { countText, errorText } from '~/utils/supplyFormat'
 
@@ -54,13 +54,14 @@ const weekDays = computed(() => outlook.value?.work_days.length ?? DEFAULT_WORK_
 const help = computed(() => [
   `Each bar is ${weeksText(barWeeks.value)} of stock (${barWeeks.value * weekDays.value} working days), so a full battery is ${weeksText(barWeeks.value * BATTERY_BARS)} or more. A supervisor can change this in Settings.`,
   {
-    lead: 'The color says what to do:',
+    lead: "The battery is what's on site now. An order counts once it's delivered.",
     items: [
-      'Red: out, or it runs out before more can arrive.',
-      "Orange: order now. What's here and what's coming are together at or below the min.",
-      'Green: nothing to do today.',
+      `Green: 3 or 4 bars.`,
+      `Orange: 2 bars, ${weeksText(barWeeks.value * LOW_BARS.orange)} or less.`,
+      `Red: 1 bar, ${weeksText(barWeeks.value * LOW_BARS.red)} or less, or out.`,
     ],
   },
+  "Order now, under Coming, means what's here and what's on order are together at or below the min. Runs out first means it's gone before the order comes.",
   "Lasts is how many working days what's here will last. What's coming isn't counted until it arrives.",
   'On hand is worked out from the last count, plus what was delivered since, less the daily usage for each day the site worked. It shows whole units, rounded down.',
 ])
@@ -107,6 +108,6 @@ const PAGE = 25
 const limit = ref(PAGE)
 watch(filters, () => { limit.value = PAGE })
 const rows = computed(() => matching.value.slice(0, limit.value).map((s) => ({
-  s, battery: batteryOf(s, barWeeks.value, weekDays.value), coming: comingLines(s, outlook.value!.today),
+  s, battery: batteryOf(s, outlook.value!.today, barWeeks.value, weekDays.value), coming: comingLines(s, outlook.value!.today),
 })))
 </script>

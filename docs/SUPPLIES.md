@@ -575,17 +575,22 @@ deliveries against the ETA, orders, ETA moves.
 
 **Supplies tab** — **Stock** (the default), Setup and Vendors. Stock is the list Michael picked on
 Dec 26, 2026 from five mock-ups: a battery, on hand, min, coming, how many days it lasts;
-most urgent first, filter by vendor and status, each name opens the supply.
+lowest stock first, filter by vendor and status, each name opens the supply.
 - **The battery is time, not amount.** Four bars, each so many weeks of what's on hand:
   1 week until a Supervisor picks another in Supplies → Settings (half a week to 4;
   `sites.supply_weeks_per_bar`, migration 046), so a full battery is his month of stock. A week
   is the days the site works. A bar stays lit until its last day is used
   (`batteryBars`), so only a supply that's out is empty.
-- **Its color is what to do** (`batteryOf` in `utils/supplyStatus.ts`), the same status the Overview
-  shows: red is out or out before more can arrive, orange is order now, green is nothing to do
-  today. So 11 days of stock from a vendor who takes 12 is three red bars, never green.
-  Color never says it alone: Coming reads "Order now" when it's needed and nothing is on the
-  way, and the battery's label says all of it.
+- **Its color is the level too** (`batteryOf` in `utils/supplyStatus.ts`): 3 or 4 bars green, 2 orange, 1
+  or none red (`LOW_BARS`). It shows what is on site, so a manager can trust it at a glance; an order
+  counts once it's delivered (Michael, Dec 28, 2026). Until then the color was the status, which counts
+  orders, so a supply with one bar and an order placed was green.
+- **What to do is in words**, under Coming: "Order now" when it's needed and nothing is on the way,
+  "Runs out first" when there's nothing left before the order's day. Hovering over the battery says
+  how long it lasts, whether an order is in and when it's due, expected or how late. A supply at or
+  below its min can be green: it still lasts more than two bars.
+- **Lowest stock first.** Needs attention on the Overview opens it sorted "To order first" instead, so
+  the supplies it counted are on top (`?all=1`).
 - **Lasts** counts what's here only (`lastsDays`). The supply's own page and the Overview say
   when it runs out with what's on order counted.
 

@@ -294,6 +294,13 @@ const batteryFollowsTheSetting = async () => {
   const read = () => page.locator('table [role=img]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label').match(/^(\d) of 4 bars\. (?:Out now|Lasts (\d+))/)).filter(Boolean).map((m) => [Number(m[1]), Number(m[2] ?? 0)]))
   const right = (list, weeks) => list.length > 10 && list.every(([bars, days]) => bars === Math.min(4, Math.ceil(days / (weeks * 5))))
   say('stock: each battery bar is a week', right(await read(), 1))
+  const lasts = (await read()).map(([, days]) => days)
+  say('stock: the lowest stock is first', lasts.every((d, i) => !i || d >= lasts[i - 1]), lasts.slice(0, 8).join(', '))
+  // The color is the bars, whatever is on order; hovering says whether an order is in.
+  const seen = await page.locator('table [role=img]').evaluateAll((all) => all.map((e) => ({ bars: Number(e.title[0]), color: ['red', 'orange', 'green'].find((c) => e.firstElementChild.className.includes(`border-${c}`)), title: e.title })))
+  const wrong = seen.filter((b) => b.color !== (b.bars <= 1 ? 'red' : b.bars === 2 ? 'orange' : 'green'))
+  say('stock: the color is what is on site, orders or not', seen.some((b) => b.color === 'red' && /An order is in: .*(due|expected|late)/.test(b.title)) && !wrong.length, wrong.slice(0, 2).map((b) => b.title).join('; '))
+  say('stock: hovering says whether an order is in', seen.every((b) => /An order is in: |No order is in\./.test(b.title)))
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByLabel('Each battery bar on Stock is').selectOption('2')
   await settle(page, 1500)

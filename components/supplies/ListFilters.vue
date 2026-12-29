@@ -40,7 +40,7 @@
         <div>
           <label for="supplies-sort" class="field-label">Sort by</label>
           <select id="supplies-sort" class="field" :value="filters.sort" @change="set({ sort: picked($event) as ListFilters['sort'] })">
-            <option value="urgent">Most urgent first</option>
+            <option value="runs_out">Lowest stock first</option>
             <option v-for="(label, key) in SORT_WORDS" :key="key" :value="key">{{ label }}</option>
           </select>
         </div>
@@ -56,7 +56,7 @@
 
     <p v-if="inUse.length || filters.find.trim()" class="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-gray-700" role="status">
       <span>{{ matching.toLocaleString('en-US') }} of {{ countText(total, 'supply', 'supplies') }}<template v-if="inUse.length">: {{ inUse.join(', ') }}</template></span>
-      <button v-if="inUse.length" type="button" class="link" @click="set({ vendor: '', status: '', category: '', sort: 'urgent' })">Clear filters</button>
+      <button v-if="inUse.length" type="button" class="link" @click="set({ vendor: '', status: '', category: '', sort: 'runs_out' })">Clear filters</button>
     </p>
   </div>
 </template>
@@ -83,7 +83,7 @@ const STATUS_WORDS: Record<string, string> = {
   ok: 'OK',
   unknown: 'Not counted, or no daily usage',
 }
-const SORT_WORDS: Record<string, string> = { runs_out: 'Lasts the shortest first', name: 'By name' }
+const SORT_WORDS: Record<string, string> = { urgent: 'To order first', name: 'By name' }
 </script>
 
 <script setup lang="ts">
