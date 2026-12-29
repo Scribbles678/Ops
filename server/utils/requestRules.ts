@@ -85,6 +85,48 @@ interface Queryable {
   query(sql: string, params?: unknown[]): Promise<{ rows: any[] }>
 }
 
+// ---- Going over the limits (Michael, Dec 2026): Supervisors and above only ------------------
+/** Said to a Team Lead or the kiosk after the reason. */
+export const ONLY_SUPERVISORS = 'Only a Supervisor or above can go over this limit.'
+
+const hoursLimitText = (used: number, cap: number, needs: number) =>
+  `Team PTO hours limit for the day exceeded (${used}h of ${cap}h used, this needs ${needs}h)`
+const blockedText = (reason: string | null) =>
+  reason ? `Requests not allowed on this date: ${reason}` : 'Requests not allowed on this date'
+
+/** The day is blocked for this team, and why; null when it isn't. */
+async function blockedDay(db: Queryable, teamId: string, date: string): Promise<{ reason: string | null } | null> {
+  const r = await db.query('SELECT reason FROM team_blocked_dates WHERE blocked_date = $2 AND team_id = $1 LIMIT 1', [teamId, date])
+  return r.rows.length ? { reason: r.rows[0].reason || null } : null
+}
+
+/**
+ * Time off entered by hand on the schedule page: the limits it goes over (a blocked day,
+ * the day's hours), as a sentence, or null. Notice and the weekly counts are about asking
+ * ahead, so they don't apply here.
+ *
+ * Call it in the transaction AFTER writing the row, with the day's hours from before: the
+ * same accounting then prices the row, and throwing undoes it. A change that adds no hours
+ * goes over nothing.
+ */
+export async function handEntryOverLimit(
+  db: Queryable,
+  teamId: string,
+  date: string,
+  opts: { usedBefore: number; isProtectedSick: boolean }
+): Promise<string | null> {
+  const settings = await loadTeamSettings(db, teamId)
+  const used = await getUsedHoursForDate(db, teamId, date)
+  const adds = Math.round((used - opts.usedBefore) * 100) / 100
+  if (adds <= 0) return null
+  const over: string[] = []
+  const blocked = await blockedDay(db, teamId, date)
+  if (blocked) over.push(blockedText(blocked.reason))
+  const cap = ptoCapForDate(settings, date)
+  if (used > cap && !(opts.isProtectedSick && ruleIsOn(settings.pst_skips_daily_limit))) over.push(hoursLimitText(opts.usedBefore, cap, adds))
+  return over.join('; ') || null
+}
+
 const BLOCKABLE_TYPES = ['pto_full_day', 'pto_partial', 'leave_early', 'arrive_late', 'leave_on_time']
 
 /** Load a team's settings as a flat key/value map. */
@@ -243,21 +285,11 @@ export async function evaluateRequest(
   }
 
   // Rule 6: Date is not blocked (PTO / leave-early only).
-  // If the employee has a team, check that team's blocked dates. If the employee has
-  // no team (orphaned super-admin-created records), match ANY team's blocked dates —
-  // safer default than silently letting the request through.
   let blockedReason: string | null = null
   if (BLOCKABLE_TYPES.includes(request_type)) {
-    const blockedResult = await db.query(
-      `SELECT reason FROM team_blocked_dates
-       WHERE blocked_date = $2
-         AND ($1::uuid IS NULL OR team_id = $1::uuid)
-       LIMIT 1`,
-      [teamId, request_date]
-    )
-    const isBlocked = blockedResult.rows.length > 0
-    ruleResults['date_not_blocked'] = !isBlocked
-    if (isBlocked) blockedReason = (blockedResult.rows[0] as any).reason || null
+    const blocked = await blockedDay(db, teamId, request_date)
+    ruleResults['date_not_blocked'] = !blocked
+    blockedReason = blocked?.reason ?? null
   }
 
   const closedDay = isWorkingDay(request_date, openWeekendDays(settings.open_weekend_days))
@@ -277,11 +309,9 @@ export async function evaluateRequest(
       max_leave_on_time_per_week: 'Max leave-on-time requests for this employee this week reached',
       max_leave_on_time_per_day: `Max leave-on-time requests for the day reached (${leaveOnTimeDayUsed} of ${leaveOnTimeDayCap} used)`,
       max_leave_early_per_week: `Max leave-early requests for this employee this week reached (${leaveEarlyWeekUsed} of ${leaveEarlyWeekCap} used)`,
-      max_pto_hours_per_day: `Team PTO hours limit for the day exceeded (${usedHours}h of ${cap}h used, this needs ${requestedHours}h)`,
+      max_pto_hours_per_day: hoursLimitText(usedHours, cap, requestedHours),
       max_shift_swaps_per_day: 'Max shift swaps for the day exceeded',
-      date_not_blocked: blockedReason
-        ? `Requests not allowed on this date: ${blockedReason}`
-        : 'Requests not allowed on this date',
+      date_not_blocked: blockedText(blockedReason),
     }
     rejectionReason = failed.map((k) => labels[k] || k).join('; ')
   }

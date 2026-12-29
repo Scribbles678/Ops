@@ -1,6 +1,8 @@
 import { transaction } from '../../utils/db'
 import { requireAuth, getWriteTeamId } from '../../utils/authorize'
-import { evaluateRequest, loadTeamSettings, assertRequestDate } from '../../utils/requestRules'
+import { evaluateRequest, loadTeamSettings, assertRequestDate, ONLY_SUPERVISORS } from '../../utils/requestRules'
+import { logChange, employeeDisplayName, describeRequest } from '../../utils/auditLog'
+import { canManageTeam } from '../../../utils/roles'
 import { assertEmployeeOnTeam, assertShiftsOnTeam } from '../../utils/teamOwnership'
 import { lockTeamTimeOff, insertPtoForRequest, assertSickTimeAllowed } from '../../utils/timeOff'
 import { HOUR_CONSUMING_TYPES } from '../../utils/ptoHours'
@@ -15,6 +17,10 @@ import { HOUR_CONSUMING_TYPES } from '../../utils/ptoHours'
  *
  * Time off the person already has (server/utils/timeOff.ts) is refused with a 409
  * and nothing is saved: a duplicate is a mistake, not a request to record.
+ *
+ * Body `override: true` (the form's "Approve all … anyway"): a Supervisor or above
+ * approves it although the rules refuse it. Logged with the limits it went over. It
+ * never gets past a duplicate, a leave of absence or a day the site doesn't work.
  */
 export default defineEventHandler(async (event) => {
   const user = requireAuth(event)
@@ -57,6 +63,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Arrive late requires start_time (the new arrival time)' })
   }
 
+  const override = body.override === true
+  if (override && !canManageTeam(user)) throw createError({ statusCode: 403, message: ONLY_SUPERVISORS })
+
   assertRequestDate(request_date)
   // Protected sick time (migration 037): for time off only, and employees only (below).
   const is_protected_sick = body.is_protected_sick === true && HOUR_CONSUMING_TYPES.includes(request_type)
@@ -77,12 +86,13 @@ export default defineEventHandler(async (event) => {
     await assertSickTimeAllowed(client, employee_id, is_protected_sick)
     const settings = await loadTeamSettings(client, teamId)
 
-    const { status, ruleResults, rejectionReason, conflict, closedDay } = await evaluateRequest(
+    const verdict = await evaluateRequest(
       client,
       teamId,
       settings,
       { employee_id, request_type, request_date, start_time, end_time, is_protected_sick }
     )
+    const { ruleResults, conflict, closedDay } = verdict
     // A day the site doesn't work: nothing to ask for, so nothing is saved.
     if (closedDay) {
       throw createError({ statusCode: 400, message: closedDay })
@@ -90,21 +100,24 @@ export default defineEventHandler(async (event) => {
     if (conflict) {
       throw createError({ statusCode: 409, message: conflict })
     }
+    /** The limits a supervisor is going over; null when the rules decide. */
+    const over = override && verdict.status === 'rejected' ? verdict.rejectionReason : null
+    const status = over ? 'approved' : verdict.status
 
     // Insert the request
     const insertResult = await client.query(
       `INSERT INTO schedule_requests
        (employee_id, team_id, request_type, status, request_date, start_time, end_time,
         original_shift_id, requested_shift_id, approval_rule_results, rejection_reason,
-        notes, submitted_by, is_protected_sick)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        notes, submitted_by, is_protected_sick, admin_override, approved_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING *`,
       [
         employee_id, teamId, request_type, status, request_date,
         start_time || null, end_time || null,
         original_shift_id || null, requested_shift_id || null,
-        JSON.stringify(ruleResults), rejectionReason,
-        notes || null, user.id, is_protected_sick,
+        JSON.stringify(ruleResults), over ? null : verdict.rejectionReason,
+        notes || null, user.id, is_protected_sick, !!over, over ? user.id : null,
       ]
     )
     const request = (insertResult.rows as any[])[0]
@@ -143,6 +156,16 @@ export default defineEventHandler(async (event) => {
           request.created_swap_id = swap.id
         }
       }
+    }
+
+    if (over) {
+      const who = await employeeDisplayName(client, employee_id)
+      await logChange(client, {
+        teamId, actor: user, action: 'approve', entity: 'request', entityId: request.id,
+        employeeId: employee_id, employeeName: who,
+        summary: `Approved ${who}'s ${describeRequest(request)} over the limits: ${over}`,
+        after: request,
+      })
     }
 
     return { request, ruleResults, status }

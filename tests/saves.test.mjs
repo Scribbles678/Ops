@@ -72,10 +72,11 @@ test('time off: once per person per day, and changed or removed', { skip }, asyn
   eq((Array.isArray(list) ? list : list.rows ?? list.pto).find((x) => x.id === (pto.id ?? pto.pto?.id)).notes, 'Dentist — 2 pm')
 })
 
-test('a request from the kiosk, approved by a lead, becomes time off', { skip }, async () => {
+test('a request from the kiosk, approved by a supervisor, becomes time off', { skip }, async () => {
   ok(await kiosk('POST', '/api/schedule-requests', { employee_id: made.zoe, request_type: 'pto_full_day', request_date: day(5) }))
   const r = await one('SELECT id, status FROM schedule_requests WHERE employee_id = $1 AND request_date = $2', [made.zoe, day(5)])
-  if (r.status !== 'approved') ok(await lead('PUT', `/api/schedule-requests/${r.id}`, { status: 'approved' }))
+  // Her shift is longer than the 8 hours a day allows: over the limit, so not a Team Lead's to approve.
+  if (r.status !== 'approved') ok(await boss('PUT', `/api/schedule-requests/${r.id}`, { status: 'approved' }))
   eq((await one('SELECT count(*)::int AS n FROM pto_days WHERE employee_id = $1 AND pto_date = $2', [made.zoe, day(5)])).n, 1)
   eq((await kiosk('POST', '/api/schedule-requests', { employee_id: made.zoe, request_type: 'pto_full_day', request_date: day(5) })).status, 409)
 })

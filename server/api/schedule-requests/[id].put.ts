@@ -3,9 +3,16 @@ import { requireTeamLead, getTeamFilter } from '../../utils/authorize'
 import { logChange, employeeDisplayName, describeRequest } from '../../utils/auditLog'
 import { lockTeamTimeOff, findRequestConflict, insertPtoForRequest } from '../../utils/timeOff'
 import { fmtDate } from '../../utils/ptoHours'
+import { evaluateRequest, loadTeamSettings, ONLY_SUPERVISORS } from '../../utils/requestRules'
+import { teamTimeZone, dateOnly } from '../../utils/teamTime'
+import { getTZISODate } from '../../../utils/localDate'
+import { canManageTeam } from '../../../utils/roles'
 
 /**
- * Admin override: approve or reject a request, regardless of rules.
+ * Approve or reject a request by hand. Approving over the limits (a blocked day, the day's
+ * hours, notice, the weekly counts) takes a Supervisor or above; a Team Lead can approve
+ * what the rules allow by now, e.g. once the day has hours again. The change log says
+ * which limits were gone over.
  * If approving a previously rejected request, creates the downstream record.
  * If rejecting a previously approved request, deletes the downstream record.
  *
@@ -43,6 +50,8 @@ export default defineEventHandler(async (event) => {
     }
 
     const oldStatus = request.status
+    /** The limits this approval goes over; null when it goes over none. */
+    let over: string | null = null
 
     if (oldStatus !== 'approved' && status === 'approved') {
       // pg hands a DATE back as a local-midnight Date; fmtDate reads it back as one.
@@ -51,6 +60,15 @@ export default defineEventHandler(async (event) => {
         request_date: fmtDate(request.request_date),
       })
       if (conflict) throw createError({ statusCode: 409, message: conflict })
+
+      // Notice is counted from the day it was asked for, not the day someone looks at it.
+      const askedOn = dateOnly(getTZISODate(await teamTimeZone(client, request.team_id), new Date(request.created_at)))
+      const verdict = await evaluateRequest(
+        client, request.team_id, await loadTeamSettings(client, request.team_id),
+        { ...request, request_date: fmtDate(request.request_date) }, askedOn
+      )
+      if (verdict.status === 'rejected') over = verdict.rejectionReason
+      if (over && !canManageTeam(user)) throw createError({ statusCode: 403, message: `${over}. ${ONLY_SUPERVISORS}` })
     }
 
     // If changing from approved → rejected, clean up downstream records
@@ -131,6 +149,7 @@ export default defineEventHandler(async (event) => {
       summary:
         `${verb} ${who}'s ${describeRequest(request)}` +
         (oldStatus !== status ? ` (was ${oldStatus})` : ' (already ' + status + ')') +
+        (over ? ` over the limits: ${over}` : '') +
         (status === 'rejected' && rejection_reason ? `: ${rejection_reason}` : ''),
       before: request,
       after: updated.rows[0],

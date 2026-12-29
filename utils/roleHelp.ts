@@ -23,12 +23,12 @@ export const ROLE_POWERS: Record<Role, Powers[]> = {
     { lead: "Can't open", items: ['Teams and sites'] },
   ],
   supervisor: [
-    { lead: 'Can change', items: ['Everything a Team Lead can', 'Request rules and blocked dates', 'Leaves of absence', 'Supplies and its settings', "Their own team's accounts, except Super Admins'"] },
+    { lead: 'Can change', items: ['Everything a Team Lead can', 'Time off over the limits: a blocked day, or no hours left', 'Request rules and blocked dates', 'Leaves of absence', 'Supplies and its settings', "Their own team's accounts, except Super Admins'"] },
     { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'The change logs'] },
     { lead: "Can't open", items: ['Teams and sites'] },
   ],
   team_lead: [
-    { lead: 'Can change', items: ['Team Setup: employees, training, jobs, shifts and targets', 'Schedules', 'Time off, and the requests for it', 'Employee Overview: notes, errors and attendance points', 'Their own purchase requests'] },
+    { lead: 'Can change', items: ['Team Setup: employees, training, jobs, shifts and targets', 'Schedules', 'Time off, and the requests for it, within the limits', 'Employee Overview: notes, errors and attendance points', 'Their own purchase requests'] },
     { lead: 'Can only see', items: ['Staffing Outlook', 'Leaves of absence', 'Request rules'] },
     { lead: "Can't open", items: ['Supplies', 'Site Metrics', 'User accounts', 'The change logs'] },
   ],
