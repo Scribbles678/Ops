@@ -17,7 +17,6 @@
 import {
   DEFAULT_WEIGHTS,
   ENGINE_MIN_BLOCK_MINUTES,
-  LOWEST_PRIORITY,
   PREFERRED_MIN_MINUTES,
   SLOTS_PER_DAY,
   SLOT_MINUTES,
@@ -31,15 +30,24 @@ import {
   type FeasibilityIssue,
 } from './types'
 import { longestFreeRun, runsWhere, slotToTime, slotsToMinutesLength } from './slots'
+import { smoothAssignments } from './smooth'
 
 export interface EngineInput {
   employees: EngineEmployee[]
   functions: EngineFunction[]
   /** employeeId -> Set of functionIds they prefer. */
   preferred: Map<string, Set<string>>
+  /** employeeId -> functionId -> share of their last few days on it. Left out: no mixing up. */
+  recent?: Map<string, Map<string, number>>
   /** Pre-resolved required pins (phase B input). */
   requiredPins: { employeeId: string; functionId: string; startSlot: number; endSlot: number }[]
   weights?: EngineWeights
+  /**
+   * false skips the last step of the smoothing pass, which costs most of the build's time
+   * and changes only who does what, never what is covered. For callers that read coverage
+   * and nothing else, many days at once (the Staffing Outlook).
+   */
+  untangle?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -435,11 +443,6 @@ export function scoreCandidate(ctx: CandidateContext, w: EngineWeights): number 
   // Prefer hard-to-staff functions while their scarce people are still free.
   score += (1 - Math.min(1, fn.scarcity)) * w.scarce
 
-  // Business priority. Without this the engine only knows how hard a function is
-  // to staff, not how much the floor cares about it — which is how a low-value
-  // function can win a scarce person from a high-value one.
-  score += (LOWEST_PRIORITY - fn.priority) * w.priority
-
   // Mild preference for longer runs at equal value.
   score += minutes / 60
 
@@ -475,23 +478,21 @@ export function runEngine(input: EngineInput): EngineResult {
   // ---- Phase B: required pins ---------------------------------------------
   applyRequiredPins(board, input.requiredPins, employees, functions, actions)
 
-  // ---- Phase D: coverage fill, highest priority first ----------------------
-  // One placement per round, then start again from the top, so the highest-
-  // priority function with a gap someone can still fill always gets the next
+  // ---- Phase D: coverage fill, hardest to staff first ----------------------
+  // One placement per round, then start again from the top, so the function that is
+  // hardest to staff and still has a gap someone can fill always gets the next
   // person. Stops when no function has such a gap. Scarcity is fixed for the
-  // whole build (computed once in prepare()); it only orders functions that share
-  // a priority.
+  // whole build (computed once in prepare()). Who ends up short when there aren't
+  // enough people is decided by the smoothing pass, not by this order.
   let guard = 0
   const GUARD_LIMIT = 20000
   let progressed = true
 
   while (progressed && guard++ < GUARD_LIMIT) {
     progressed = false
-    // Business priority leads; scarcity breaks ties inside a priority band, so
-    // hard-to-staff roles are still protected relative to their peers.
     const ordered = [...functions]
       .filter((f) => f.demand.some((d) => d > 0))
-      .sort((a, b) => a.priority - b.priority || a.scarcity - b.scarcity)
+      .sort((a, b) => a.scarcity - b.scarcity)
 
     for (const fn of ordered) {
       // Runs are cut from raw demand so a block still spans a break slot rather
@@ -624,8 +625,19 @@ export function runEngine(input: EngineInput): EngineResult {
     }
   }
 
+  // ---- The smoothing pass: rework who does what --------------------------------
+  // Better coverage where a spare person could have been, then days split between two jobs
+  // at a break. What each job ended up with changes, so count it again for phase H.
+  const smoothed = smoothAssignments(employees, functions, assignments, preferred, { untangle: input.untangle, recent: input.recent })
+  const fnById = new Map(functions.map((f) => [f.id, f]))
+  for (const fn of functions) fn.covered.fill(0)
+  for (const a of smoothed) {
+    const covered = fnById.get(a.functionId)!.covered
+    for (let s = a.startSlot; s < a.endSlot; s++) covered[s] = (covered[s] ?? 0) + 1
+  }
+
   // ---- Phase G: merge touching blocks --------------------------------------
-  const merged = mergeAssignments(assignments)
+  const merged = mergeAssignments(smoothed)
 
   // Drop anything still under the hard minimum (defensive — the DB enforces it too).
   const final = merged.filter(

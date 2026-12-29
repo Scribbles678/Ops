@@ -12,6 +12,7 @@ import { prepare } from '~/utils/scheduleEngineV2/prepare'
 import { runEngine } from '~/utils/scheduleEngineV2/engine'
 import { slotToTime, slotToEndTime } from '~/utils/scheduleEngineV2/slots'
 import type { EngineAction, EngineGap, EngineResult, GapCause } from '~/utils/scheduleEngineV2/types'
+import { leaveDay } from '~/utils/leaveDisplay'
 
 export interface V2ScheduleAssignment {
   employee_id: string
@@ -47,7 +48,7 @@ export interface BuildOutcome {
   people: number
   offAllDay: number
   noWork: number
-  /** Gaps a person can act on (priority, training, a cap), one row per job and reason. */
+  /** Gaps a person can act on (training, a cap), one row per job and reason. */
   short: ShortRow[]
   /** Headcount-hours no schedule could cover — more work than people on shift — and when. */
   unavoidable: { hours: number; windows: string[] }
@@ -109,7 +110,7 @@ export const useScheduleBuilderV2 = () => {
           return null
         }
       }
-      const [employeesData, jobFunctionsData, shiftsData, targetsData, , trainingRows, swaps, ptoDays] =
+      const [employeesData, jobFunctionsData, shiftsData, targetsData, , trainingRows, swaps, ptoDays, recentJobs] =
         await Promise.all([
           fetchEmployees(),
           fetchJobFunctions(),
@@ -119,6 +120,8 @@ export const useScheduleBuilderV2 = () => {
           fetchOrNote<{ employee_id: string; job_function_id: string }[]>('/api/employees/training', 'training'),
           scheduleDate ? fetchOrNote<any[]>(`/api/shift-swaps/${scheduleDate}`, 'shift swaps') : [],
           scheduleDate ? fetchOrNote<any[]>(`/api/pto/${scheduleDate}`, 'time off') : [],
+          // Only mixes jobs up from day to day, so a failure here is a note, not a stop.
+          scheduleDate ? $fetch<any[]>(`/api/schedule/recent-jobs?before=${scheduleDate}`).catch(() => null) : [],
         ])
       // The same for the shared loaders: they record the failure in their `error`.
       // Unchecked, a failure read as "No active shifts found", or quietly built the
@@ -143,7 +146,11 @@ export const useScheduleBuilderV2 = () => {
       const shifts = Array.isArray(shiftsData) ? shiftsData : []
       const staffingTargets = Array.isArray(targetsData) ? targetsData : []
 
-      const activeEmployees = employees.filter((e: any) => e && e.is_active !== false)
+      // Active, and started by this day. Until Dec 2026 a new hire was scheduled from the
+      // day they were typed in, while the Staffing Outlook waited for their start date.
+      const active = employees.filter((e: any) => e && e.is_active !== false)
+      const notStarted = active.filter((e: any) => scheduleDate && e.start_date && e.start_date > scheduleDate)
+      const activeEmployees = active.filter((e: any) => !notStarted.includes(e))
       const setup: EngineAction[] = []
       if (!activeEmployees.length) setup.push({ message: 'There are no active employees.', fix: 'employees' })
       if (!shifts.some((s: any) => s && s.is_active !== false)) setup.push({ message: 'There are no active shifts.', fix: 'shifts' })
@@ -176,12 +183,14 @@ export const useScheduleBuilderV2 = () => {
         preferredAssignments: getPreferredAssignmentsMap(),
         ptoByEmployee,
         swappedShiftByEmployee,
+        recentJobs: recentJobs ?? [],
       })
 
       const engineInput = {
         employees: prepared.employees,
         functions: prepared.functions,
         preferred: prepared.preferred,
+        recent: prepared.recent,
         requiredPins: prepared.requiredPins,
       }
       const result = runEngine(engineInput)
@@ -234,7 +243,12 @@ export const useScheduleBuilderV2 = () => {
       return {
         schedule,
         fixes,
-        notes: [...prepared.warnings, ...result.warnings],
+        notes: [
+          ...notStarted.map((e: any) => `${e.first_name} ${e.last_name} starts ${leaveDay(e.start_date)}, so they were left out.`),
+          ...(recentJobs ? [] : ["Couldn't read the last few schedules, so jobs may repeat from the day before."]),
+          ...prepared.warnings,
+          ...result.warnings,
+        ],
         people: prepared.employees.length,
         offAllDay: prepared.offAllDay,
         noWork: result.stats.employeesWithNoWork,

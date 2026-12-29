@@ -48,7 +48,8 @@ the builder harness's (`scripts/sim-builder.mjs`) for the same date (14 = 14).
 - **Who counts**: from their start date (`employees.start_date`) to their last day (an open
   leaving record) — someone who has given notice is still on the floor until then (they're
   passed to the engine as active for those days), and a new hire isn't before they start.
-  The builder itself only looks at Active.
+  The builder leaves out a new hire the same way (since Dec 2026), but somebody deactivated
+  is out of it at once, whatever their last day.
 - **Pending requests aren't counted**: requests are approved or turned down as they're made.
 
 ## Why a job goes short
@@ -71,7 +72,10 @@ A job with several is labelled training first — it's the one to act on.
 - **Showing**: This week (today to Sunday; on a weekend, the coming week), Next month (the
   next calendar month — the default), This quarter (today to the quarter's end). Periods are
   worked out on the site's clock. A **spinner** ("Working out next month…") shows while it
-  runs; a quarter took about half a second on the dev data.
+  runs; a month takes about 1.5 seconds on the dev data, up from 0.3 since the builder's smoothing
+  pass (Dec 2026). The normal day is built once and reused, the builder's untangling step is
+  skipped (it never changes coverage), past schedules aren't read (the total short is the same,
+  though which job carries it can differ from the build), and the server answers other requests between days.
 - Banner: the normal-day gap. Tiles (each with an ⓘ): Days as usual, Tight days, Short days,
   Training gaps (jobs short for training every day, or with time off), People off.
 - **Calendar** tab: every working day (a list on a phone), then "Days that need a look" —
