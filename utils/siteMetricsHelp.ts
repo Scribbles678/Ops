@@ -7,7 +7,7 @@
  */
 import type { AbsenceRate, PersonAbsenceRates, SiteMetrics } from './siteMetricsTypes'
 import { separationReasonLabel } from './separations'
-import { ATTRITION_COUNTS_LABEL, countOf, fmtNum, fmtPct, shortDay } from './siteMetricsDisplay'
+import { ATTRITION_COUNTS_LABEL, attritionOverText, countOf, fmtNum, fmtPct, priorName, rangeText, shortDay } from './siteMetricsDisplay'
 
 export type HelpTopic =
   | 'people' | 'contractors' | 'planned' | 'unplanned' | 'attrition' | 'onLeave'
@@ -24,8 +24,10 @@ interface Help {
 }
 
 const hours = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })} h`
-const period = (m: SiteMetrics) => `${shortDay(m.period.from)} – ${shortDay(m.period.through)}`
-const prior = (m: SiteMetrics) => `${shortDay(m.prior.from)} – ${shortDay(m.prior.to)}`
+/** "November (Nov 1 – Nov 30): 3.4%" */
+const compared = (m: SiteMetrics, rate: number | null, digits = 1) =>
+  `${priorName(m)} (${shortDay(m.prior.from)} – ${shortDay(m.prior.to)}): ${fmtPct(rate, digits)}`
+const COMPARED = 'Compared with: for a month, the month before; for the year to date, the same dates a year earlier; for dates you choose, the same number of days just before.'
 
 // The definitions, once: Site Metrics and the Employee Overview say exactly the same
 // thing. The rule they describe is isUnplannedAbsence() in server/utils/ptoUsage.ts.
@@ -47,13 +49,14 @@ const UNPLANNED_MEANS: HelpLine = {
 }
 const EVERYONE = 'Employees and contractors are counted the same way.'
 const NOT_COUNTED =
-  'Not counted at all: requests still waiting or turned down, and leaves of absence (those are shown under On leave).'
+  'Not counted at all: anything on a holiday or other closed day, requests still waiting or turned down, and leaves of absence (those are shown under On leave).'
 const OLD_ENTRIES =
   'Time off entered on the schedule page before it asked “planned or unplanned?” counts as planned. Call-ins have always been unplanned.'
 const SCHEDULED_HOURS: HelpLine = {
   lead: 'Scheduled hours count:',
   items: [
     'every working day: Monday to Friday, plus any weekend day the team has opened',
+    'but not the site’s holidays and other closed days (Supplies → Settings → Closed days)',
     'for each person on the books that day who isn’t on a leave of absence',
     'at their shift’s paid hours (the shift minus the unpaid lunch; 8 h if they have no shift)',
     'from the team’s first schedule, time off or request in the app (there’s no record of time off before that)',
@@ -68,15 +71,15 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
   people: {
     title: 'How People is worked out',
     how: [
-      'Everyone on the books on the last day of the period — at every team at the site, or at the one team picked under Showing: from their start date (or the day they were added to the app, if no start date is entered) until their last day.',
+      'Everyone on the books on the last day of the period, at every team at the site or at the one team picked: from their start date (or the day they were added to the app, if no start date is entered) until their last day.',
       'People on a leave of absence are included. Employee or contractor is as of that day.',
-      'Target: each team’s target headcount, set by a Super Admin in this page’s Settings. The site’s target adds up the teams that have one.',
+      'Target: each team’s target headcount, set by a Super Admin in this page’s Settings. The site’s target is its teams’ targets added up, once every team has one.',
     ],
     numbers: (m) => [
       `${countOf(m.total.people, 'person', 'people')} on ${shortDay(m.period.through)} = ${countOf(m.total.employees, 'employee')} + ${countOf(m.total.contractors, 'contractor')}`,
       m.total.target !== null
         ? `${fmtNum(m.total.people)} ÷ target ${fmtNum(m.total.target)} = ${fmtPct(m.total.targetPct, 0)}`
-        : 'No team has a target headcount yet.',
+        : `No target yet: ${m.teams.filter((t) => t.people > 0 && t.target === null).map((t) => t.name).join(', ') || 'nobody on the books'}`,
     ],
   },
   contractors: {
@@ -84,11 +87,11 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
     how: [
       'Contractors ÷ people, on the last day of the period.',
       'A contractor hired on as an employee counts as a contractor until the “Became an employee on” date entered on Team Setup.',
-      'The comparison is with the same number of days just before the period.',
+      COMPARED,
     ],
     numbers: (m) => [
       `${fmtNum(m.total.contractors)} ÷ ${fmtNum(m.total.people)} = ${fmtPct(m.total.contractorPct, 1)}`,
-      `Last period (${prior(m)}): ${fmtPct(m.prior.contractorPct, 1)}`,
+      compared(m, m.prior.contractorPct),
       `${countOf(m.leavers.becameEmployees, 'contractor')} hired on as an employee in this period`,
     ],
   },
@@ -102,11 +105,12 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
       OLD_ENTRIES,
       SCHEDULED_HOURS,
       PRICED,
+      COMPARED,
     ],
     numbers: (m) => [
       `${hours(m.total.plannedHours)} ÷ ${hours(m.total.scheduledHours)} = ${fmtPct(m.total.plannedPct)}`,
       `Full days off ${hours(m.planned.fullDays)} · part days ${hours(m.planned.partDays)} · protected sick time ${hours(m.planned.sick)} (${fmtPct(m.planned.sickPct)})`,
-      `Last period (${prior(m)}): ${fmtPct(m.prior.plannedPct)}`,
+      compared(m, m.prior.plannedPct),
     ],
   },
   unplanned: {
@@ -116,36 +120,39 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
       UNPLANNED_MEANS,
       EVERYONE,
       NOT_COUNTED,
-      'Amber: above the site’s goal, set by a Super Admin in this page’s Settings.',
+      'The goal is set by a Super Admin in this page’s Settings.',
       SCHEDULED_HOURS,
       PRICED,
+      COMPARED,
     ],
     numbers: (m) => [
       `${hours(m.total.unplannedHours)} ÷ ${hours(m.total.scheduledHours)} = ${fmtPct(m.total.unplannedPct)}`,
       unplannedKinds(m.unplanned),
       `Protected sick time among them: ${hours(m.unplanned.sick)} (${fmtPct(m.unplanned.sickPct)})`,
       m.settings.goalUnplannedPct !== null ? `Goal: under ${m.settings.goalUnplannedPct}%` : 'No goal set.',
-      `Last period (${prior(m)}): ${fmtPct(m.prior.unplannedPct)}`,
+      compared(m, m.prior.unplannedPct),
     ],
   },
   attrition: {
     title: 'How Attrition is worked out',
     how: [
-      'People who left during the period ÷ the average headcount (the start and the end of the period), counting only the people the site counts — employees, contractors or both, set by a Super Admin in this page’s Settings.',
+      'People who left ÷ the average headcount, over the last 12 months or the year to date, up to the last day of the period. A Super Admin picks which in this page’s Settings.',
+      'While less than that is on record, it covers the time since the team’s first record in the app.',
+      'Only the people the site counts: employees, contractors or both, also set there. The average headcount is the first day’s and the last day’s.',
       'Someone leaves when their last day is recorded on Team Setup (unticking Active asks for it). “Moved to another team at this site” never counts.',
-      'Yearly rate: the period’s rate × 365 ÷ the days in the period, shown for periods of three weeks or more. Amber: above the site’s yearly goal.',
     ],
     numbers: (m) => {
       const counted = m.leavers.byReason.filter((r) => r.counted > 0)
       return [
         `Counting: ${ATTRITION_COUNTS_LABEL[m.settings.attritionCounts].toLowerCase()}`,
-        `${fmtNum(m.total.leftCounted)} left ÷ average headcount ${m.total.attritionAvgHeadcount.toLocaleString('en-US', { maximumFractionDigits: 1 })} = ${fmtPct(m.total.attritionPct)}`,
-        m.total.attritionYearlyPct !== null
-          ? `${fmtPct(m.total.attritionPct)} × 365 ÷ ${m.period.days} days = ${fmtPct(m.total.attritionYearlyPct, 0)} a year`
-          : `${m.period.days} days is under three weeks, so no yearly rate.`,
-        counted.length ? `Why: ${counted.map((r) => `${separationReasonLabel(r.reason)} ${r.counted}`).join(' · ')}` : 'Nobody counted left in this period.',
-        `${m.total.leftWithin90} of ${m.total.leftCounted} left within 90 days of starting`,
-        `Not counted: ${countOf(m.total.leftNotCounted, 'person', 'people')} the site doesn’t count`,
+        m.total.attritionPct === null
+          ? 'Nothing on record yet for this period.'
+          : `${attritionOverText(m)} (${rangeText(m.total.attritionFrom, m.period.through)}): ${fmtNum(m.total.attritionLeft)} left ÷ average headcount ${m.total.attritionAvgHeadcount.toLocaleString('en-US', { maximumFractionDigits: 1 })} = ${fmtPct(m.total.attritionPct)}`,
+        m.settings.goalAttritionPct !== null ? `Goal: under ${m.settings.goalAttritionPct}%` : 'No goal set.',
+        counted.length
+          ? `In this period: ${m.total.leftCounted} left (${counted.map((r) => `${separationReasonLabel(r.reason)} ${r.counted}`).join(', ')}), ${m.total.leftWithin90} of them within 90 days of starting`
+          : 'In this period: nobody counted left',
+        `Also left in this period, not counted: ${countOf(m.total.leftNotCounted, 'person', 'people')}`,
       ]
     },
   },
@@ -163,14 +170,12 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
     ],
   },
   weeks: {
-    title: 'How Absence rate by week is worked out',
+    title: 'How the absence rate chart is worked out',
     how: [
-      'One bar per week (Monday to Sunday): planned hours ÷ scheduled hours that week (blue), with unplanned hours ÷ scheduled hours on top (orange).',
+      'One bar per week (Monday to Sunday), or per month when the period is longer than 14 weeks: planned hours ÷ scheduled hours in it (blue), with unplanned hours ÷ scheduled hours on top (orange).',
       'Planned: asked for and approved before the day. Unplanned: wasn’t — call-ins, requests made on the day, and time off entered as “Unplanned”. The Planned and Unplanned absence tiles’ ⓘ have the full list.',
-      'A week at either end of the period counts only its days inside the period.',
-      'Point at a bar to see its two numbers.',
+      'A week or month at either end of the period counts only its days inside the period.',
     ],
-    numbers: (m) => [`Period: ${period(m)}, ${countOf(m.weeks.length, 'week')}`],
   },
   weekdays: {
     title: 'How Unplanned absences by weekday is worked out',
@@ -188,8 +193,8 @@ export const SITE_METRICS_HELP: Record<HelpTopic, Help> = {
       'The same six numbers as the tiles, team by team, worked out the same way over each team’s own people.',
       'Whole site is the site’s own total, the same as the tiles — not an average of the rows.',
       'People: on the books on the last day, out of the team’s target headcount (set by a Super Admin in this page’s Settings).',
-      'Left · yearly: people counted toward attrition, and the yearly rate (for periods of three weeks or more).',
-      'Amber: past the site’s goals. Pick a team’s name to see this whole page for just that team.',
+      'Attrition: over the last 12 months or the year to date, whichever the site uses, for each team’s own people.',
+      'Pick a team’s name to see this whole page for just that team.',
     ],
     numbers: (m) => m.teams.map((t) => `${t.name}: ${countOf(t.employees, 'employee')} + ${countOf(t.contractors, 'contractor')}${t.target !== null ? ` · target ${t.target}` : ''}`),
   },
@@ -259,7 +264,7 @@ export const personRateHelp = (
     numbers.push(`Counted from ${shortDay(r.from)}, ${r.from.slice(0, 4)}: ${r.team.name}’s first record in the app.`)
   }
   if (ctx.notInRate >= 0.05) {
-    numbers.push(`Not in the rate: ${hours(ctx.notInRate)} of time off on days not counted as scheduled (before the team’s first record, a closed weekend day, a leave of absence).`)
+    numbers.push(`Not in the rate: ${hours(ctx.notInRate)} of time off on days not counted as scheduled (before the team’s first record, a holiday, a closed weekend day, a leave of absence).`)
   }
   return { title, how, numbersTitle: `This period · ${span(r.from, r.through)}`, numbers }
 }

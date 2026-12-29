@@ -32,6 +32,13 @@ export const MAX_SEPARATION_NOTES = 500
 export const ATTRITION_COUNTS = ['employees', 'contractors', 'both'] as const
 export type AttritionCounts = (typeof ATTRITION_COUNTS)[number]
 
+/** What a site's attrition rate covers (sites.attrition_over, migration 048). */
+export const ATTRITION_OVER = [
+  { key: 'last_12_months', label: 'Last 12 months' },
+  { key: 'year_to_date', label: 'Year to date' },
+] as const
+export type AttritionOver = (typeof ATTRITION_OVER)[number]['key']
+
 export const countsWorkerInAttrition = (setting: AttritionCounts, wasContractor: boolean): boolean =>
   setting === 'both' || (setting === 'contractors') === wasContractor
 

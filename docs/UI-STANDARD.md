@@ -92,3 +92,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Supplies: every tab, a supply's page | Dec 26, 2026 |
 | Purchase requests (Team Leads) | Dec 26, 2026 |
 | Staffing Outlook | Dec 26, 2026 |
+| Site Metrics | Dec 26, 2026 |

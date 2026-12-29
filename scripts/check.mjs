@@ -7,8 +7,8 @@
  *   3. the real build
  *   4. on an empty throwaway Postgres (Docker): that the built app refuses to set it up
  *      unasked, then every migration, twice, by starting it twice — then Supplies' rules,
- *      the rest of the app's everyday saves, who can read what, and that a stuck query is
- *      stopped
+ *      the rest of the app's everyday saves, Site Metrics against numbers worked out by hand,
+ *      who can read what, and that a stuck query is stopped
  *   5. in a browser: every screen at eight widths (nothing scrolls sideways, no errors), then
  *      the Supplies jobs a mistake would hurt most, lost Wi-Fi included
  *
@@ -128,6 +128,7 @@ try {
 
   const seeded = await Promise.all([
     run('node', ['scripts/seed-supplies-mock.mjs', '--db', DB]),
+    run('node', ['scripts/seed-metrics-mock.mjs', '--db', DB]),
     run('node', ['scripts/seed-test-data.js'], { DATABASE_URL: DB, DATABASE_SSL: 'false' }),
   ])
   if (seeded.some((s) => s.code)) report('mock data', false, seeded.map((s) => s.out).join('\n').slice(-1500))
@@ -136,9 +137,10 @@ try {
   // An engineer who can only look at the schedule and the outlook of the team with people in it.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH u AS (INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, is_viewer) SELECT \'engineer\', \'engineer@mock.dc.example.com\', v.password_hash, \'Alex Kim\', t.id, true, true FROM user_profiles v, teams t WHERE v.email = \'viewer@mock.dc.example.com\' AND t.name = \'Default Team\' RETURNING id, team_id) INSERT INTO user_view_access (user_id, team_id, page) SELECT u.id, u.team_id, p FROM u, unnest(ARRAY[\'schedule\', \'staffing_outlook\']) p"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }
-  const [supplies, saves, access, viewOnly, outlook, limit] = await Promise.all(['supplies', 'saves', 'access', 'view-only', 'staffing-outlook', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
+  const [supplies, saves, metrics, access, viewOnly, outlook, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'access', 'view-only', 'staffing-outlook', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
   report("Supplies' rules", supplies.code === 0, tests(supplies.out))
   report('everyday saves', saves.code === 0, tests(saves.out))
+  report('Site Metrics, by hand', metrics.code === 0, tests(metrics.out))
   report('who can read what', access.code === 0, tests(access.out))
   report('view only: only what was ticked, and nothing saved', viewOnly.code === 0, tests(viewOnly.out))
   report('the Staffing Outlook: gaps, shift changes, holidays', outlook.code === 0, tests(outlook.out))

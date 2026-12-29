@@ -23,7 +23,7 @@ Supplies ([SUPPLIES.md](./SUPPLIES.md)).
 | Protected sick time | A box on the request form (time off, **employees only** — Oct 25). Planned when requested before the day; a call-in using it is still **unplanned** |
 | Protected sick time vs the rules | Two switches in Request rules (skip the daily limit, skip the notice), both **off** by default |
 | No-call / no-show | Just a call-in |
-| Goals | Yes: unplanned % and attrition % a year, per site, set by a Super Admin; past a goal shows amber |
+| Goals | Yes: unplanned % and attrition %, per site, set by a Super Admin; past a goal shows orange, in words |
 | Target headcount | Yes, per team, set by a Super Admin in the Site Metrics settings |
 | Extras | Unplanned absences by weekday; a CSV for monthly reporting |
 
@@ -68,8 +68,9 @@ team elsewhere). "Today" is on the shown site's clock. The answer also lists eve
 | Came back | `employee_separations.reactivated_on` | Reactivate. If the last day is today or later, or the leaving was recorded today, it was a mistake: the record is removed instead |
 | Protected sick time | `schedule_requests.is_protected_sick`, `pto_days.is_protected_sick` (037) | Request form (time-off types only), schedule page time-off popup, call-in window |
 | Planned or unplanned | `pto_days.is_unplanned` (037) | Schedule page time-off popup: "Was this arranged ahead?" — starts on Unplanned for today or earlier, Planned for later. Not asked for a day a request created (that follows when the request was made) |
+| Holidays, shutdowns | `supply_closed_days` (045), per site | Supplies → Settings → Closed days (Supervisors and up) |
 | Leave of absence | `employee_leaves` (028) | Team Setup → Leave (unchanged) |
-| Attrition counts, goals | `sites.attrition_counts`, `goal_unplanned_pct`, `goal_attrition_pct` (038) | Site Metrics → Settings (Super Admin) |
+| Attrition counts, what its rate covers, goals | `sites.attrition_counts`, `goal_unplanned_pct`, `goal_attrition_pct` (038), `attrition_over` (048) | Site Metrics → Settings (Super Admin) |
 | Target headcount | `teams.target_headcount` (038) | Site Metrics → Settings (Super Admin) |
 
 Leaving reasons, and which count as attrition, live once in `utils/separations.ts`:
@@ -99,10 +100,16 @@ weekday's part of the unplanned-absence count.
   **before migration 036** has no last day on record, so they're left out entirely rather
   than counted forever — the page says how many.
 - **Contractor on a day**: `is_contractor`, or before `became_employee_on`.
-- **Scheduled hours**: each working day (Mon–Fri plus the team's open weekend days) a
+- **Scheduled hours**: each working day (Mon–Fri plus the team's open weekend days, less the
+  site's closed days) a
   person is on the books and **not on a leave of absence**, at their regular shift's
   full-day paid hours — `hoursForPtoDay('full_day')`, the same pricing as the PTO limit
   (8 h when someone has no shift).
+- **Holidays** (Michael, Dec 26 2026: "holidays should not count towards an absence"): a day in
+  `supply_closed_days` is left out altogether. Nobody is scheduled, so nobody is absent, and
+  time off or a call-in recorded on it is ignored. They're entered once per site, in Supplies →
+  Settings → Closed days (up to two months back). The page says so while a site has none for
+  the year: its holidays then count as working days, which makes every rate read low.
 - **Not before the team's first record** (Oct 25): days before a team's first schedule,
   time off or request in the app aren't counted. There's no record of time off before
   then, and a start date entered years back would otherwise count those years as
@@ -113,7 +120,8 @@ weekday's part of the unplanned-absence count.
 - **Absent hours**: approved requests plus hand-entered time off and call-ins on exactly
   those person-days, priced by `getPricedAbsences()` in `server/utils/ptoUsage.ts` — the
   same query the Employee Overview uses and the same accounting as the daily limit.
-  Time off on a leave day, after someone's last day, or on a closed weekend is ignored.
+  Time off on a leave day, on a holiday, after someone's last day, or on a closed weekend is
+  ignored.
 - **Planned vs unplanned** — Michael's definition (Oct 25): **planned** was asked for and
   approved **before the day**; **unplanned** wasn't. Unplanned = every call-in, a request
   made on the day itself or after it (`created_at` on the site's clock), or hand-entered
@@ -125,49 +133,66 @@ weekday's part of the unplanned-absence count.
   made before the day, unplanned as a call-in (or a request made on the day).
 - **Rates** are hours ÷ scheduled hours. Leave of absence is reported on its own and kept
   out of the absence rate.
-- **Attrition** = people who left in the period (reason counts, worker type counted at the
-  site) ÷ the average of the counted headcount at the start and end of the period. The
-  **yearly rate** scales it by 365 ÷ the period's days — only for periods of three weeks or
-  more (`MIN_DAYS_FOR_YEARLY_RATE`): one leaver in a 12-day period would read as 1,200% a
-  year. The attrition goal compares the yearly rate, so a shorter period never shows amber. "Left within 90 days" = last day
+- **Attrition** = people who left (reason counts, worker type counted at the site) ÷ the
+  average of the counted headcount on the first and last day, over **the last 12 months or the
+  year to date**, whichever the site uses (`sites.attrition_over`, migration 048; Michael, Dec 26
+  2026: "that should be a setting to use either year to date or last 12 months"). It ends with
+  the period on screen, so November shows the 12 months to November 30, and never starts before
+  the first record: until then the tile says "Since Sep 24, 2026". It is the one attrition
+  rate: the goal, each team's row and the CSV use it. Until Dec 2026 the period's own rate was
+  scaled up to a year; in the mock data that swung from 0% to 58% in a 23% year.
+  Year to date starts from zero each January, so it passes the goal late in the year if at all.
+  How many left **in the period** is shown under the rate. "Left within 90 days" = last day
   less than 90 days after the start date.
-- **The period stops at today** (the session team's time zone): days that haven't
-  happened have no absences yet. "Up / down on the last period" compares the same number
-  of days just before.
-- Team **target**: people ÷ target. The site's target is the sum of the teams that have one.
+- **The period stops at today** (the shown site's time zone): days that haven't happened
+  have no absences yet.
+- **What it's compared with** (`priorPeriod()`, Dec 2026): a month with the month before, the
+  year to date with the same dates a year earlier, chosen dates with the same number of days
+  just before. The tile names it: "November: 3.4%". Nothing recorded then: the line is left out.
+- **Target**: people against `teams.target_headcount`. The site has a target once every team
+  with people has one; until then the tile says which team is missing it. Until Dec 2026 the
+  site added up only the teams that had one, and showed "170 people, 87% of target (170)".
+- **The chart** is by week, or by month when the period is longer than 14 weeks
+  (`MAX_WEEK_BARS`). A bar at either end counts, and is labelled from, its first day in the period.
 
 **Verified by hand (Oct 25 2026):** a seeded two weeks at Site B on a dev clone — a call-in,
 a protected-sick request, an unplanned partial (lunch taken out), a planned early leave, a
 leave of absence, a contract that ended, a resignation within 90 days, and two absences
 that must be ignored (on a leave day, after a last day) — matched the page to the hour.
-The script and the expected numbers are in the session notes, not the repo.
+
+**Checked again (Dec 26 2026):** `tests/site-metrics.test.mjs` works a small month out by hand
+and runs in `npm run check`. On the mock site, a separate calculation from the raw tables,
+sharing no code with the app, matched all 1,026 numbers compared: six periods, the whole site
+and each team.
+
+**Mock data:** `npm run seed:metrics` makes "Lakeside DC (mock)" in the dev database: five
+teams, about 170 people, two years of time off, leaves, hires and leavers. Sign in as
+`manager@lakeside.mock.example.com` or `supervisor@…`, password `testpass123`. `-- --clear`
+removes it.
 
 ---
 
 ## The page
 
-Header: **Site** (sites only), the period — a month (the last twelve; opens on this month
-so far), year to date, or custom (at most 400 days; 4- and 13-week choices were taken off
-on Michael's ask, Oct 25) — Download CSV and (Super Admin) Settings. The "Switch team" bar
-is hidden here (`components/TeamBar.vue`): it read as sites and teams mixed, and the team
-you work in doesn't change what this page can show. Site and team stay in the address
-(`?site=&team=`). Then (layout Michael approved, Oct 25 —
-https://claude.ai/artifact/JoBCXuGM4MPPcpsXTDv6U2):
+Built from the shared pieces of [UI-STANDARD.md](./UI-STANDARD.md) (Dec 2026). Header: Back,
+Download CSV and (Super Admin) Settings, in one Menu on a phone. Then three menus: **Site**
+(any site; opens on your own), **Team** (whole site or one team) and **Period**: a month (the
+last twelve; opens on this month so far), year to date, or chosen dates (at most 400 days).
+The "Switch team" bar is hidden here (`components/TeamBar.vue`): the team you work in doesn't
+change what this page can show. Site and team stay in the address (`?site=&team=`); an old
+link to one that's gone opens your own site.
 
-1. **What's shown**, said plainly: "WHOLE SITE · Main DC — all 4 teams together", people and
-   dates; or "ONE TEAM · Returns — at Main DC" with "← Back to the whole site". Its
-   **Showing** menu (whole site or any team; only when the site has two or more) switches
-   the whole page — tiles, charts, CSV — to that team.
-2. Six tiles — People (vs target), Contractors, Planned absence (with protected sick
-   time), Unplanned absence (amber past the goal), Attrition (who's counted, yearly rate,
-   amber past the goal), On leave (back within 14 days).
-3. Absence rate by week (planned under unplanned) · Unplanned absences by weekday.
-4. **Teams at <site>** (whole site, two or more teams): one plain table — the same six
-   numbers per team, a Whole site row, amber past a goal; a team's name shows the page for
-   that team (`components/site-metrics/TeamTable.vue`). A one-team site says so in a line
-   instead. This replaced the People by team chart and the By team table with its weekly
-   lines and detail panel (Oct 25), and the "Who left, and why" card went earlier; the
-   reasons are in the Attrition tile's ⓘ.
+1. **What's shown**, said plainly: "Lakeside DC: all 5 teams" and the dates, or "Returns, at
+   Lakeside DC" with a way back to the whole site.
+2. Six tiles: People (against the target), Contractors, Planned absence, Unplanned absence
+   (against the goal), Attrition (last 12 months or year to date, against the goal; and how many left in the period), On leave. Past a goal is
+   orange and says so. Planned and unplanned each say how much of them is protected sick time.
+3. Absence rate by week or month (planned under unplanned; picking a bar says its numbers,
+   so it works on a phone) · Unplanned absences by weekday.
+4. **Teams** (whole site, two or more teams): the same six numbers per team and the whole
+   site's (`components/site-metrics/TeamTable.vue`); a team's name shows the page for that team.
+
+While it loads everything is faded; if it fails the old numbers go and the reason shows.
 
 **How is this worked out?** Every tile and card has a small ⓘ: it opens a window with the
 rule in plain words and the sums with the period's own numbers ("3,810 h ÷ 102,960 h =
@@ -185,15 +210,17 @@ team's and the site's compare directly. Its ⓘ windows reuse the rule sentences
 **CSV** (Download CSV): one row per team and a Site total for the period on screen —
 people, the mix, target, on leave, scheduled / planned / unplanned / protected-sick hours
 and rates, unplanned absences, call-ins, leavers counted / not counted / within 90 days,
-attrition and the yearly rate. Pick a month for monthly reporting.
+the attrition rate, the day it covers from and how many left in it. Pick a month for monthly reporting.
 
-**Settings** (Super Admin): who counts toward attrition, the two goals, each team's
+**Settings** (Super Admin): who counts toward attrition, what its rate covers, the two goals, each team's
 target headcount — saved together, all or nothing (`PUT /api/site-metrics/settings`).
 
 ---
 
 ## After deploying
 
+- **Enter the year's holidays** (Supplies → Settings → Closed days) at each site. A day can be
+  entered up to two months late.
 - Everyone starts as an **Employee with no start date**. Until supervisors tick Contractor
   for their contractors, the contractor share reads low; the page says how many people
   have no start date.
@@ -213,4 +240,4 @@ GROUP BY 1 ORDER BY 1;
 
 ---
 
-**Last Updated**: October 2026
+**Last Updated**: December 2026
