@@ -4,8 +4,8 @@ import { teamToday } from '../../utils/teamTime'
 import { buildOutlook } from '../../utils/supplyOutlook'
 
 /**
- * Every active supply's status, most urgent first, the open orders with when each should
- * land, and a summary for the home card (docs/SUPPLIES.md phase 5).
+ * Every active supply's status, most urgent first, and the open orders with when each should
+ * land (docs/SUPPLIES.md phase 5).
  */
 export default defineEventHandler(async (event) => {
   const user = requireSuppliesView(event)

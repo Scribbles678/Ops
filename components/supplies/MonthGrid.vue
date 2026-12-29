@@ -2,7 +2,8 @@
   One month of a Supplies calendar (docs/SUPPLIES.md), for the Overview and the Team Leads'
   "What's coming in": the month and its arrows, its days, and the window an entry opens.
   From 768 px it's a Monday–Sunday grid that always fits its box; below that the same days
-  fold into a list of the ones with something on them, starting at today. The entries come
+  fold into a list of the ones with something on them, starting at today. What's done is plain
+  text, what's to come is outlined, and only what's late has a color. The entries come
   in ready-made (utils/supplyCalendarEvents.ts); the parent fetches the month `go` asks for.
 -->
 <template>
@@ -51,11 +52,11 @@
             <li v-for="e in day.entries" :key="e.key">
               <button
                 type="button"
-                class="block w-full truncate rounded px-1.5 py-1 text-left text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 max-md:min-h-[44px] max-md:whitespace-normal max-md:px-3 max-md:py-2 max-md:text-sm"
-                :class="[TONE[e.tone], e.dashed ? 'border-dashed' : '']"
+                class="block w-full truncate rounded text-left text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 max-md:min-h-[44px] max-md:whitespace-normal max-md:px-3 max-md:py-2 max-md:text-sm"
+                :class="[TONE[e.tone], e.tone === 'done' ? 'px-0.5' : 'px-1.5 py-1', e.dashed ? 'border-dashed' : '']"
                 :title="e.detail ? `${e.title}: ${e.detail}` : e.title"
                 @click="open(e)"
-              ><span class="font-semibold">{{ e.title }}</span>{{ e.detail ? ` ${e.detail}` : '' }}</button>
+              ><span :class="e.tone === 'done' ? '' : 'font-semibold'">{{ e.title }}</span>{{ e.detail ? ` ${e.detail}` : '' }}</button>
             </li>
           </ul>
           <p v-else-if="day.date === today" class="py-3 text-sm text-gray-600 md:hidden">Nothing today</p>
@@ -63,10 +64,6 @@
       </ol>
       <p v-if="!days.some(isListed)" class="px-4 py-6 text-center text-sm text-gray-600 md:hidden">Nothing this month.</p>
     </div>
-
-    <ul v-if="legend.length" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-gray-700" aria-label="What the colors mean">
-      <li v-for="k in legend" :key="k.label" class="flex items-center gap-1.5" :class="k.listed ? '' : 'max-md:hidden'"><span class="h-3 w-3 rounded-sm border" :class="k.cls" aria-hidden="true"></span>{{ k.label }}</li>
-    </ul>
 
     <!-- Several of a kind on one day -->
     <UiModal v-if="several" :title="`${several.title}, ${dayLabel(several.date)}`" close-on-backdrop @close="several = null">
@@ -184,24 +181,6 @@ const isListed = (day: Day) => day.inMonth && (day.entries.length > 0 || day.dat
 const before = computed(() => days.value.filter((d) => d.inMonth && isPast(d) && d.entries.length))
 /** Still not here, so the button that folds them away says so. */
 const lateBefore = computed(() => before.value.flatMap((d) => d.entries).reduce((n, e) => n + (e.tone === 'overdue' ? e.events.length : 0), 0))
-
-const LEGEND: Record<Tone, { label: string; cls: string }> = {
-  count: { label: 'Count done', cls: 'border-blue-600 bg-blue-600' },
-  late: { label: 'Count late or missed', cls: 'border-orange-600 bg-orange-100' },
-  due_count: { label: 'Count due', cls: 'border-blue-600 bg-white' },
-  order: { label: 'Order placed', cls: 'border-violet-600 bg-violet-100' },
-  overdue: { label: 'Late', cls: 'border-red-600 bg-red-100' },
-  due: { label: 'Expected', cls: 'border-gray-500 bg-white' },
-  received: { label: 'Received', cls: 'border-green-600 bg-green-100' },
-  request: { label: 'Purchase request', cls: 'border-gray-400 bg-gray-100' },
-}
-const tonesOf = (some: Day[]) => new Set(some.flatMap((d) => d.entries.map((e) => e.tone)))
-/** Only the colors on screen; a phone's list may hold fewer than the grid. */
-const legend = computed(() => {
-  const shown = tonesOf(days.value)
-  const listed = tonesOf(days.value.filter(isListed))
-  return (Object.keys(LEGEND) as Tone[]).filter((t) => shown.has(t)).map((t) => ({ ...LEGEND[t], listed: listed.has(t) }))
-})
 
 const several = ref<Entry | null>(null)
 const detail = ref<CalEvent | null>(null)

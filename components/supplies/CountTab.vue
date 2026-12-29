@@ -89,7 +89,8 @@
         <button v-if="canStart && !viewOnly" type="button" class="btn-main mt-3" :disabled="starting" @click="start">{{ starting ? 'Starting…' : 'Start the count' }}</button>
       </div>
 
-      <SuppliesPastCounts :counts="past" class="mt-6" />
+      <!-- Out of the way while someone is counting a vendor or looking for a supply -->
+      <SuppliesPastCounts :counts="past" :listed="!current || overview" class="mt-6" />
     </template>
   </section>
 </template>

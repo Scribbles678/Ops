@@ -10,7 +10,9 @@ change, then say in your report which tiers you ran and which you skipped.
 database, Supplies' rules, everyday saves, attendance, who can read what, who may go over the
 time-off limits and the Staffing Outlook's gaps,
 shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, and every
-screen at eight widths. It uses its own container, port and build folder and removes them, so it can't touch
+screen at eight widths, then the Supplies jobs a mistake would hurt most in a browser
+(`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
+that agrees with it). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer.
 

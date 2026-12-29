@@ -233,6 +233,16 @@ test('the battery never shows green on something that needs ordering', () => {
   eq(b('unknown', null), null)
 })
 
+test('on hand reads in whole units, and never says something else than the status', () => {
+  const t = (on_hand, min_qty, counted = null) => S.onHandText({ on_hand, min_qty, last_count: counted == null ? null : { qty: counted } })
+  assert.deepEqual([t(1234.75, 100), t(10.5, 7), t(12, 7), t(1.25, 2)], ['1,234', '10', '12', '1'])
+  eq(t(10.5, 7, 10.5), '10.5', 'just counted: as it was counted')
+  eq(t(0.4, 2), '0.4', 'not out')
+  eq(t(33.4, 33), '33.4', 'still above the min')
+  eq(t(0, 2), '0')
+  eq(t(null, 2), '—')
+})
+
 test('Coming says what to do in words, not only in color', () => {
   const c = (s) => S.comingLines({ on_order: 0, overdue_order: null, next_arrival: null, status: 'ok', ...s }, '2026-12-26')
   eq(c({})[0].text, 'Nothing')

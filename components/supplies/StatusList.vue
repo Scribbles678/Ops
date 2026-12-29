@@ -23,7 +23,7 @@
                 <SuppliesStockBattery v-if="battery" v-bind="battery" />
                 <span v-else class="text-gray-600">{{ statusBadge(s).label }}</span>
               </td>
-              <td class="fold-next" data-label="On hand"><template v-if="s.on_hand != null"><span class="font-semibold">{{ qtyText(s.on_hand) }}</span> <span class="text-gray-600">{{ s.uom }}</span></template><template v-else>—</template></td>
+              <td class="fold-next" data-label="On hand"><template v-if="s.on_hand != null"><span class="font-semibold">{{ onHandText(s) }}</span> <span class="text-gray-600">{{ s.uom }}</span></template><template v-else>—</template></td>
               <td class="fold-next" data-label="Min">{{ qtyText(s.min_qty) }}</td>
               <td class="fold-next max-md:!order-4 max-md:basis-full" data-label="Coming">
                 <span v-for="c in coming" :key="c.text" class="md:block" :class="c.act ? 'font-medium text-orange-800' : c.none ? 'text-gray-600' : ''">{{ c.text }} <span v-if="c.late" class="font-medium text-red-800">{{ c.late }}</span></span>
@@ -43,7 +43,7 @@
 import { useSupplyData } from '~/composables/useSupplyData'
 import type { ListFilters } from '~/components/supplies/ListFilters.vue'
 import { BATTERY_BARS, DEFAULT_BAR_WEEKS, DEFAULT_WORK_DAYS, STATUS_RANK, weeksText } from '~/utils/supplyMath'
-import { batteryOf, comingLines, statusBadge, qtyText, NEEDS_ATTENTION } from '~/utils/supplyStatus'
+import { batteryOf, comingLines, onHandText, statusBadge, qtyText, NEEDS_ATTENTION } from '~/utils/supplyStatus'
 import { countText, errorText } from '~/utils/supplyFormat'
 
 const { outlook, settingsVersion, loadOutlook } = useSupplyData()
@@ -62,7 +62,7 @@ const help = computed(() => [
     ],
   },
   "Lasts is how many working days what's here will last. What's coming isn't counted until it arrives.",
-  'On hand is worked out from the last count, plus what was delivered since, less the daily usage for each day the site worked.',
+  'On hand is worked out from the last count, plus what was delivered since, less the daily usage for each day the site worked. It shows whole units, rounded down.',
 ])
 
 const toast = useToast()

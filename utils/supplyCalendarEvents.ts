@@ -10,17 +10,19 @@ import { qtyText } from './supplyStatus'
 import { countText, money } from './supplyFormat'
 import type { OpenOrderOutlook, SupplyOrder } from '../composables/useSupplyData'
 
-export type Tone = 'count' | 'late' | 'due_count' | 'order' | 'received' | 'due' | 'overdue' | 'request'
+/**
+ * How an entry looks. Plain text is done, an outline is still to come, a fill is late, so what
+ * needs someone stands out in a full month; every entry says what it is in words, so there is no
+ * color key (Michael, Dec 28 2026: eight colors before).
+ */
+export type Tone = 'done' | 'due' | 'due_count' | 'late' | 'overdue'
 
 export const TONE: Record<Tone, string> = {
-  count: 'bg-blue-600 text-white',
-  late: 'border border-orange-600 bg-orange-100 text-orange-900',
-  due_count: 'border border-blue-600 bg-white text-blue-900',
-  order: 'bg-violet-100 text-violet-900',
-  received: 'bg-green-100 text-green-900',
+  done: 'text-gray-700 hover:underline',
   due: 'border border-gray-500 bg-white text-gray-800',
+  due_count: 'border border-blue-600 bg-white text-blue-900',
+  late: 'border border-orange-600 bg-orange-100 text-orange-900',
   overdue: 'border border-red-600 bg-red-100 text-red-900',
-  request: 'border border-gray-400 bg-gray-100 text-gray-900',
 }
 
 export const ICON = {
@@ -103,7 +105,7 @@ export interface Delivery {
 export function receivedEvent(d: Delivery, link?: [string, string]): CalEvent {
   const late = d.eta && d.date > d.eta ? daysBetween(d.eta, d.date) : 0
   return {
-    key: `recv-${d.date}-${d.order_id}`, date: d.date, tone: 'received', icon: 'truck',
+    key: `recv-${d.date}-${d.order_id}`, date: d.date, tone: 'done', icon: 'truck',
     title: 'Received', detail: d.vendor_name,
     dialogTitle: `Received ${dayLabel(d.date)}`,
     status: d.eta ? (late ? `${countText(late, 'day')} late` : 'On time') : undefined,
@@ -149,7 +151,7 @@ function countEvent(k: CalendarCount, today: string): CalEvent {
   }
   const late = k.finished_on! > k.on_time_until ? daysBetween(k.on_time_until, k.finished_on!) : 0
   return {
-    ...base, date: k.finished_on!, tone: late ? 'late' : 'count', icon: late ? 'clock' : 'check', title: late ? 'Count done late' : 'Count done', detail: '',
+    ...base, date: k.finished_on!, tone: late ? 'late' : 'done', icon: late ? 'clock' : 'check', title: late ? 'Count done late' : '✓ Count done', detail: '',
     status: late ? `${countText(late, 'day')} late` : 'On time', statusCls: late ? 'text-orange-800' : 'text-green-800',
     note: k.late_reason ? ['Reason given:', k.late_reason] : undefined,
   }
@@ -178,7 +180,7 @@ export function monthEvents(c: CalendarMonth, openOrders: OpenOrderOutlook[]): C
     const orders = c.placed.filter((p) => p.date === d).map((p) => byId.get(p.order_id)).filter((o): o is SupplyOrder => !!o)
     if (!orders.length) continue
     out.push({
-      key: `placed-${d}`, date: d, tone: 'order', icon: 'doc', title: countText(orders.length, 'order placed', 'orders placed'), detail: '',
+      key: `placed-${d}`, date: d, tone: 'done', icon: 'doc', title: countText(orders.length, 'order placed', 'orders placed'), detail: '',
       dialogTitle: orders.length === 1 ? `${orders[0]!.vendor_name} order` : `Ordered ${dayLabel(d)}`,
       facts: orders.length === 1 ? orderFacts(orders[0]!) : [],
       lines: orders.length === 1 ? orders[0]!.lines.map((l) => `${l.supply_name}: ${orderQtyText(l.qty_ordered, l)}`) : orders.map((o) => `${o.vendor_name}${o.po_number ? ` (PO ${o.po_number})` : ''}: ${countText(o.lines.length, 'supply', 'supplies')}, ${money(o.total)}`),
@@ -189,7 +191,7 @@ export function monthEvents(c: CalendarMonth, openOrders: OpenOrderOutlook[]): C
   for (const o of openOrders) if (o.eta && o.eta >= c.grid.start && o.eta <= c.grid.end) out.push(dueEvent(o, TO_ORDERS))
   for (const r of c.requests) {
     out.push({
-      key: `req-${r.id}`, date: r.need_by, tone: 'request', icon: 'tag', title: 'Needed', detail: r.item, dialogTitle: r.item,
+      key: `req-${r.id}`, date: r.need_by, tone: r.need_by < c.today ? 'overdue' : 'due', icon: 'tag', title: 'Needed', detail: r.item, dialogTitle: r.item,
       status: r.status === 'ordered' ? `Ordered ${dayLabel(r.ordered_on!)}${r.expected_on ? `, expected ${dayLabel(r.expected_on)}` : ''}` : 'New, not ordered yet',
       statusCls: r.status === 'ordered' ? 'text-gray-800' : 'text-blue-800',
       facts: [['How many', qtyText(r.quantity)], ['Needed by', dayLabel(r.need_by)], ...(r.requested_for ? [['For', r.requested_for] as [string, string]] : []), ['Asked by', `${r.requested_by_name}${r.team_name ? ` (${r.team_name})` : ''}`]],

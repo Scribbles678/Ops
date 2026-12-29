@@ -2,8 +2,7 @@
  * Where every supply stands, and where it's heading (docs/SUPPLIES.md phase 5): on hand
  * now, what's on order and when it lands, the day it drops below min and the day it runs
  * out, the latest day to order, and a status — critical / order now / on order / order
- * soon / ok. The calendar's panels and tiles, the Supplies tab's status list, a supply's
- * chart and the home card all read this. The arithmetic is utils/supplyMath.ts; this file
+ * soon / ok. The Overview's tiles, the Stock list and a supply's chart all read this. The arithmetic is utils/supplyMath.ts; this file
  * gathers the rows it needs.
  *
  *   on hand now   = the last count, then day by day what arrived less the planning usage
@@ -11,7 +10,7 @@
  *                   ETA, or (none given) on the order date + the vendor's planning lead time.
  *                   An overdue delivery isn't counted on — it isn't here and has no date.
  */
-import { listOrders } from './supplyOrders'
+import { listOrders, vendorLeadTimes, type LeadTime } from './supplyOrders'
 import { countSchedule } from './supplyCounts'
 import {
   expectedOnHand, inCount, projectSupply, assessSupply, suggestedMin, planningLeadTime, addWorkingDays, addDaysISO, daysBetween,
@@ -24,8 +23,6 @@ interface Queryable {
 
 export type SupplyStatus = 'critical' | 'order_now' | 'on_order' | 'order_soon' | 'ok' | 'unknown'
 
-export interface LeadTime { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] }
-
 export interface OpenOrderOutlook {
   id: string
   vendor_id: string
@@ -34,10 +31,9 @@ export interface OpenOrderOutlook {
   ordered_on: string
   created_by_name: string | null
   status: 'open' | 'partial'
-  /** When it should land: the confirmed ETA, else an estimate from the vendor's lead time. */
+  /** When it should land, and whether that has passed: worked out in listOrders (supplyOrders.ts). */
   eta: string | null
   eta_kind: 'confirmed' | 'estimated'
-  /** Its ETA (confirmed or estimated) has passed and it isn't all here. */
   overdue: boolean
   /** The confirmed ETA before its last move, and when it moved (an instant; the page shows its local day). */
   moved_from: string | null
@@ -81,29 +77,12 @@ export interface SupplyOutlook {
   unknown_reason: 'no_count' | 'no_usage' | null
 }
 
-/** Each vendor's planning lead time (utils/supplyMath.ts planningLeadTime). */
-export async function vendorLeadTimes(db: Queryable, siteId: string, days: SiteDays): Promise<Map<string, LeadTime>> {
-  const vendors = (await db.query('SELECT id, lead_time_days FROM supply_vendors WHERE site_id = $1', [siteId])).rows
-  const received = (await db.query(
-    `SELECT vendor_id, ordered_on::text, received_on::text FROM supply_orders
-     WHERE site_id = $1 AND received_on IS NOT NULL ORDER BY received_on DESC, ordered_on DESC`,
-    [siteId]
-  )).rows
-  return new Map(vendors.map((v) => [
-    v.id as string,
-    planningLeadTime(received.filter((o) => o.vendor_id === v.id), v.lead_time_days ?? null, days),
-  ]))
-}
-
 /** The site's open orders with when each should land (the Coming in panel, the projections). */
 export async function openOrdersOutlook(
   db: Queryable, siteId: string, today: string, days: SiteDays, leads: Map<string, LeadTime>
 ): Promise<OpenOrderOutlook[]> {
-  const orders = await listOrders(db, siteId, today, 'open')
+  const orders = await listOrders(db, siteId, today, 'open', { days, leads })
   return orders.map((o): OpenOrderOutlook => {
-    const confirmed = o.confirmed_arrival as string | null
-    const lead = leads.get(o.vendor_id)?.days
-    const eta = confirmed ?? (lead != null ? addWorkingDays(o.ordered_on, lead, days) : null)
     const moves = o.date_changes.filter((c: any) => c.old_date && c.new_date)
     const lastMove = moves.at(-1)
     return {
@@ -114,9 +93,9 @@ export async function openOrdersOutlook(
       ordered_on: o.ordered_on,
       created_by_name: o.created_by_name,
       status: o.status as 'open' | 'partial',
-      eta,
-      eta_kind: confirmed ? 'confirmed' : 'estimated',
-      overdue: !!eta && eta < today,
+      eta: o.eta,
+      eta_kind: o.eta_kind,
+      overdue: o.overdue,
       moved_from: lastMove?.old_date ?? null,
       moved_at: lastMove ? new Date(lastMove.changed_at).toISOString() : null,
       lines: o.lines
@@ -224,13 +203,6 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
     weeks_per_bar: weeksPerBar,
     supplies: out,
     open_orders: openOrders,
-    summary: {
-      below_min: out.filter((s) => s.on_hand != null && s.on_hand < s.min_qty).length,
-      critical: out.filter((s) => s.status === 'critical').length,
-      order_now: out.filter((s) => s.status === 'order_now').length,
-      unknown: out.filter((s) => s.status === 'unknown').length,
-      overdue_deliveries: openOrders.filter((o) => o.overdue).length,
-    },
     projections,
   }
 }

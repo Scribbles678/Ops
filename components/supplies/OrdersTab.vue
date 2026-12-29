@@ -67,9 +67,9 @@ defineExpose({ load })
 onMounted(load)
 watch(requestsVersion, load)
 
-/** Late first, then by the date they're expected, those without one last. */
+/** Late first, then by the day they should land, as on the Overview. */
 const onTheWay = computed(() => [...open.value].sort((a, b) =>
-  Number(b.overdue) - Number(a.overdue) || (a.confirmed_arrival ?? '9999').localeCompare(b.confirmed_arrival ?? '9999')))
+  Number(b.overdue) - Number(a.overdue) || (a.eta ?? '9999').localeCompare(b.eta ?? '9999')))
 
 // ---- Which view: in the address, so a link or Back lands on it --------------------------------------
 const route = useRoute()

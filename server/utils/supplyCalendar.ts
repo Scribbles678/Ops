@@ -9,9 +9,9 @@
  * incomingMonth is the Team Leads' cut of it ("What's coming in"): deliveries due, overdue
  * and received, and purchase requests due or received — no counts, orders placed or prices.
  */
-import { listOrders } from './supplyOrders'
+import { listOrders, vendorLeadTimes } from './supplyOrders'
 import { countSchedule } from './supplyCounts'
-import { openOrdersOutlook, vendorLeadTimes } from './supplyOutlook'
+import { openOrdersOutlook } from './supplyOutlook'
 import { addDaysISO, monthGrid, weekStart, nextWeekdayAfter, countDueDate, countOnTimeUntil } from '../../utils/supplyMath'
 
 interface Queryable {

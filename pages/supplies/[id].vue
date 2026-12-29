@@ -19,7 +19,7 @@
         <div v-if="o" class="grid gap-4 lg:grid-cols-3">
           <div class="panel min-w-0 p-3 sm:p-4 lg:col-span-2">
             <SuppliesSupplyChart
-              v-if="o.daily_usage != null && o.last_count"
+              v-if="charted"
               :name="o.name"
               :today="d.today"
               :min="o.min_qty"
@@ -76,7 +76,7 @@
 <script setup lang="ts">
 import type { Supply, SupplyOutlook } from '~/composables/useSupplyData'
 import { dayLabel, workingDaysBetween } from '~/utils/supplyMath'
-import { statusBadge, onOrderText, soldByText, qtyText } from '~/utils/supplyStatus'
+import { statusBadge, onHandText, onOrderText, soldByText, qtyText } from '~/utils/supplyStatus'
 import { countText, errorText } from '~/utils/supplyFormat'
 
 /**
@@ -125,12 +125,15 @@ const load = async () => {
 onMounted(load)
 watch(() => route.params.id, (id) => { if (id) load() })
 
+/** Counted and with a daily usage: enough to draw it. */
+const charted = computed(() => !!o.value?.last_count && o.value.daily_usage != null)
 const SHORT = 10
 const all = ref(false)
 
 const subtitle = computed(() => {
   if (!d.value) return ''
-  return `${d.value.supply.vendor_name} · sold by the ${soldByText(d.value.supply)}`
+  const s = d.value.supply
+  return [s.vendor_name, `sold by the ${soldByText(s)}`, s.vendor_part_number && `Part ${s.vendor_part_number}`, s.sap_part_number && `SAP ${s.sap_part_number}`].filter(Boolean).join(' · ')
 })
 
 // ---- Change min, max or daily usage ---------------------------------------------------------
@@ -160,29 +163,25 @@ const onHandSums = computed(() => {
   ].filter(Boolean)
 })
 interface Fact { name: string; value: string; note?: string; bad?: boolean; how?: string[] }
+/** Only what the chart and the notices above it don't already say. */
 const facts = computed(() => {
   const s = o.value!
-  const { supply, today, usage } = d.value!
+  const { supply, today } = d.value!
   const known = s.status !== 'unknown'
-  const lead = s.lead_time
-  const seen = usage.seen && qtyText(usage.seen.per_day)
-  const parts = [supply.vendor_part_number && `Vendor ${supply.vendor_part_number}`, supply.sap_part_number && `SAP ${supply.sap_part_number}`].filter(Boolean).join(', ')
   const onOrder = onOrderText(s, today, true)
   const out: Fact[] = [
-    { name: 'On hand now', value: s.on_hand == null ? 'Not counted yet' : `${qtyText(s.on_hand)} ${s.uom}`, how: onHandSums.value },
+    { name: 'On hand now', value: s.on_hand == null ? 'Not counted yet' : `${onHandText(s)} ${s.uom}`, note: s.last_count ? `counted ${dayLabel(s.last_count.date)}` : '', how: onHandSums.value },
     { name: 'On order', value: onOrder[0]!.toUpperCase() + onOrder.slice(1), bad: !!s.overdue_order },
-    { name: 'Runs out', value: s.on_hand === 0 ? 'Out now' : s.runs_out_on ? dayLabel(s.runs_out_on) : known ? 'Not in the next 4 months' : '—', note: s.on_hand && s.runs_out_working_days ? countText(s.runs_out_working_days, 'working day') : '', bad: s.status === 'critical' },
-    { name: 'Order by', value: !known ? '—' : !s.order_by ? 'Not in the next 4 months' : s.order_by <= today ? 'Now' : dayLabel(s.order_by) },
-    { name: 'Min and max', value: `${qtyText(s.min_qty)} and ${qtyText(s.max_qty)}` },
-    { name: 'Last counted', value: s.last_count ? dayLabel(s.last_count.date) : 'Not yet', note: s.last_count ? `${qtyText(s.last_count.qty)} ${s.uom}` : '' },
-    { name: 'Used a day', value: s.daily_usage == null ? 'Not set' : qtyText(s.daily_usage), note: !seen ? 'Two counts will show what is really used' : s.daily_usage != null && !usage.drifts ? `Counts agree: ${seen}` : `The counts show ${seen}` },
     {
-      name: 'Takes to arrive',
-      value: countText(lead.days, 'working day'),
-      note: lead.recent.length > 1 ? `Last ${lead.recent.length} orders: ${lead.recent.join(', ')}` : lead.recent.length ? `Last order: ${lead.recent[0]}` : lead.basis === 'vendor' ? "The vendor's usual lead time" : 'A guess: no lead time is set',
+      name: 'Runs out',
+      value: s.on_hand === 0 ? 'Out now' : s.runs_out_on ? dayLabel(s.runs_out_on) : known ? 'Not in the next 4 months' : '—',
+      note: !known || !s.order_by ? '' : s.order_by <= today ? 'order now' : `order by ${dayLabel(s.order_by)}`,
+      bad: s.status === 'critical',
     },
+    { name: 'Used a day', value: s.daily_usage == null ? 'Not set' : qtyText(s.daily_usage) },
+    { name: 'Takes to arrive', value: countText(s.lead_time.days, 'working day'), note: s.lead_time.basis === 'assumed' ? 'A guess: no lead time is set' : '' },
   ]
-  if (parts) out.push({ name: 'Part numbers', value: parts })
+  if (!charted.value) out.push({ name: 'Min and max', value: `${qtyText(s.min_qty)} and ${qtyText(s.max_qty)}` })
   if (supply.description) out.push({ name: 'About', value: supply.description })
   return out
 })

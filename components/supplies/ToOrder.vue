@@ -13,7 +13,7 @@
       <ul v-if="showReached" class="basis-full divide-y divide-gray-200 border-t border-gray-200 text-sm">
         <li v-for="r in reached" :key="r.supply_id" class="flex justify-between gap-3 py-2">
           <span class="min-w-0 break-words">{{ r.supply_name }}<span class="block text-[13px] text-gray-600">{{ r.vendor_name }}</span></span>
-          <span class="shrink-0 text-right">about {{ qtyText(r.on_hand) }} {{ r.uom }}<span class="block text-[13px] text-gray-600">min {{ qtyText(r.min_qty) }}<template v-if="r.on_order">, {{ qtyText(r.on_order) }} on order</template></span></span>
+          <span class="shrink-0 text-right">about {{ onHandText(r) }} {{ r.uom }}<span class="block text-[13px] text-gray-600">min {{ qtyText(r.min_qty) }}<template v-if="r.on_order">, {{ qtyText(r.on_order) }} on order</template></span></span>
         </li>
       </ul>
     </div>
@@ -27,7 +27,8 @@
         <div class="min-w-0">
           <h3 class="break-words text-base font-semibold text-gray-900">{{ g.vendor_name }}</h3>
           <p class="text-[13px] text-gray-600">
-            {{ g.order_method ? `Order by ${g.order_method}` : 'How to order not set' }}<template v-if="g.website"> · <a :href="websiteHref(g.website)" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-700 hover:underline">website</a></template>
+            <a v-if="g.website && onWebsite(g)" :href="websiteHref(g.website)" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-700 hover:underline">Order on their website</a>
+            <template v-else>{{ g.order_method ? `Order by ${g.order_method}` : 'How to order not set' }}<template v-if="g.website"> · <a :href="websiteHref(g.website)" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-700 hover:underline">website</a></template></template>
           </p>
         </div>
         <p class="text-sm text-gray-700">About <span class="font-semibold text-gray-900">{{ money(g.total) }}</span><template v-if="g.unpriced"> + {{ countText(g.unpriced, 'line') }} with no price</template></p>
@@ -85,7 +86,7 @@
 import type { SupplyOrder, SupplyToOrder, ToOrderList, ReachedMin } from '~/composables/useSupplyData'
 import { orderQtyText, orderUnitName, orderUnitSize } from '~/utils/supplyMath'
 import { countText, errorText, money, newRequestId, websiteHref } from '~/utils/supplyFormat'
-import { qtyText } from '~/utils/supplyStatus'
+import { onHandText, qtyText } from '~/utils/supplyStatus'
 
 const props = defineProps<{ lines: SupplyToOrder[]; reached: ReachedMin[] }>()
 /** changed: the list is now this. placed: an order was made from it. stale: someone else changed it. */
@@ -94,6 +95,8 @@ const toast = useToast()
 const { viewOnly } = useAuth()
 
 interface Group { vendor_id: string; vendor_name: string; vendor_active: boolean; order_method: string | null; website: string | null; lines: SupplyToOrder[]; dismissed: SupplyToOrder[]; total: number; unpriced: number }
+/** Ordered on the vendor's website: the link says it all. (The site's own list of ways to order may spell it its way.) */
+const onWebsite = (g: Group) => /^(their |the )?website$/i.test(g.order_method ?? '')
 /** By vendor (the list comes sorted); lines taken off are listed apart. */
 const groups = computed(() => {
   const out = new Map<string, Group>()

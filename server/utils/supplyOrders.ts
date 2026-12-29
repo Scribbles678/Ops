@@ -10,7 +10,8 @@
 import type { AuthUser } from './authorize'
 import { readNumberField, readTextField, badRequest, MAX_QTY, MAX_PRICE, UUID } from './supplies'
 import { isCalendarDate } from '../../utils/localDate'
-import { dayLabel, addDaysISO } from '../../utils/supplyMath'
+import { dayLabel, addDaysISO, addWorkingDays, planningLeadTime, type SiteDays } from '../../utils/supplyMath'
+import { countSchedule } from './supplyCounts'
 import { logSupplyActivity, orderName, dateText, qtyText, moneyText, listText } from './supplyLog'
 
 interface Queryable {
@@ -44,16 +45,39 @@ function dateField(b: Body, key: string, label: string, required = false): strin
   return v
 }
 
+export interface LeadTime { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] }
+
+/** Each vendor's planning lead time (utils/supplyMath.ts planningLeadTime). */
+export async function vendorLeadTimes(db: Queryable, siteId: string, days: SiteDays): Promise<Map<string, LeadTime>> {
+  const vendors = (await db.query('SELECT id, lead_time_days FROM supply_vendors WHERE site_id = $1', [siteId])).rows
+  const received = (await db.query(
+    `SELECT vendor_id, ordered_on::text, received_on::text FROM supply_orders
+     WHERE site_id = $1 AND received_on IS NOT NULL ORDER BY received_on DESC, ordered_on DESC`,
+    [siteId]
+  )).rows
+  return new Map(vendors.map((v) => [
+    v.id as string,
+    planningLeadTime(received.filter((o) => o.vendor_id === v.id), v.lead_time_days ?? null, days),
+  ]))
+}
+
 /** How far an order has got. */
 export type OrderStatus = 'open' | 'partial' | 'received' | 'closed'
 
 /**
  * The site's orders, newest first — each with its lines (ordered, received, price paid),
- * its deliveries, its arrival-date changes, and whether it's overdue (confirmed date
- * passed, not all here). `open`: every one still open; `past`: those received or closed,
- * ordered in the last year; or the given `ids`, whatever their state.
+ * its deliveries, its arrival-date changes, and, while it's open, when it should land
+ * (`eta`: the date the vendor confirmed, else its order date + the vendor's planning lead
+ * time) and whether that day has passed (`overdue`). This is the only place that decides
+ * an order is late: the Overview, the calendars and the Orders tab all read it. `open`:
+ * every one still open; `past`: those received or closed, ordered in the last year; or the
+ * given `ids`, whatever their state. `plan`: the working days and lead times, when the
+ * caller already has them.
  */
-export async function listOrders(db: Queryable, siteId: string, today: string, which: 'open' | 'past' | { ids: string[] }) {
+export async function listOrders(
+  db: Queryable, siteId: string, today: string, which: 'open' | 'past' | { ids: string[] },
+  plan?: { days: SiteDays; leads: Map<string, LeadTime> }
+) {
   const ids_ = typeof which === 'object' ? which.ids : null
   const orders = (await db.query(
     `SELECT o.id, o.vendor_id, v.name AS vendor_name, o.ordered_on::text, o.po_number,
@@ -95,15 +119,24 @@ export async function listOrders(db: Queryable, siteId: string, today: string, w
     [ids]
   )).rows
   const [linesOf, receiptsOf, changesOf] = [by(lines), by(receipts), by(changes)]
+  // Only an open order without a date needs the vendor's lead time.
+  const undated = orders.some((o) => !o.confirmed_arrival && !o.received_on && !o.closed_on)
+  const days = plan?.days ?? (undated ? (await countSchedule(db, siteId)).days : undefined)
+  const leads = plan?.leads ?? (undated ? await vendorLeadTimes(db, siteId, days!) : undefined)
   return orders.map((o) => {
     const mine = linesOf.get(o.id) ?? []
     const anyReceived = mine.some((l) => l.qty_received > 0)
     const status: OrderStatus = o.closed_on ? 'closed' : o.received_on ? 'received' : anyReceived ? 'partial' : 'open'
     const isOpen = status === 'open' || status === 'partial'
+    const confirmed = o.confirmed_arrival as string | null
+    const lead = leads?.get(o.vendor_id)?.days
+    const eta = !isOpen ? null : confirmed ?? (lead != null ? addWorkingDays(o.ordered_on, lead, days) : null)
     return {
       ...o,
       status,
-      overdue: isOpen && o.confirmed_arrival != null && o.confirmed_arrival < today,
+      eta,
+      eta_kind: confirmed ? 'confirmed' as const : 'estimated' as const,
+      overdue: !!eta && eta < today,
       lines: mine,
       deliveries: receiptsOf.get(o.id) ?? [],
       date_changes: changesOf.get(o.id) ?? [],

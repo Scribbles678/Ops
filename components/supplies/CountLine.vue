@@ -12,7 +12,7 @@
           <template v-if="line.expected_qty != null">Expected {{ qtyText(expected) }} {{ line.uom }}<template v-if="difference"> ({{ difference > 0 ? '+' : '−' }}{{ qtyText(Math.abs(difference)) }})</template></template><template v-else>First count, in {{ line.uom }}</template>
           · min {{ qtyText(line.min_qty) }}
           <template v-if="line.counted_qty != null">
-            <span v-if="late" class="font-medium text-orange-800"> · Late</span><span v-else class="text-green-800 max-sm:hidden"> · On time</span>
+            <span v-if="late" class="font-medium text-orange-800"> · Late</span>
             <span v-if="line.counted_qty <= line.min_qty" class="font-medium text-orange-800"> · Low</span>
             <span v-else-if="line.counted_qty > line.max_qty" class="text-gray-800"> · Over max</span>
           </template>

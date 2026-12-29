@@ -1,4 +1,4 @@
-<!-- Orders in one list: those on the way (late first, the expected date changeable right here) or, with `past`, those received or canceled. Opening one shows everything about it. -->
+<!-- Orders in one list: those on the way (late first; Change beside the expected date opens its box right here) or, with `past`, those received or canceled. Opening one shows everything about it. -->
 <template>
   <div>
     <p v-if="!orders.length" class="panel px-4 py-10 text-center text-sm text-gray-600">{{ past ? 'No finished orders in the last year.' : 'Nothing is on the way.' }}</p>
@@ -15,17 +15,24 @@
             <td class="max-md:order-3" data-label="Received:">{{ receivedText(o) }}</td>
             <td class="max-md:contents">
               <span class="max-md:order-1" :class="expected(o).cls">{{ expected(o).text }}</span>
+              <!-- Late by the vendor's usual lead time: it never gave a date -->
+              <span v-if="o.overdue && !o.confirmed_arrival" class="block text-[13px] text-gray-600 max-md:order-2 max-md:basis-full">usually here by {{ dayLabel(o.eta!) }}</span>
               <span v-if="!viewOnly" class="block max-md:order-4">
                 <input
+                  v-if="boxShown(o)"
+                  :id="`expected-${o.id}`"
                   type="date"
                   class="field max-w-[10.5rem]"
                   :min="o.ordered_on"
                   :value="dates.draftOf(o.id) ?? ''"
                   :aria-label="`Expected date of the ${o.vendor_name} order`"
-                  @keydown="$event.key === 'Enter' ? commitDate(o, $event) : (typedAt = Date.now())"
+                  @keydown.enter.prevent="finishDate(o, $event, true)"
+                  @keydown.esc.stop="cancelDate(o)"
+                  @keydown="typedAt = Date.now()"
                   @change="pickedDate(o, $event)"
-                  @blur="commitDate(o, $event)"
+                  @blur="finishDate(o, $event)"
                 />
+                <button v-else :id="`change-expected-${o.id}`" type="button" class="link" :aria-label="`${o.confirmed_arrival ? 'Change' : 'Add'} the expected date of the ${o.vendor_name} order`" @click="openDate(o)">{{ o.confirmed_arrival ? 'Change' : 'Add date' }}</button>
                 <UiSaveStatus v-if="dates.stateOf(o.id) !== 'idle'" :state="dates.stateOf(o.id)" :message="dates.messageOf(o.id)" :label="`Expected date, ${o.vendor_name}`" :retryable="dates.retryableOf(o.id)" undoable @retry="dates.retry(o.id)" @undo="dates.undo(o.id)" />
               </span>
             </td>
@@ -78,10 +85,9 @@ const receivedText = (o: SupplyOrder) => {
   return o.status === 'open' ? 'Nothing yet' : `${all} of ${countText(o.lines.length, 'line')} in full`
 }
 const expected = (o: SupplyOrder) => {
+  if (o.overdue) return { text: `${countText(daysBetween(o.eta!, props.today), 'day')} late`, cls: 'font-medium text-red-800' }
   if (!o.confirmed_arrival) return { text: 'No date yet', cls: 'font-medium text-orange-800' }
-  const late = daysBetween(o.confirmed_arrival, props.today)
-  if (late > 0) return { text: `${countText(late, 'day')} late`, cls: 'font-medium text-red-800' }
-  return { text: late === 0 ? 'Today' : dayLabel(o.confirmed_arrival), cls: 'text-gray-900' }
+  return { text: o.confirmed_arrival === props.today ? 'Today' : dayLabel(o.confirmed_arrival), cls: 'text-gray-900' }
 }
 
 // The date the vendor gives, saved from the list; every change is kept on the order.
@@ -91,6 +97,24 @@ const dates = useBoxSave<string | null>({
   save: async (id, date) => { emit('saved', await $fetch<SupplyOrder>(`/api/supply-orders/${id}`, { method: 'PUT', body: { confirmed_arrival: date } })) },
 })
 watch(() => props.orders, (rows) => { if (!props.past) for (const o of rows) dates.init(o.id, o.confirmed_arrival) }, { immediate: true, flush: 'sync' })
+// The date is read far more often than changed, so its box opens on Change and closes when the
+// cursor leaves it, or on Enter or Escape. One that didn't save stays open with the reason.
+const changing = ref('')
+const boxShown = (o: SupplyOrder) => changing.value === o.id || dates.stateOf(o.id) === 'error'
+const focusOn = (id: string) => nextTick(() => document.getElementById(id)?.focus())
+const openDate = (o: SupplyOrder) => { changing.value = o.id; focusOn(`expected-${o.id}`) }
+const finishDate = (o: SupplyOrder, e: Event, byKey = false) => {
+  // Taking the box off the screen makes the browser report the cursor leaving it once more.
+  if (!boxShown(o)) return
+  commitDate(o, e)
+  if (changing.value === o.id) changing.value = ''
+  if (byKey && !boxShown(o)) focusOn(`change-expected-${o.id}`)
+}
+const cancelDate = (o: SupplyOrder) => {
+  if (dates.stateOf(o.id) === 'error') dates.undo(o.id)
+  changing.value = ''
+  focusOn(`change-expected-${o.id}`)
+}
 // Typed by hand, a date passes through others that are just as valid (12/2 on the way to
 // 12/28, the year 0002 on the way to 2026), and the browser reports each. So while keys are
 // being pressed it waits for Enter or for the cursor to leave; a day picked with the

@@ -20,7 +20,7 @@ why](#the-december-2026-review). The screens follow [UI-STANDARD.md](./UI-STANDA
 
 | Tab | Views | What it's for |
 |---|---|---|
-| Overview | | Four numbers that open what they count, the whole month, what needs attention |
+| Overview | | Four numbers that open the tab with that work, and the whole month |
 | Count | | The weekly count, a vendor at a time, built for a phone in an aisle; past counts |
 | Orders | To order, On the way, Requests, History | What the count says to buy, open orders (late first), purchase requests, what's finished |
 | Supplies | Stock, Setup, Vendors | Where every supply stands; min, max, usage and prices; who they come from |
@@ -102,6 +102,12 @@ file disagrees with this one, this one is right.
   goes, and the server refuses if anything changed since.
 - **Someone else's delivery isn't recorded twice:** Receive says what it saw as already here.
 - **A counted or ordered supply keeps its unit.** Add a new supply for a new unit.
+- **An order is late by one rule** (`listOrders` in `server/utils/supplyOrders.ts`, Dec 28): the
+  date the vendor confirmed has passed or, with none given, the order date + the vendor's planning
+  lead time. The Overview, the calendars and Orders → On the way all read its `eta` and `overdue`;
+  On the way used to look at confirmed dates only, so an order could be "3 days late" on the
+  Overview and "No date yet" at the bottom of Orders. Reports still score a vendor only against
+  dates it gave.
 - **An order's date** can be corrected, and can't be more than 90 days back (a typo in the year
   read as a year-long lead time). A canceled order's supplies go back on To order.
 - **The count survives lost Wi-Fi.** Numbers stay on the device (`keep` in `useBoxSave`), are sent
@@ -110,6 +116,14 @@ file disagrees with this one, this one is right.
 Migration **045** adds all of this: new columns and one table, nothing existing changed. It fills
 `stock_on` / `stock_at` once for lines already counted. The checks are `tests/supply-math.test.mjs`
 and `tests/supplies.test.mjs`, run by `npm run check`.
+
+**Simpler still, Dec 28** (Michael picked from mock-ups:
+<https://claude.ai/artifact/BM64jmTV9FpQeB1ACKDxQK>, private to his account): the Overview is the four
+numbers and the month, nothing below; the month has three looks instead of eight colors; On the way
+shows the expected date once, with **Change** or **Add date** opening its box; To order says "Order on
+their website" instead of "Order by Website · website"; "On time" is gone from count lines, and Past
+counts step aside while a vendor is being counted; a supply's page has five facts instead of nine;
+on hand reads in whole units.
 
 ---
 
@@ -293,8 +307,8 @@ count can be in progress, and a week's count can't be taken twice. Each line sho
 **expected** — last count + deliveries since − planning usage × working days between
 (Mon–Fri for now), never below 0, blank when there's no earlier count or no usage — worked
 out once when the count starts and stored on the line. Counts are entered in boxes that
-save on their own (Team Setup standard), grouped by vendor. Once saved, each line shows
-**On time** (green) or **Late** (orange) — the day it was *first* counted against the due
+save on their own (Team Setup standard), grouped by vendor. A line counted after the due
+day says **Late** (orange), and one on time says nothing (since Dec 28, 2026): the day it was *first* counted against the due
 day (`supply_count_lines.first_counted_on`, migration 034; a later correction doesn't move
 it) — next to Low / Over max. A number far from expected is taken like any other: until Dec
 26, 2026 one more than 10% off had to be explained before the count could finish. Michael had
@@ -358,7 +372,7 @@ is **no price box**: each line takes the supply's **current price** as the **pri
 supply with no price makes an unpriced line, flagged on the order). The **confirmed ETA**
 (Michael's wording, Oct 25; the column is still `confirmed_arrival`) can be added when the
 order is placed or later; **every change to it is kept** and shown on the order ("ETA:
-confirmed Wed Oct 28 · moved to Fri Oct 30"). An open order past its ETA is **overdue**
+confirmed Wed Oct 28 · moved to Fri Oct 30"). An open order past its ETA (or, with none, the vendor's usual lead time) is **overdue**
 (red, listed first); one with no ETA says "ETA not confirmed" (amber).
 
 **Receiving.** "Receive" records what arrived and the day it came, line by line (prefilled
@@ -477,7 +491,7 @@ completion it causes list in order. The per-supply history in the edit window
 | Migrations | `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
 | Sites API (Super Admin) | `server/api/sites/` — list, create, rename, delete (only with no teams and no supplies data); names checked by `server/utils/siteName.ts` |
 | Team → site | `PUT /api/teams/:id` with `site_id` (a site id, or `null` to take the team out) |
-| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET list + this week's due date, POST start, GET `:id`, PUT `:id/lines/:lineId` — returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders, home-card summary) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
+| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET list + this week's due date, POST start, GET `:id`, PUT `:id/lines/:lineId` — returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
 | Page | `pages/supplies/index.vue`: the five tabs, Settings and Request a purchase in the header. In `components/supplies/`: `OverviewTab` (`MonthGrid`); `CountTab` (`CountLine`, `PastCounts`); `OrdersTab` (`ToOrder`, `OrderList`, `OrderWindow`, `NewOrderWindow`, `ReceiveWindow`, `SellingQty`, `RequestsTab`); `StockTab` (Stock, Setup, Vendors); `ReportsTab` (`LogTab`); `SettingsWindow`, `RequestFormWindow`. Shared data and types: `composables/useSupplyData.ts`; wording `utils/supplyFormat.ts` and `utils/supplyStatus.ts`; calendar entries `utils/supplyCalendarEvents.ts`. `pages/supplies/[id].vue`: one supply (`SupplyChart`). `pages/purchase-requests.vue`: Team Leads (`IncomingCalendar`) |
 | Arithmetic | `utils/supplyMath.ts` — the site's working days, annual cost, the count's due date, expected / on hand, the 10% rule, lead times, the projection, the status rules, usage the counts show, the level history, date labels, packaging (`orderUnitSize`, `orderQtyText`, `packsTotal`) and what To order suggests (`suggestOrder`) |
 | Dropdown defaults | `utils/supplyOptions.ts` — the UofM, Category and How to order lists a site starts with, and each list's label and length limit |
@@ -535,28 +549,25 @@ gathers the rows; every screen below reads the same outlook.
 
 **Calendar** (the first tab, and where the coordinator lands; the picked "calendar A with
 B's panels"; now the Overview, `components/supplies/OverviewTab.vue`, `GET /api/supply-calendar?month=`; the tiles changed in December 2026, see the top of this file):
-- Four tiles: next weekly count (or "In progress", or "Overdue"), below min right now
-  (with the soonest run-out), deliveries due in the coming 7 days (with how many are
-  overdue), open purchase requests (with the next needed-by date).
-- A month grid, Monday–Sunday, days the site doesn't work shaded: weekly counts done
-  (blue, with count and time), done late (orange, "N days late", and "Count not done" on
-  its due day), in progress, **missed** (a past week with no count, from the site's first
-  count on), and coming up (dashed); orders placed (purple); deliveries received (green,
-  "part" when the rest is still due); deliveries due on their ETA (dashed when not
-  confirmed; "moved from …"), overdue (red); purchase requests on their needed-by date.
-  Every entry opens its details (who, when, what was found, lines, totals), with a link
-  to the count (opens that count on the Weekly count tab) or the Orders / Purchase
-  requests tab.
-- Below it: **Needs attention** (critical and order now, soonest run-out first, each with its
-  status, what's on hand beside the min, and what's on order; each opens the supply), **Coming in** (open orders, overdue first, with ETA status and
-  moves) and **Purchase requests** (open ones).
+- Four tiles, each opening the tab where that work is done: weekly count (Count), needs attention
+  (Stock, those supplies on top; filters left on there are cleared, `?all=1`), deliveries (On the
+  way, late first), requests (Requests, with how many are past the day they were needed).
+- A month grid, Monday–Sunday, days the site doesn't work shaded, in three looks and no color key,
+  because every entry says what it is: **plain text is done** (count done, orders placed, received),
+  **an outline is to come** (count due, delivery expected — dashed when the vendor hasn't confirmed
+  — request needed), **a fill is late**: orange for a count done late, not started or **missed** (a
+  past week with no count, from the site's first count on), red for a delivery or a request past its
+  day. Every entry opens its details (who, when, what was found, lines, totals), with a link to the
+  count, Orders or Requests. The Team Leads' calendar draws through the same grid and looks.
+- Nothing below it. Until Dec 28, 2026 Needs attention, Coming in and Purchase requests were listed
+  there, each a copy of the top of Stock, On the way and Requests; Michael had them removed.
 
 **A supply's page** (`/supplies/<id>`, the picked "chart A"; `pages/supplies/[id].vue`,
-`components/supplies/SupplyChart.vue`, `GET /api/supplies/:id/outlook`): min, max, last
-count; daily usage — planning against what the counts show, "Counts agree" or the drift;
-the vendor's last three lead times and the one planned with; tiles for on hand now (and
-how it was worked out), runs out, next order needed by, and on order (ETA, or how many
-days overdue); the chart (1 / 2 / 3 months; solid where it comes from counts and
+`components/supplies/SupplyChart.vue`, `GET /api/supplies/:id/outlook`): vendor, selling unit and
+part numbers under the name; a notice when the min is too low or the counts disagree with the daily
+usage; five facts (on hand and when it was counted, on order, runs out and when to order by, used a
+day, takes to arrive; min and max too when there's no chart to show them; the description if it has one);
+the chart (1 / 2 / 3 months; solid where it comes from counts and
 deliveries, dashed projected, dotted grey without the delivery, min–max band, count dots,
 today, order-by, below-min and run-out markers; hover or tap any day for its number); and
 a history table — counts with what was expected and the usage since the count before,
@@ -577,6 +588,10 @@ most urgent first, filter by vendor and status, each name opens the supply.
   way, and the battery's label says all of it.
 - **Lasts** counts what's here only (`lastsDays`). The supply's own page and the Overview say
   when it runs out with what's on order counted.
+
+- **On hand reads in whole units**, rounded down (`onHandText`): between counts it's an estimate.
+  It keeps its fraction when that's what was counted, or when rounding would contradict the status
+  (0 when it isn't out, the min when it's still above). Only the wording rounds, never the math.
 
 **Reports tab** (`components/supplies/ReportsTab.vue`, `server/utils/supplyReports.ts`,
 `GET /api/supply-reports?year=`) — the four approved essentials, month by month:
@@ -689,4 +704,4 @@ exercised on an empty Postgres.
 
 ---
 
-**Last Updated**: December 26, 2026
+**Last Updated**: December 28, 2026

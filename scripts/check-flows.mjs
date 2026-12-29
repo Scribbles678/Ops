@@ -198,7 +198,9 @@ const datesTypedByHand = async () => {
   await page.goto(`${BASE}/supplies?tab=orders&view=on-the-way`, { waitUntil: 'networkidle', timeout: 60000 })
   const saved = []
   page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/supply-orders/')) saved.push(JSON.parse(r.postData()).confirmed_arrival) })
-  const input = page.locator('input[type=date]').nth(2)
+  say('orders: the date is only text until Change is pressed', !(await page.locator('input[type=date]').count()))
+  await page.getByRole('button', { name: /the expected date of the/ }).nth(2).click()
+  const input = page.locator('input[type=date]')
   const year = new Date().getFullYear() + 1
   await input.click({ position: { x: 14, y: 12 } })
   await page.keyboard.type(`1228${year}`, { delay: 120 })
@@ -207,6 +209,42 @@ const datesTypedByHand = async () => {
   await page.keyboard.press('Enter')
   await settle(page)
   say('orders: then exactly that date is saved, once', saved.length === 1 && saved[0] === `${year}-12-28`, saved.join(', '))
+  say('orders: and its box closes', !(await input.count()) && await page.getByText(/^Mon, Dec 28|^Tue, Dec 28/).first().isVisible())
+  await page.getByRole('button', { name: /the expected date of the/ }).first().click()
+  await page.keyboard.press('Escape')
+  await settle(page, 300)
+  say('orders: Escape closes it and saves nothing', !(await input.count()) && saved.length === 1)
+}
+
+/** The Overview's four numbers each open the tab that has them, and what Needs attention counted is on top there. */
+const overviewOpensTheWork = async () => {
+  const { page, context } = await signIn(false, 'supervisor@mock.dc.example.com')
+  const tile = (name) => page.locator('button.panel', { hasText: name })
+  // A filter left on Stock must not hide what the tile counted.
+  await page.goto(`${BASE}/supplies?tab=supplies&view=stock`, { waitUntil: 'networkidle', timeout: 60000 })
+  await page.getByLabel('Find a supply').fill('zzz')
+  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await tile('Needs attention').waitFor()
+  await page.waitForLoadState('networkidle')
+  const said = Number(/(\d+) suppl/.exec(await tile('Needs attention').innerText())?.[1] ?? 0)
+  await tile('Needs attention').click()
+  await page.locator('table [role=img]').first().waitFor({ timeout: 8000 })
+  const { supplies } = await context.request.get(`${BASE}/api/supply-outlook`).then((r) => r.json())
+  const urgent = supplies.filter((s) => ['critical', 'order_now'].includes(s.status)).map((s) => s.name).sort()
+  const top = (await page.locator('table tbody th a').allInnerTexts()).slice(0, urgent.length).sort()
+  say('overview: Needs attention opens Stock with exactly those on top', said > 0 && said === urgent.length && top.join() === urgent.join(), `${said} said, ${urgent.length} there`)
+  for (const [name, where] of [['Weekly count', 'tab=count'], ['Deliveries', 'view=on-the-way'], ['Requests', 'view=requests']]) {
+    await page.goto(`${BASE}/supplies`, { waitUntil: 'networkidle' })
+    await tile(name).click()
+    await settle(page, 300)
+    say(`overview: ${name} opens its tab`, page.url().includes(where), page.url())
+  }
+  await page.goto(`${BASE}/supplies`, { waitUntil: 'networkidle' })
+  const late = Number(/(\d+) late/.exec(await tile('Deliveries').innerText())?.[1] ?? 0)
+  await tile('Deliveries').click()
+  await page.locator('table tbody tr').first().waitFor()
+  const rows = await page.locator('table tbody tr').allInnerTexts()
+  say('orders: as many late as the Overview says, and first', late > 0 && rows.filter((t) => /days? late/.test(t)).length === late && rows.slice(0, late).every((t) => /days? late/.test(t)), `${late} on the Overview`)
 }
 
 const newerNumbersStand = async () => {
@@ -311,6 +349,8 @@ const viewOnlyFromScratch = async () => {
   say('view only: every other address goes back to it', true)
 }
 
+// First, while the mock site is as it was made: the others change it.
+await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
 await Promise.all([viewOnlyFromScratch, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
   flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
 // By itself: it walks through the vendors the others are counting.

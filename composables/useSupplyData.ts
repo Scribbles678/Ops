@@ -124,6 +124,10 @@ export interface SupplyOrder {
   closed_by_name: string | null
   created_by_name: string | null
   status: 'open' | 'partial' | 'received' | 'closed'
+  /** While it's open: the confirmed date, else an estimate from the vendor's lead time. */
+  eta: string | null
+  eta_kind: 'confirmed' | 'estimated'
+  /** `eta` has passed and it isn't all here. */
   overdue: boolean
   total: number
   unpriced_lines: number
@@ -267,7 +271,6 @@ export interface Outlook {
   weeks_per_bar: number
   supplies: SupplyOutlook[]
   open_orders: OpenOrderOutlook[]
-  summary: { below_min: number; critical: number; order_now: number; unknown: number; overdue_deliveries: number }
 }
 
 /** A purchase request (migration 040; server/utils/supplyRequests.ts). */

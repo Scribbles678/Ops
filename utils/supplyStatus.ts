@@ -8,6 +8,18 @@ import type { Supply, SupplyOutlook, SupplyStatus } from '../composables/useSupp
 
 export const qtyText = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 
+/**
+ * On hand, for reading: whole units, rounded down, because between counts it's an estimate and
+ * nobody has a quarter of a hard hat. As it is when that's what was counted, or when rounding
+ * would say something else than the status does: 0 when it isn't out, the min when it's still above.
+ */
+export const onHandText = (s: { on_hand: number | null; min_qty: number; last_count?: { qty: number } | null }): string => {
+  if (s.on_hand == null) return '—'
+  const whole = Math.floor(s.on_hand)
+  const misleads = whole !== s.on_hand && (whole <= 0 || (whole <= s.min_qty && s.on_hand > s.min_qty))
+  return qtyText(misleads || s.on_hand === s.last_count?.qty ? s.on_hand : whole)
+}
+
 /** What the vendor sells it by: "roll", "case of 4 roll", "case of 25" when it's counted in each. */
 export const soldByText = (s: Pick<Supply, 'uom' | 'order_unit' | 'order_unit_size'>): string =>
   s.order_unit === 'uom' ? s.uom : `${s.order_unit}${s.order_unit_size ? ` of ${qtyText(s.order_unit_size)}${/^each$/i.test(s.uom) ? '' : ` ${s.uom}`}` : ''}`

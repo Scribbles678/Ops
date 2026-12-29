@@ -119,7 +119,7 @@ const status = computed(() => {
   const o = props.order
   if (o.status === 'closed') return { tone: 'none' as const, text: `Canceled ${dayLabel(o.closed_on!)}` }
   if (o.status === 'received') return { tone: 'good' as const, text: `Received ${dayLabel(o.received_on!)}` }
-  if (o.overdue) return { tone: 'bad' as const, text: `${countText(daysBetween(o.confirmed_arrival!, props.today), 'day')} late` }
+  if (o.overdue) return { tone: 'bad' as const, text: `${countText(daysBetween(o.eta!, props.today), 'day')} late` }
   return o.confirmed_arrival ? { tone: 'info' as const, text: `Expected ${dayLabel(o.confirmed_arrival)}` } : { tone: 'act' as const, text: 'No date yet' }
 })
 const dateChange = (c: SupplyOrder['date_changes'][number]) => {

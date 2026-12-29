@@ -87,7 +87,7 @@ const events = computed(() => {
     const came = r.status === 'received'
     const late = !came && r.expected_on! < d.today
     out.push({
-      key: `req-${r.id}`, date: came ? r.received_on! : r.expected_on!, tone: came ? 'received' : late ? 'overdue' : 'request', icon: 'tag',
+      key: `req-${r.id}`, date: came ? r.received_on! : r.expected_on!, tone: came ? 'done' : late ? 'overdue' : 'due', icon: 'tag',
       title: came ? 'Request here' : late ? 'Request late' : 'Request expected', detail: r.item,
       dialogTitle: r.item,
       status: came ? `Came in ${dayLabel(r.received_on!)}` : `Expected ${dayLabel(r.expected_on!)}${late ? ', not here yet' : ''}`,

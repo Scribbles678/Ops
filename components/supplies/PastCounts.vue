@@ -1,7 +1,7 @@
 <!-- Finished weekly counts, newest first; each opens read-only. -->
 <template>
   <div>
-    <template v-if="counts.length">
+    <template v-if="counts.length && listed">
       <h2 class="mb-2 text-base font-semibold text-gray-900">Past counts</h2>
       <div class="panel overflow-hidden">
         <table class="table-std">
@@ -46,7 +46,8 @@ import { dayLabel, isFarOff } from '~/utils/supplyMath'
 import { qtyText } from '~/utils/supplyStatus'
 import { errorText } from '~/utils/supplyFormat'
 
-const props = defineProps<{ counts: SupplyCountSummary[] }>()
+/** listed: show the list. Without it a count linked from the calendar still opens. */
+const props = defineProps<{ counts: SupplyCountSummary[]; listed: boolean }>()
 const SHORT = 6
 const all = ref(false)
 const shown = computed(() => (all.value ? props.counts : props.counts.slice(0, SHORT)))

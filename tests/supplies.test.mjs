@@ -232,6 +232,25 @@ test('order dates: no typos in the year, and a wrong one can be fixed', { skip }
   assert.match(await lastLog(), /order date .* → /)
 })
 
+test('late is one rule: Orders and the Overview agree, with a date from the vendor or without', { skip }, async () => {
+  const back = (n) => new Date(Date.parse(`${today}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10)
+  const undated = await order('Label', 5, { ordered_on: back(60) })
+  const fresh = await order('Label', 5)
+  const promised = await order('Label', 5, { ordered_on: back(60), confirmed_arrival: back(3) })
+  eq(undated.overdue, true, 'said late as soon as it is entered')
+  const listed = ok(await coord('GET', '/api/supply-orders')).orders
+  const seen = ok(await coord('GET', '/api/supply-outlook')).open_orders
+  for (const [o, late] of [[undated, true], [fresh, false], [promised, true]]) {
+    const [a, b] = [listed, seen].map((all) => all.find((x) => x.id === o.id))
+    eq(a.overdue, late)
+    assert.deepEqual([a.eta, a.eta_kind, a.overdue], [b.eta, b.eta_kind, b.overdue])
+  }
+  eq(listed.find((o) => o.id === promised.id).eta, back(3))
+  // A date from the vendor replaces the estimate, and a finished order is not late.
+  eq(ok(await coord('PUT', `/api/supply-orders/${undated.id}`, { confirmed_arrival: today })).overdue, false)
+  for (const o of [undated, fresh, promised]) eq(ok(await coord('POST', `/api/supply-orders/${o.id}/close`, { reason: 'test' })).overdue, false)
+})
+
 test('closed days: a Supervisor sets them, usage skips them', { skip }, async () => {
   eq((await coord('PUT', '/api/supply-settings', { add_closed_day: { day: today, name: 'Snow' } })).status, 403)
   eq((await boss('PUT', '/api/supply-settings', { add_closed_day: { day: today } })).status, 400)
