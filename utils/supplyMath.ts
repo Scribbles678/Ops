@@ -8,7 +8,7 @@
 
 /**
  * The days a site works when nobody has set them (0 = Sunday … 6 = Saturday):
- * Monday–Friday. A Supervisor sets the site's own in Supplies → Settings
+ * Monday–Friday. The coordinator sets the site's own in Supplies → Settings
  * (sites.supply_work_days, migration 039). Usage happens on working days only.
  */
 export const DEFAULT_WORK_DAYS: readonly number[] = [1, 2, 3, 4, 5]
@@ -34,7 +34,7 @@ export const WORKING_DAYS_PER_YEAR = workingDaysPerYear()
 
 /**
  * The weekday a site's count is due when nobody has changed it (0 = Sunday … 6 =
- * Saturday): Monday. A Supervisor sets the site's own in Supplies → Settings
+ * Saturday): Monday. The coordinator sets the site's own in Supplies → Settings
  * (sites.supply_count_weekday, migration 034).
  */
 export const COUNT_WEEKDAY = 1
@@ -199,7 +199,7 @@ export function expectedOnHand(p: {
 /**
  * Is this count far from what was expected? More than 10% off (of the max, when nothing
  * was expected) and by more than one unit: the estimate has fractions, people count whole
- * ones, and 2 printheads against 1.75 is exactly right. Shown to supervisors in past
+ * ones, and 2 printheads against 1.75 is exactly right. Shown in past
  * counts; nothing is asked of whoever counts (Michael, Dec 2026).
  */
 export const isFarOff = (expected: number | null, counted: number | null, max: number | null = null): boolean => {
@@ -352,7 +352,7 @@ export const lastsDays = (onHand: number, dailyUsage: number | null): number | n
 export const BATTERY_BARS = 4
 /** This many bars or fewer is red, or orange: the color is the level, nothing else. */
 export const LOW_BARS = { red: 1, orange: 2 } as const
-/** What a Supervisor can pick for one bar. */
+/** What can be picked for one bar. */
 export const BAR_WEEKS: readonly number[] = [0.5, 1, 2, 3, 4]
 export const DEFAULT_BAR_WEEKS = 1
 export const weeksText = (n: number): string => (n === 0.5 ? 'half a week' : `${n} week${n === 1 ? '' : 's'}`)

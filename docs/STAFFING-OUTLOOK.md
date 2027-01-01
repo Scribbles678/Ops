@@ -64,7 +64,7 @@ builder never filled a place this calls impossible, and left the same number emp
   job's tightest hour, so one person off leaves it short. The Training Matrix asks something
   else: trained people against a job's training target.
 - **Holidays**: the site's closed days (Supplies → Settings → Closed days, kept by
-  Supervisors). A dark badge with the name; the day isn't counted. The PTO Calendar shows the
+  the Supplies Coordinator). A dark badge with the name; the day isn't counted. The PTO Calendar shows the
   same badge. Only a label: it refuses no request and changes no hours. A team in no site has
   none.
 

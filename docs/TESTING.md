@@ -378,13 +378,14 @@ Any change to a **write** endpoint, the roles, or account management should also
    second session stays put; Site B's supervisor sees them but can't edit them;
    taking Site B away signs out a session working in Site B.
 9. **Sites and Supplies** (migrations 029–030, [SUPPLIES.md](./SUPPLIES.md)). Any change
-   to a Supplies route, `getSiteFilter` or the Supplies Coordinator role: `siteb.admin`
-   sees only Site B DC's supplies, and a team with no site gets the "isn't part of a
+   to a Supplies route, `getSiteFilter` or the Supplies Coordinator role: a Supplies
+   Coordinator made on Site B (`siteb.admin`, a Supervisor, can't open Supplies since Jan
+   2027) sees only Site B DC's supplies, and a team with no site gets the "isn't part of a
    site yet" 403; `supplies@example.com` lands on `/supplies`, is sent back there from
    every other page (`/display` too), and gets 403 from every team read (employees,
-   schedule, time off, requests, settings); the team lead and kiosk get 403 from
+   schedule, time off, requests, settings); a supervisor, team lead and kiosk get 403 from
    `/api/supplies/*`; changing the coordinator's role applies on their next click.
-   For vendors and supplies (migration 031): `siteb.admin` gets an empty list of Main
+   For vendors and supplies (migration 031): Site B's coordinator gets an empty list of Main
    DC's vendors and supplies, 404 changing or deleting one by id, and 400 adding a supply
    under a Main DC vendor; every change to a supply's min, max, daily usage or active
    appears in `GET /api/supplies/:id/changes` once, with the actor's name.
@@ -454,7 +455,7 @@ Any change to a **write** endpoint, the roles, or account management should also
    For the count day, self-completing counts and the change log (migration 034): the save
    that counts the last line (or adds the last >10% note) completes the count, a cleared
    number or removed note un-completes it, and the count locks when the next starts; the
-   coordinator gets 403 changing the day and reading `/api/supply-log`; a day change makes
+   coordinator gets 403 reading `/api/supply-log`; a day change makes
    its next date the count due (`supply_count_day_from`) and Site B keeps its own day; every
    action writes exactly one log sentence (a no-change save writes none), in the order it
    happened, and Site B sees none of Main DC's.

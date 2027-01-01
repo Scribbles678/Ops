@@ -102,10 +102,10 @@ test('the outlook names who is off, not who is on leave', { skip }, async () => 
 })
 
 test('opening the weekly count leaves it exactly as it was', { skip }, async () => {
-  const vendor = ok(await boss('POST', '/api/supply-vendors', { name: 'Tape Co' }))
+  const vendor = ok(await admin('POST', '/api/supply-vendors', { name: 'Tape Co' }))
   const supply = (name) => ({ name, vendor_id: vendor.id, uom: 'each', min_qty: 1, max_qty: 9 })
-  ok(await boss('POST', '/api/supplies', supply('Tape')))
-  const count = ok(await boss('POST', '/api/supply-counts'))
+  ok(await admin('POST', '/api/supplies', supply('Tape')))
+  const count = ok(await admin('POST', '/api/supply-counts'))
   // Behind the app's back, as a count from before a change would be: opening it would add this one.
   await db.query(`INSERT INTO supplies (site_id, vendor_id, name, uom, min_qty, max_qty) VALUES ($1, $2, 'Late arrival', 'each', 1, 9)`, [a.siteId, vendor.id])
   await db.query('UPDATE sites SET supply_option_kinds_seeded = $2 WHERE id = $1', [a.siteId, '{}'])
@@ -118,7 +118,7 @@ test('opening the weekly count leaves it exactly as it was', { skip }, async () 
   for (const p of PAGE_READS.supplies) await viewer('GET', p)
   assert.deepEqual(await state(), was)
   // Someone who works in Supplies opens it: now it catches up.
-  eq(ok(await boss('GET', `/api/supply-counts/${id}`)).lines.length, 2)
+  eq(ok(await admin('GET', `/api/supply-counts/${id}`)).lines.length, 2)
 })
 
 test('Site Metrics: their own site only', { skip }, async () => {

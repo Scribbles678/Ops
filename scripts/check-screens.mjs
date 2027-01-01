@@ -37,7 +37,8 @@ const PEOPLE = {
   lead: ['lead@mock.dc.example.com', 'testpass123'],
   manager: ['manager@lakeside.mock.example.com', 'testpass123'],
   viewer: ['viewer@mock.dc.example.com', 'testpass123'],
-  // Made by scripts/check.mjs on the team with people in it; a dev database hasn't got them.
+  // These two are made by scripts/check.mjs; a dev database hasn't got them.
+  owner: ['owner@mock.dc.example.com', 'testpass123'],
   engineer: ['engineer@mock.dc.example.com', 'testpass123'],
   admin: [flag('email', 'admin@example.com'), flag('password', 'admin123')],
 }
@@ -73,7 +74,7 @@ const errorRate = async (p) => {
 
 /** [name, who, address, what to press]. */
 const SCREENS = [
-  ['supplies overview', 'supervisor', '/supplies'],
+  ['supplies overview', 'coordinator', '/supplies'],
   ['supplies count', 'coordinator', '/supplies?tab=count'],
   ['supplies count, a vendor', 'coordinator', '/supplies?tab=count', press(/Midwest Packaging/)],
   ['supplies count, a past one', 'coordinator', '/supplies?tab=count', press(/^Open the count/)],
@@ -82,17 +83,17 @@ const SCREENS = [
   ['supplies an order', 'coordinator', '/supplies?tab=orders&view=on-the-way', (p) => p.locator('table button').first().click()],
   ['supplies receive', 'coordinator', '/supplies?tab=orders&view=on-the-way', press(/^Receive the/)],
   ['supplies new order', 'coordinator', '/supplies?tab=orders&view=on-the-way', press(/^New order/)],
-  ['supplies requests', 'supervisor', '/supplies?tab=orders&view=requests'],
-  ['supplies order history', 'supervisor', '/supplies?tab=orders&view=history'],
-  ['supplies stock', 'supervisor', '/supplies?tab=supplies'],
-  ['supplies setup', 'supervisor', '/supplies?tab=supplies&view=setup'],
-  ['supplies edit a supply', 'supervisor', '/supplies?tab=supplies&view=setup', press(/^Edit /)],
-  ['supplies vendors', 'supervisor', '/supplies?tab=supplies&view=vendors'],
-  ['supplies one supply', 'supervisor', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
-  ['supplies reports', 'supervisor', '/supplies?tab=reports'],
-  ['supplies change log', 'supervisor', '/supplies?tab=reports&view=log'],
-  ['supplies settings', 'supervisor', '/supplies', async (p) => { const menu = p.getByRole('button', { name: 'Menu', exact: true }); if (await menu.isVisible()) await menu.click(); await press(/^Settings$/)(p) }],
-  ['purchase requests', 'lead', '/purchase-requests'],
+  ['supplies requests', 'coordinator', '/supplies?tab=orders&view=requests'],
+  ['supplies order history', 'coordinator', '/supplies?tab=orders&view=history'],
+  ['supplies stock', 'coordinator', '/supplies?tab=supplies'],
+  ['supplies setup', 'coordinator', '/supplies?tab=supplies&view=setup'],
+  ['supplies edit a supply', 'coordinator', '/supplies?tab=supplies&view=setup', press(/^Edit /)],
+  ['supplies vendors', 'coordinator', '/supplies?tab=supplies&view=vendors'],
+  ['supplies one supply', 'coordinator', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
+  ['supplies reports', 'coordinator', '/supplies?tab=reports'],
+  ['supplies change log', 'owner', '/supplies?tab=reports&view=log'],
+  ['supplies settings', 'coordinator', '/supplies', async (p) => { const menu = p.getByRole('button', { name: 'Menu', exact: true }); if (await menu.isVisible()) await menu.click(); await press(/^Settings$/)(p) }],
+  ['purchase requests', 'lead', '/purchase-requests'], ['purchase requests, a supervisor', 'supervisor', '/purchase-requests'],
   // View only: a 403 is a console error, so these also fail when a page asks for more than it may.
   ['view only home', 'viewer', '/'], ['view only account', 'viewer', '/settings'],
   ['view only what you can do', 'viewer', '/settings', press(/^What you can do/)],
@@ -125,7 +126,7 @@ const signedIn = {}
 for (const [who, [email, password]] of Object.entries(PEOPLE)) {
   const c = await browser.newContext({ extraHTTPHeaders: { 'x-real-ip': `10.90.0.${Object.keys(signedIn).length + 1}` } })
   const r = await c.request.post(`${BASE}/api/auth/login`, { data: { email, password } })
-  if (!r.ok() && who === 'engineer') { console.log('  not opened  the View only schedule and outlook: no engineer@ account here'); await c.close(); continue }
+  if (!r.ok() && ['engineer', 'owner'].includes(who)) { console.log(`  not opened  ${who === 'owner' ? "the Supplies change log" : 'the View only schedule and outlook'}: no ${who}@ account here`); await c.close(); continue }
   if (!r.ok()) { console.error(`${email} can't sign in to ${BASE} (${r.status()}). Are the mock sites there? npm run seed:supplies, npm run seed:metrics`); process.exit(1) }
   signedIn[who] = await c.storageState()
   await c.close()

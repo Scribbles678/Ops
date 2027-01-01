@@ -171,7 +171,7 @@
         </NuxtLink>
 
         <!-- Supplies Management (docs/SUPPLIES.md): the site's supplies and vendors.
-             Supervisors and Super Admins; a Supplies Coordinator lands there directly. -->
+             Super Admins, and View only where ticked; a Supplies Coordinator lands there directly. -->
         <NuxtLink
           v-if="canSeeSupplies(user)"
           to="/supplies"
@@ -190,9 +190,9 @@
           </div>
         </NuxtLink>
 
-        <!-- Purchase requests (docs/SUPPLIES.md phase 6): Team Leads ask the site's Supplies
-             Coordinator to buy something and follow their requests. Supervisors ask from the
-             Supplies page instead. -->
+        <!-- Purchase requests (docs/SUPPLIES.md phase 6): Team Leads, Supervisors and Site
+             Managers ask the site's Supplies Coordinator to buy something, follow their requests
+             and see what's coming in. Super Admins ask from the Supplies page instead. -->
         <NuxtLink
           v-if="canLead(user) && !canUseSupplies(user)"
           to="/purchase-requests"

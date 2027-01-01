@@ -8,6 +8,7 @@
  * It changes the mock site's data (npm run seed:supplies builds it again).
  */
 import { existsSync } from 'node:fs'
+import { freemem } from 'node:os'
 
 const at = process.argv.indexOf('--base')
 const BASE = at > 0 ? process.argv[at + 1] : 'http://localhost:3000'
@@ -26,12 +27,17 @@ const signIn = async (phone, email = 'supplies@mock.dc.example.com') => {
     viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: !!phone, hasTouch: !!phone,
     extraHTTPHeaders: { 'x-real-ip': `10.70.0.${++people}` },
   })
-  await context.request.post(`${BASE}/api/auth/login`, { data: { email, password: 'testpass123' } })
+  await context.request.post(`${BASE}/api/auth/login`, { data: { email, password: 'testpass123' }, maxRetries: 2 })
   const page = await context.newPage()
   page.on('pageerror', (e) => say('no script errors', false, e.message.split('\n')[0]))
   return { page, context }
 }
 const settle = (page, ms = 900) => page.waitForTimeout(ms)
+/** Waits for it to come true, 10 seconds at most: on a busy computer one save can take four. */
+const comesTrue = async (is) => {
+  for (const end = Date.now() + 10_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (await is()) return true
+  return false
+}
 const openVendor = async (page, name) => {
   await page.goto(`${BASE}/supplies?tab=count`, { waitUntil: 'networkidle', timeout: 60000 })
   await page.getByRole('button', { name: new RegExp(name) }).click()
@@ -60,8 +66,7 @@ const countingWithoutWifi = async () => {
   say('count: offline, it says what is waiting', await page.getByText('2 waiting to save').isVisible())
   say('count: and keeps it on the device', (await onDevice(page)) === 1)
   await context.setOffline(false)
-  await settle(page, 2500)
-  say('count: back online, it sends by itself', !(await page.getByText('waiting to save').isVisible()) && (await onDevice(page)) === 0)
+  say('count: back online, it sends by itself', await comesTrue(async () => !(await page.getByText('waiting to save').isVisible()) && (await onDevice(page)) === 0))
   const third = await box(page, 2).getAttribute('id')
   await context.setOffline(true)
   await type(box(page, 2), '12')
@@ -117,7 +122,7 @@ const tabsAgree = async () => {
   await type(box(page, 0), '0')
   await settle(page)
   await page.getByRole('button', { name: 'Orders', exact: true }).click()
-  await settle(page, 1200)
+  await comesTrue(async () => (await toOrder()) === before + 1)
   const after = await toOrder()
   say('tabs: what was just counted low is on Orders, no reload', after === before + 1, `${before}, then ${after}`)
   await page.goBack()
@@ -209,7 +214,7 @@ const datesTypedByHand = async () => {
   await page.keyboard.press('Enter')
   await settle(page)
   say('orders: then exactly that date is saved, once', saved.length === 1 && saved[0] === `${year}-12-28`, saved.join(', '))
-  say('orders: and its box closes', !(await input.count()) && await page.getByText(/^\w{3}, Dec 28/).first().isVisible())
+  say('orders: and its box closes', await comesTrue(async () => !(await input.count()) && await page.getByText(/^\w{3}, Dec 28/).first().isVisible()))
   await page.getByRole('button', { name: /the expected date of the/ }).first().click()
   await page.keyboard.press('Escape')
   await settle(page, 300)
@@ -218,7 +223,7 @@ const datesTypedByHand = async () => {
 
 /** The Overview's four numbers each open the tab that has them, and what Needs attention counted is on top there. */
 const overviewOpensTheWork = async () => {
-  const { page, context } = await signIn(false, 'supervisor@mock.dc.example.com')
+  const { page, context } = await signIn(false)
   const tile = (name) => page.locator('button.panel', { hasText: name })
   // A filter left on Stock must not hide what the tile counted.
   await page.goto(`${BASE}/supplies?tab=supplies&view=stock`, { waitUntil: 'networkidle', timeout: 60000 })
@@ -248,7 +253,7 @@ const overviewOpensTheWork = async () => {
 }
 
 const newerNumbersStand = async () => {
-  const [mine, theirs] = [await signIn('phone'), await signIn(false, 'supervisor@mock.dc.example.com')]
+  const [mine, theirs] = [await signIn('phone'), await signIn(false, 'owner@mock.dc.example.com')]
   await openVendor(mine.page, 'SafeHands')
   const input = box(mine.page, 4)
   const id = (await input.getAttribute('id')).replace('count-', '')
@@ -262,7 +267,7 @@ const newerNumbersStand = async () => {
   await settle(mine.page, 2500)
   const now = (await api(`/api/supply-counts/${count}`)).lines.find((l) => l.id === id)
   say("count: a number typed offline doesn't replace a newer one", now.counted_qty === 7, String(now.counted_qty))
-  say('count: and it says whose is newer', await mine.page.getByText('Counted as 7 by Chris Alvarez').isVisible())
+  say('count: and it says whose is newer', await mine.page.getByText('Counted as 7 by Morgan Hale').isVisible())
   await mine.page.getByRole('button', { name: 'Undo' }).click()
   say('count: Undo shows the newer number', (await input.inputValue()) === '7')
 }
@@ -288,7 +293,7 @@ const slowRefresh = async () => {
 }
 
 const batteryFollowsTheSetting = async () => {
-  const { page } = await signIn(false, 'supervisor@mock.dc.example.com')
+  const { page } = await signIn(false)
   await page.goto(`${BASE}/supplies?tab=supplies`, { waitUntil: 'networkidle', timeout: 60000 })
   /** Every battery on screen, as [bars, working days it lasts]. */
   const read = () => page.locator('table [role=img]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label').match(/^(\d) of 4 bars\. (?:Out now|Lasts (\d+))/)).filter(Boolean).map((m) => [Number(m[1]), Number(m[2] ?? 0)]))
@@ -306,7 +311,7 @@ const batteryFollowsTheSetting = async () => {
   await settle(page, 1500)
   say('stock: Settings says what a full battery is', await page.getByText('is 8 weeks of stock or more').isVisible())
   await page.getByRole('button', { name: 'Done' }).click()
-  say('stock: the batteries follow the setting at once', right(await read(), 2))
+  say('stock: the batteries follow the setting', await comesTrue(async () => right(await read(), 2)))
 }
 
 /** A supervisor makes a View only account with one page; that person gets the page, and nothing to press on it. */
@@ -356,6 +361,23 @@ const viewOnlyFromScratch = async () => {
   say('view only: every other address goes back to it', true)
 }
 
+/** A supervisor has purchase requests and the calendar; Supplies Management isn't on offer, and its address goes there. */
+const supervisorsAskForSupplies = async () => {
+  const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
+  const refused = []
+  page.on('response', (r) => { if (r.status() === 403) refused.push(r.url().replace(BASE, '')) })
+  await page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
+  say('supervisor: the home page has Purchase requests, not Supplies', await page.getByRole('link', { name: /Purchase requests/ }).isVisible() && !(await page.getByText('Supplies Management').count()))
+  for (const path of ['/supplies', '/supplies?tab=orders', '/supplies/00000000-0000-4000-8000-000000000000']) {
+    await page.goto(BASE + path, { waitUntil: 'networkidle' })
+    say(`supervisor: ${path} goes to Purchase requests`, new URL(page.url()).pathname === '/purchase-requests', page.url())
+  }
+  say("supervisor: what's coming in is there, and no way into Supplies", await page.getByText("What's coming in").first().isVisible() && !(await page.locator('a[href^="/supplies"]').count()))
+  await page.getByRole('button', { name: 'Request a purchase' }).click()
+  say('supervisor: can ask for a purchase', await page.getByRole('dialog').isVisible())
+  say('supervisor: nothing was refused', !refused.length, refused.slice(0, 3).join(' '))
+}
+
 /** Staffing Targets, Required Assignments and Create Schedule, on made-up answers: nothing is saved. */
 const targetsAreNeverLost = async () => {
   const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
@@ -378,6 +400,8 @@ const targetsAreNeverLost = async () => {
   })
   const open = (path) => page.goto(BASE + path, { waitUntil: 'networkidle' })
   await open('/admin/business-rules')
+  // Before answering properly: a page still starting up would otherwise never see the failure.
+  await page.getByText("Couldn't load staffing targets").waitFor({ timeout: 15000 }).catch(() => {})
   say('targets: not loaded, it says so instead of showing zeros', await page.getByText("Couldn't load staffing targets").isVisible() && !(await page.locator('td input').count()))
   down = false
   await page.getByRole('button', { name: 'Try again' }).click()
@@ -479,8 +503,12 @@ const uploadTheErrorLog = async () => {
 
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-await Promise.all([targetsAreNeverLost, viewOnlyFromScratch, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog].map((flow) =>
-  flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
+const flows = [targetsAreNeverLost, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog]
+// As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
+const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
+await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+  for (let flow; (flow = flows.shift());) await flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))
+}))
 // By itself: it walks through the vendors the others are counting.
 await buttonsStayPut().catch((e) => say('buttonsStayPut', false, e.message.split('\n')[0]))
 await browser.close()
