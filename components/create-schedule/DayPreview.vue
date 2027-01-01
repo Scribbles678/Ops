@@ -43,7 +43,11 @@
       <p v-if="error" role="alert" class="form-error mb-2">{{ error }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="btn-main" :disabled="busy" @click="emit('save')">{{ saving ? 'Saving…' : replaces ? 'Replace schedule' : 'Save schedule' }}</button>
+        <!-- Not disabled while it shuffles: that would take the keyboard off it between presses. -->
+        <button v-if="day.kind === 'build'" type="button" class="btn-line" :disabled="busy && !shuffling" @click="emit('shuffle')">{{ shuffling ? 'Shuffling…' : 'Shuffle' }}</button>
         <button type="button" class="btn-line" :disabled="busy" @click="emit('cancel')">Don't save</button>
+        <button v-if="shuffles" type="button" class="link text-sm" :disabled="busy" @click="emit('unshuffle')">Undo shuffle</button>
+        <span class="sr-only" role="status">{{ shuffles && !shuffling ? `Shuffled ${shuffles === 1 ? 'once' : `${shuffles} times`}` : '' }}</span>
         <span v-if="replaces" class="min-w-0 text-[13px] text-gray-600">Replaces the saved schedule and any changes made to it.</span>
       </div>
     </div>
@@ -57,8 +61,8 @@ import { outlookDate } from '~/utils/staffingOutlookDisplay'
 import { clockRange } from '~/utils/clockText'
 import { shortLine } from '~/utils/shortTimes'
 
-const props = defineProps<{ day: DayPreview; /** The day in the Copied from box. */ from: string; busy: boolean; saving: boolean; error: string }>()
-const emit = defineEmits<{ save: []; cancel: []; fix: [action: EngineAction]; copyFrom: [date: string] }>()
+const props = defineProps<{ day: DayPreview; /** The day in the Copied from box. */ from: string; busy: boolean; saving: boolean; shuffling: boolean; /** How many shuffles can be undone. */ shuffles: number; error: string }>()
+const emit = defineEmits<{ save: []; shuffle: []; unshuffle: []; cancel: []; fix: [action: EngineAction]; copyFrom: [date: string] }>()
 
 const open = ref(false)
 const line = computed(() => shortLine(props.day.times))

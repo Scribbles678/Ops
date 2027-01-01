@@ -522,6 +522,26 @@ const createASchedule = async () => {
   await page.getByRole('navigation', { name: 'Create Schedule' }).getByRole('button', { name: 'Schedule', exact: true }).click()
   await button('Build schedule').click()
   await page.getByText('Not saved yet').waitFor()
+
+  // Ann's jobs are required. Everybody is on Pick, so there is nothing to shuffle; then two people with four jobs.
+  const onScreen = async () => (await page.locator('li .sr-only').allInnerTexts()).join(' | ')
+  const first = await onScreen()
+  await button('Shuffle').click()
+  say('shuffle: with one way to fill the day, it says so and keeps it', await seen(page.getByText('Shuffling found no other way')) && (await onScreen()) === first && !(await button('Undo shuffle').count()))
+  answers['/api/job-functions'].push(...[['j3', 'Locus'], ['j4', 'Runner']].map(([id, name]) => ({ id, name, is_active: true, color_code: '#885522' })))
+  answers['/api/staffing-targets'] = ['j1', 'j2', 'j3', 'j4'].flatMap((job_function_id) => Array.from({ length: 8 }, (_, i) => ({ job_function_id, hour_start: `${String(i + 8).padStart(2, '0')}:00:00`, headcount: 1 })))
+  answers['/api/employees/training'] = ['p1', 'p2', 'p3'].flatMap((employee_id) => ['j1', 'j2', 'j3', 'j4'].map((job_function_id) => ({ employee_id, job_function_id })))
+  await button("Don't save").click()
+  await button('Build schedule').click()
+  await page.getByText('Not saved yet').waitFor()
+  const built = await onScreen(), sentSoFar = sent.length
+  await button('Shuffle').click()
+  say('shuffle: another day, and a way back', await seen(button('Undo shuffle')) && (await onScreen()) !== built && sent.length === sentSoFar)
+  await button('Undo shuffle').click()
+  say('shuffle: Undo brings back the one before', (await onScreen()) === built && !(await button('Undo shuffle').count()))
+  await button('Shuffle').click()
+  await button('Undo shuffle').waitFor()
+  const shuffled = await onScreen()
   someoneElse = true
   await button('Replace schedule').click()
   say('save: somebody else saved first, it asks', await seen(page.getByRole('dialog').getByText('Dana Lee saved it, while you were looking at yours')) && sent.length === before)
@@ -530,6 +550,8 @@ const createASchedule = async () => {
   await page.waitForURL(new RegExp(`/schedule/${DAY}`))
   const saved = sent.at(-1)
   say('save: sends the day and what it replaces, then opens it', saved.what === 'POST /api/schedule/replace' && saved.body.date === DAY && saved.body.assignments.length > 3 && saved.body.seen_ids.join() === 'old1,old2')
+  const jobOf = Object.fromEntries(answers['/api/job-functions'].map((j) => [j.id, j.name]))
+  say('save: a shuffled day is saved as it was shown', ['p2', 'p3'].every((id) => saved.body.assignments.filter((a) => a.employee_id === id).every((a) => shuffled.includes(jobOf[a.job_function_id]))) && shuffled !== built)
 
   await page.goto(`${BASE}/admin/business-rules?open=required`, { waitUntil: 'networkidle' })
   say('the old address opens the right tab', /\/schedule\/tomorrow\?tab=required/.test(page.url()))

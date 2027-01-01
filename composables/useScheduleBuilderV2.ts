@@ -12,6 +12,7 @@
  */
 import { prepare } from '~/utils/scheduleEngineV2/prepare'
 import { runEngine } from '~/utils/scheduleEngineV2/engine'
+import { shuffledRecent } from '~/utils/scheduleEngineV2/shuffle'
 import { slotToTime, slotToEndTime } from '~/utils/scheduleEngineV2/slots'
 import type { EngineAction, GapCause } from '~/utils/scheduleEngineV2/types'
 import { leaveDay } from '~/utils/leaveDisplay'
@@ -51,6 +52,8 @@ export interface DayPreview {
   seenIds: string[]
   shifts: any[]
   jobs: Record<string, { name: string; color: string }>
+  /** Which shuffle this is (any whole number); none for the builder's own answer. */
+  shuffle?: number
 }
 
 /** Nothing to show, and why. */
@@ -58,6 +61,11 @@ export interface NoPreview { problems: EngineAction[] }
 export const isPreview = (p: DayPreview | NoPreview): p is DayPreview => 'rows' in p
 
 export type SaveOutcome = { ok: true } | { ok: false; error: string } | { ok: false; conflict: { who: string; when: string } }
+
+/** Who does what and when, to tell two versions of a day apart. */
+const dayKey = (rows: PreviewRow[]) => rows.map((r) => [r.employee_id, r.job_function_id, r.start_time, r.end_time].join()).sort().join(';')
+/** Goes at finding a day that isn't the one on screen. The first does it unless the team is tiny. */
+const SHUFFLES = 5
 
 /** Why a job went short, in a few words. Too few people on the floor needs no reason. */
 const SHORT_REASON: Partial<Record<GapCause, string>> = {
@@ -144,7 +152,8 @@ export const useScheduleBuilderV2 = () => {
     const ptoByEmployee: Record<string, any[]> = {}
     for (const p of ptoDays ?? []) if (p?.employee_id) (ptoByEmployee[p.employee_id] ??= []).push(p)
 
-    const prepared = prepare({
+    // The engine uses up what prepare() returns, so each go at a day needs its own.
+    const prepareDay = () => prepare({
       employees: active.filter((e) => !notStarted.includes(e)),
       jobFunctions,
       shifts,
@@ -155,12 +164,12 @@ export const useScheduleBuilderV2 = () => {
       swappedShiftByEmployee,
       recentJobs: recentJobs ?? [],
     })
-    return { date, employees, active, notStarted, jobFunctions, shifts, staffingTargets, recentJobs, savedRows: savedRows ?? [], prepared }
+    return { date, employees, active, notStarted, jobFunctions, shifts, staffingTargets, recentJobs, savedRows: savedRows ?? [], prepareDay, prepared: prepareDay() }
   }
   type LoadedDay = Extract<Awaited<ReturnType<typeof loadDay>>, { date: string }>
 
   /** What the page shows, from the day and the rows that would be saved. */
-  const previewOf = (day: LoadedDay, rows: PreviewRow[], more: Pick<DayPreview, 'kind' | 'from' | 'reasons' | 'fixes' | 'notes'>): DayPreview => {
+  const previewOf = (day: LoadedDay, rows: PreviewRow[], more: Pick<DayPreview, 'kind' | 'from' | 'reasons' | 'fixes' | 'notes' | 'shuffle'>): DayPreview => {
     const { prepared } = day
     const people = prepared.employees.map((e) => ({ id: e.id, name: e.displayName, shiftId: e.shiftId }))
     // A copied day may hold somebody the builder would leave out (no training recorded).
@@ -187,7 +196,11 @@ export const useScheduleBuilderV2 = () => {
     }
   }
 
-  const buildPreview = async (date: string): Promise<DayPreview | NoPreview> => {
+  /**
+   * The day the builder would make. With `shuffle`, another way to fill it as well, always the
+   * same one for the same number; with `unlike`, one that isn't the day already on screen.
+   */
+  const buildPreview = async (date: string, shuffle?: number, unlike?: DayPreview): Promise<DayPreview | NoPreview> => {
     try {
       const day = await loadDay(date)
       if (day.problems) return { problems: day.problems }
@@ -198,25 +211,35 @@ export const useScheduleBuilderV2 = () => {
       if (!day.staffingTargets.length) setup.push({ message: 'No staffing targets are set.', fix: 'rules-and-targets' })
       if (setup.length) return { problems: setup }
 
-      const { prepared } = day
-      const result = runEngine({
-        employees: prepared.employees,
-        functions: prepared.functions,
-        preferred: prepared.preferred,
-        recent: prepared.recent,
-        requiredPins: prepared.requiredPins,
-      })
+      const attempt = (shuffle?: number) => {
+        const prepared = day.prepareDay()
+        const result = runEngine({
+          employees: prepared.employees,
+          functions: prepared.functions,
+          preferred: prepared.preferred,
+          recent: shuffle === undefined ? prepared.recent : shuffledRecent(prepared.recent, prepared.employees, prepared.functions, shuffle),
+          requiredPins: prepared.requiredPins,
+        })
+        const shiftById = new Map(prepared.employees.map((e) => [e.id, e.shiftId]))
+        const rows: PreviewRow[] = result.assignments.map((a) => ({
+          employee_id: a.employeeId,
+          job_function_id: a.functionId,
+          // The shift the engine actually built against, swap included. Never null: people
+          // with no shift are left out by prepare().
+          shift_id: shiftById.get(a.employeeId)!,
+          start_time: slotToTime(a.startSlot),
+          end_time: slotToEndTime(a.endSlot),
+        }))
+        return { prepared, result, rows, shuffle }
+      }
+      let made = attempt(shuffle)
+      if (unlike && shuffle !== undefined) {
+        const shown = dayKey(unlike.rows)
+        for (let n = 1; n < SHUFFLES && dayKey(made.rows) === shown; n++) made = attempt(shuffle + n)
+        if (dayKey(made.rows) === shown) return { problems: [{ message: 'Shuffling found no other way to fill this day.' }] }
+      }
+      const { prepared, result, rows } = made
       const fixes = [...prepared.actions, ...result.actions]
-      const shiftById = new Map(prepared.employees.map((e) => [e.id, e.shiftId]))
-      const rows: PreviewRow[] = result.assignments.map((a) => ({
-        employee_id: a.employeeId,
-        job_function_id: a.functionId,
-        // The shift the engine actually built against, swap included. Never null: people
-        // with no shift are left out by prepare().
-        shift_id: shiftById.get(a.employeeId)!,
-        start_time: slotToTime(a.startSlot),
-        end_time: slotToEndTime(a.endSlot),
-      }))
       if (!rows.length) return { problems: fixes.length ? fixes : [{ message: 'Nobody could be placed on this day.' }] }
 
       return previewOf(day, rows, {
@@ -229,6 +252,7 @@ export const useScheduleBuilderV2 = () => {
           ...prepared.warnings,
           ...result.warnings,
         ],
+        shuffle: made.shuffle,
       })
     } catch (e: any) {
       return { problems: [{ message: `Something went wrong while building: ${reasonOf(e)}` }] }

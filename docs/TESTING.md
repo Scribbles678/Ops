@@ -15,7 +15,7 @@ screen at eight widths, then the Supplies jobs a mistake would hurt most in a br
 that agrees with it, and that the stock battery's color is what's on site, orders or not). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
-a date to Save: the preview, Fix it, targets, required assignments, copying and two leads saving
+a date to Save: the preview, Shuffle, Fix it, targets, required assignments, copying and two leads saving
 at once, on made-up answers, so they save nothing. That what the preview calls short is what the
 builder left short is `tests/short-times.test.mjs`. `uploadTheErrorLog` drops an error log in, pastes the same one,
 answers the questions, saves, and undoes it ([ERROR-LOG.md](./ERROR-LOG.md)). `newSchedulePage`

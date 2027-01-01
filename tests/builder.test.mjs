@@ -10,6 +10,8 @@ const { prepare } = await loadTs('utils/scheduleEngineV2/prepare.ts')
 const { runEngine } = await loadTs('utils/scheduleEngineV2/engine.ts')
 const { smoothAssignments } = await loadTs('utils/scheduleEngineV2/smooth.ts')
 
+const { shuffledRecent } = await loadTs('utils/scheduleEngineV2/shuffle.ts')
+
 const SLOTS = 96
 const slot = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 4 + m / 15 }
 const time = (s) => `${String(s >> 2).padStart(2, '0')}:${String((s % 4) * 15).padStart(2, '0')}`
@@ -214,6 +216,33 @@ test('the same day builds the same schedule, whatever order the rows came in', (
     const shuffled = { ...d, employees: [...d.employees].reverse(), jobFunctions: [...d.jobFunctions].reverse(), staffingTargets: [...d.staffingTargets].reverse() }
     assert.equal(key(build(shuffled)), key(build(d)), `day ${seed}`)
   }
+})
+
+/** The day as Shuffle would fill it. */
+const shuffle = (input, seed) => {
+  const p = prepare(input)
+  return build(input, { recent: shuffledRecent(p.recent, p.employees, p.functions, seed) })
+}
+
+test('shuffled: as few people short, the same people where they are required, and another day each time', () => {
+  const key = (r) => JSON.stringify(r.assignments.map((a) => [a.employeeId, a.functionId, a.startSlot, a.endSlot]).sort())
+  let days = 0, different = 0
+  const worse = []
+  for (let seed = 1; seed <= 40; seed++) {
+    const d = madeUpDay(seed), plain = build(d)
+    for (let n = 1; n <= 3; n++) {
+      const r = shuffle(d, n)
+      days++
+      if (key(r) !== key(plain)) different++
+      if (shortHours(r) > shortHours(plain)) worse.push(`day ${seed}, shuffle ${n}: ${shortHours(plain)} to ${shortHours(r)}`)
+      for (const a of r.assignments) assert.ok(d.training[a.employeeId].includes(a.functionId), `day ${seed}: ${a.employeeId} isn't trained for ${a.functionId}`)
+      assert.deepEqual(r.actions, plain.actions, `day ${seed}: other things to fix`)
+    }
+    assert.equal(key(shuffle(d, 7)), key(shuffle({ ...d, employees: [...d.employees].reverse(), jobFunctions: [...d.jobFunctions].reverse() }, 7)), `day ${seed}: the same shuffle, twice`)
+  }
+  assert.deepEqual(worse, [])
+  // Some of these small teams have one best day and no other.
+  assert.ok(different > days * 0.6, `${different} of ${days} were another day`)
 })
 
 test('without untangling, the same gaps', () => {

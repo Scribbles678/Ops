@@ -293,7 +293,7 @@ back at last week), from the saved schedules, hand edits included
 most, each earlier one 0.6 times the next (`recentShares()` in `prepare.ts`). A job somebody has
 just been doing then costs a little per 15 minutes (`recentJob` in `SMOOTHING`).
 
-- **It is not random.** The same people, targets, time off and past days always build the same
+- **It is not random** ([Shuffle](#the-preview) is, when somebody asks for it). The same people, targets, time off and past days always build the same
   schedule. Rebuild a day without changing anything and nothing moves; change the day before
   and it may.
 - **It comes last.** The price is too small to leave a job short or to pay for a change between
@@ -420,11 +420,21 @@ found too noisy: *"I personally like seeing the schedule."* From the top:
    target is covered." **Which jobs?** opens the times, the jobs and any reason worth saying.
 4. **The schedule**: everyone by shift, each job a bar in its own color (`DayBars.vue`). Read only;
    people are moved on the View/Edit Schedule page, where Save lands.
-5. **Save** and **Don't save**, always in view.
+5. **Save**, **Shuffle** and **Don't save**, always in view.
 
 **It builds itself again** when a target or a required assignment was changed since
 (`composables/useBuildInputs.ts` counts those changes). There is no Build again button: the same
 data always builds the same day. The browser's Back button goes from the preview to the day.
+
+**Shuffle** (Jan 2027, Michael: "so the team lead or supervisor could shuffle it a few times if they
+wanted") fills the same day another way, as often as it's pressed; **Undo shuffle** goes back one at
+a time. Only a built day: a copy stays a copy. It changes one thing, what people are said to have
+done lately: 70% stays what they did, 30% is luck (`utils/scheduleEngineV2/shuffle.ts`). That is
+the builder's last and smallest say, so a shuffled day is as well staffed and required assignments
+stay. Measured on two teams of 42 and 45, sixteen shuffles: the same hours short every time, 26 to
+35 people with other hours than the version before, and 43 to 52% of the hours on a job the person
+also had the last saved day (41 to 43% for the plain build). A small team may have one way only; it
+says so and keeps the day. A day built again after a target changed is shuffled the same way.
 
 **What's short is counted from the schedule shown** (`utils/shortTimes.ts`), so a built day and a
 copied one read alike. It counts people at once, never hours added up, and leaves out the break and

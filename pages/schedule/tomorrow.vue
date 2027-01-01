@@ -9,8 +9,8 @@
     <div class="mx-auto max-w-7xl px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8" :class="showing ? '' : 'pb-6'">
       <CreateScheduleDayPreview
         v-if="showing && preview"
-        :day="preview" :from="copySource" :busy="working || saving || copySoon" :saving="saving" :error="saveError"
-        @save="save()" @cancel="discard" @fix="fix" @copy-from="copyTyped"
+        :day="preview" :from="copySource" :busy="working || saving || copySoon" :saving="saving" :shuffling="shuffling" :shuffles="earlier.length" :error="saveError"
+        @save="save()" @shuffle="shuffle" @unshuffle="unshuffle" @cancel="discard" @fix="fix" @copy-from="copyTyped"
       />
       <template v-else>
         <UiPageHeader title="Create Schedule" :back="{ to: '/', label: 'Home' }" />
@@ -148,6 +148,7 @@ const make = async (how: () => ReturnType<typeof buildPreview>) => {
   await registry.whenIdle()
   const version = inputsVersion.value
   const made = await how()
+  earlier.value = []
   working.value = false
   if (isPreview(made)) {
     preview.value = made
@@ -159,7 +160,12 @@ const make = async (how: () => ReturnType<typeof buildPreview>) => {
     if (route.query.view || route.query.tab) go({})
   }
 }
-const build = () => { copying.value = false; return make(() => buildPreview(date.value)) }
+/** A shuffled day that has to be built again (a target changed) is shuffled the same way. */
+const build = () => {
+  copying.value = false
+  const same = preview.value?.shuffle
+  return make(() => buildPreview(date.value, same))
+}
 const copyFrom = (from: string) => {
   if (!isCalendarDate(from)) return
   copying.value = true
@@ -188,6 +194,29 @@ onBeforeUnmount(stopTyping)
 // Back on a preview whose targets or required assignments have changed: it builds itself
 // again. There is no "Build again" button, as the same data always builds the same day.
 watch(showing, (now) => { if (now && madeWith.value !== inputsVersion.value) copying.value ? copyFrom(copySource.value) : build() })
+/** The days shuffled away from, so the one they liked can be had back. */
+const earlier = ref<DayPreview[]>([])
+const shuffling = ref(false)
+const shuffle = async () => {
+  const shown = preview.value
+  if (!shown || working.value || saving.value || copySoon.value) return
+  working.value = shuffling.value = true
+  saveError.value = ''
+  const version = inputsVersion.value
+  const made = await buildPreview(shown.date, Math.floor(Math.random() * 2 ** 31), shown)
+  working.value = shuffling.value = false
+  if (preview.value !== shown) return // they left meanwhile
+  // Whatever went wrong, the day on screen is still good.
+  if (!isPreview(made)) { saveError.value = made.problems.map((p) => p.message).join(' '); return }
+  earlier.value.push(shown)
+  preview.value = made
+  madeWith.value = version
+}
+const unshuffle = () => {
+  saveError.value = ''
+  preview.value = earlier.value.pop() ?? preview.value
+}
+watch(preview, (p) => { if (!p) earlier.value = [] })
 // Left for the day itself (Back, or the address): the preview is over.
 watch(() => [route.query.view, route.query.tab], ([view, t]) => { if (!view && !t) { stopTyping(); preview.value = null } })
 // An address that says preview, with none made: a reload, or a link somebody kept.
