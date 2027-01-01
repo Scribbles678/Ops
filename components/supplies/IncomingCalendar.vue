@@ -1,5 +1,5 @@
 <!--
-  "What's coming in" (docs/SUPPLIES.md): the Team Leads' read-only calendar on the Purchase
+  "What's coming in" (docs/SUPPLIES.md): the read-only calendar on the Purchase
   requests page. Deliveries on the day they're expected or came, and purchase requests
   on the day they're expected or came. No counts, orders placed or prices.
   GET /api/supply-incoming; drawn by MonthGrid.vue like the Overview's calendar.

@@ -7,15 +7,14 @@
 </template>
 
 <script setup lang="ts">
-import { canManageTeam } from '~/utils/roles'
+import { roleOf } from '~/utils/roles'
 
 /**
  * Supplies → Reports (docs/SUPPLIES.md): the year's reports, and the change log for
- * Supervisors and up (GET /api/supply-log refuses the coordinator, so they get no
- * segments). ?view=reports (the default) | log.
+ * Super Admins (GET /api/supply-log refuses everyone else, so they get no segments). ?view=reports (the default) | log.
  */
 const { user } = useAuth()
-const canSeeLog = computed(() => canManageTeam(user.value))
+const canSeeLog = computed(() => roleOf(user.value) === 'super_admin')
 const VIEWS = [{ key: 'reports', label: 'Reports' }, { key: 'log', label: 'Change log' }]
 type View = 'reports' | 'log'
 

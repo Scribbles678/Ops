@@ -57,10 +57,11 @@ import { toLocalISO } from '~/utils/localDate'
 import { canLead, canUseSupplies, homePath } from '~/utils/roles'
 
 /**
- * Purchase requests for Team Leads (docs/SUPPLIES.md): ask the site's Supplies Coordinator
- * to buy something, follow your own requests, and see what's coming in on a read-only
- * calendar (IncomingCalendar.vue). Supervisors can use it too; they also see every request
- * in Supplies. GET /api/supply-requests/mine.
+ * Purchase requests (docs/SUPPLIES.md), for Team Leads, Supervisors and Site Managers: ask the
+ * site's Supplies Coordinator to buy something, follow your own requests, and see what's
+ * coming in on a read-only calendar (IncomingCalendar.vue). It's all they have of Supplies.
+ * Super Admins can use it too; they also see every request in Supplies.
+ * GET /api/supply-requests/mine.
  */
 useHead({ title: 'Purchase requests' })
 const { user } = useAuth()

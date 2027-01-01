@@ -1,6 +1,6 @@
 /**
  * The weekly count (docs/SUPPLIES.md; migrations 032 and 034). One count per site per
- * due date (the site's count day, which a Supervisor sets); a line per active supply,
+ * due date (the site's count day, set in Supplies → Settings); a line per active supply,
  * with what was expected — as of the day it is counted — and what was counted. There is no Finish step: a count is
  * COMPLETE once every line is counted, and it stays correctable until the next
  * count starts, which locks it. Every start, save and completion goes into the
@@ -72,7 +72,7 @@ const CLOSED_DAY_BACK = 60
 const CLOSED_DAY_AHEAD = 730
 
 /** The settings window's view: the count day, the next due date, the working days, what a battery bar stands for, and whether this person may change them. */
-export async function countSettings(db: Queryable, siteId: string, today: string, canEdit: boolean) {
+export async function countSettings(db: Queryable, siteId: string, today: string) {
   const { weekday, from, days, weeksPerBar } = await countSchedule(db, siteId)
   const due = countDueDate(today, weekday, from)
   const latest = (await db.query('SELECT max(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
@@ -86,14 +86,13 @@ export async function countSettings(db: Queryable, siteId: string, today: string
     closed_days: (await db.query(
       'SELECT day::text, name FROM supply_closed_days WHERE site_id = $1 AND day >= $2 ORDER BY day', [siteId, addDaysISO(today, -CLOSED_DAY_BACK)]
     )).rows as { day: string; name: string }[],
-    can_edit: canEdit,
   }
 }
 
 const dayList = (days: number[]) => [...days].sort().map((d) => WEEKDAY_NAMES[d]!.slice(0, 3)).join(', ')
 
 /**
- * A Supervisor changes the site's settings: the count day, the working days, what one bar of
+ * Change the site's settings: the count day, the working days, what one bar of
  * the battery on Stock stands for (`weeks_per_bar`, only how the list looks), and the closed days (`add_closed_day: { day, name }` or `remove_closed_day: 'YYYY-MM-DD'`).
  *
  * The count day takes effect from the next such day on the calendar (today, if today is

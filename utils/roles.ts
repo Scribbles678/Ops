@@ -78,7 +78,7 @@ export const ROLES: { key: Role; label: string; description: string }[] = [
   {
     key: 'supplies_coordinator',
     label: 'Supplies Coordinator',
-    description: "Runs the site's supplies: weekly counts, orders, deliveries and purchase requests. Sees Supplies Management only.",
+    description: "Runs the site's supplies: weekly counts, orders, deliveries, purchase requests and the Supplies settings. Sees Supplies Management only.",
   },
   {
     key: 'viewer',
@@ -181,13 +181,13 @@ export const roleHoldsExtraTeams = (role: Role | null | ''): boolean =>
   role === 'site_manager' || role === 'supervisor' || role === 'team_lead'
 
 /**
- * WORKING in Supplies Management (docs/SUPPLIES.md): the coordinator runs it; Supervisors and
- * Super Admins see it and can cover for the coordinator. Team Leads don't open it. Only
- * looking at it is canSeeSupplies.
+ * WORKING in Supplies Management (docs/SUPPLIES.md): the Supplies Coordinator, and Super Admins,
+ * who can cover. Site Managers, Supervisors and Team Leads don't open it (Michael, Jan 2027):
+ * they have /purchase-requests, with what's coming in. Only looking at it is canSeeSupplies.
  */
 export const canUseSupplies = (u: RoleFlags | null | undefined): boolean => {
   const r = roleOf(u)
-  return r === 'super_admin' || r === 'site_manager' || r === 'supervisor' || r === 'supplies_coordinator'
+  return r === 'super_admin' || r === 'supplies_coordinator'
 }
 
 /** Where each View only page is. The schedule opens on today, by this device's calendar. */

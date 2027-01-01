@@ -1,8 +1,8 @@
 <!--
   "Request a purchase" (docs/SUPPLIES.md): what's needed, a link to it, how many, the price
   if known, when, who it's for (the requester's name to start) and why. Goes to the site's
-  Supplies Coordinator. Opened from the Supplies page header (Supervisors) and the Purchase
-  requests page (Team Leads). POST /api/supply-requests.
+  Supplies Coordinator. Opened from the Purchase requests page, and for Super Admins from the
+  Supplies page header. POST /api/supply-requests.
 -->
 <template>
   <UiModal title="Request a purchase" size="lg" :busy="busy" @close="emit('close')">
