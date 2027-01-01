@@ -114,15 +114,18 @@ const orderingWhatIsOnScreen = async () => {
 
 const tabsAgree = async () => {
   const { page } = await signIn()
-  const toOrder = async () => Number(/(\d+)/.exec(await page.getByRole('button', { name: /^To order/ }).first().innerText())?.[1])
+  // This vendor's lines, not the tab's total: the jobs beside this one change other vendors.
+  const toOrder = () => page.locator('section[aria-label^="To order from Summit"] li').count()
   await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
   const before = await toOrder()
   await page.getByRole('button', { name: 'Count', exact: true }).click()
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: /Summit Industrial/ }).click()
   await settle(page, 300)
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/lines/'), { timeout: 15000 })
   await type(box(page, 0), '0')
-  await settle(page)
+  await saved
+  await settle(page, 300)
   await page.getByRole('button', { name: 'Orders', exact: true }).click()
   await comesTrue(async () => (await toOrder()) === before + 1)
   const after = await toOrder()
