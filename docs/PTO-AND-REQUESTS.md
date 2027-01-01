@@ -408,8 +408,8 @@ so a deleted record can still be read, and a renamed or deleted account cannot
 blur who did what.
 
 **Read-only, Supervisor and above.** `GET /api/audit-log` is the only route; there
-is no update or delete. The **Change log** button on the PTO calendar's Requests
-card shows request changes for the team; the one on the Employee Overview shows
+is no update or delete. The **Change log** button at the top of the PTO
+calendar shows request changes for the team; the one on the Employee Overview shows
 every kind of change for the selected person; the one on Settings → Users shows
 password resets and changes on the team's accounts. All three are `components/audit/
 ChangeLogModal.vue`, paged 15 at a time with an action filter. Team Leads never
@@ -542,11 +542,13 @@ Week or month view combining two sources:
 - `schedule_requests` — deduped against requests already materialized into
   `pto_days` via `created_pto_id`
 
-Loads `/api/pto-calendar?date_from=...&date_to=...`. Green = approved. Submission
-timestamps are shown in the requests card. The yellow "pending" styling and the
-admin pending panel are **dead UI** — see the note above: no code path leaves a
-request pending, so they cannot render from real data. An admin reverses a decision
-from the Requests table.
+Loads `/api/pto-calendar?date_from=...&date_to=...`. Green is approved, violet a leave of
+absence, red a blocked day; the key under the calendar says so. `?view=month` and `?date=` keep
+what's on screen in the address. Dates not loaded yet say Loading, never "Nobody off".
+
+**Waiting requests** would be listed above the calendar, in yellow, with Approve and Reject. No
+code path leaves one waiting today (see the note above), so that list and its color don't show
+from real data. A decision is reversed from the Requests table.
 
 **Shift swaps** made with the SS button on the schedule page show beside the requested ones
 (`shift_swaps` in the answer: only the swaps no approved request made, so none shows twice).
@@ -559,7 +561,7 @@ refuse requests on a holiday, block the date.
 **Per-day hours summary.** Each day column in the week view foots with the hours
 off that day, itemised: **Approved** (came through the request workflow),
 **Call-ins** (`pto_days` with `pto_type = 'call_in'` and no originating request),
-**Manual** (any other hand-entered `pto_days` row), then **Total**.
+**Added** (any other hand-entered `pto_days` row), then **Total**.
 
 The three buckets exist because *approved + call-ins does not add up* — an admin
 can enter a `pto_days` row directly, and rows with no `pto_type` at all exist in
@@ -598,10 +600,13 @@ It kept its own reading of `start_time`/`end_time` until Sep 2026, which ignored
 leave-early rows (NULL end), copied a mid-shift absence unchanged, and could emit a
 sliver under the 15-minute CHECK — the same drift as the strip and the calendar.
 
+**On a small screen** a week is a list, one day under the other (below 1024 px), and a month
+says how many are off each day (below 768 px); pressing a day opens its week.
+
 **Cell layout.** Entries render on two lines — name, then type and time. They were
 one truncated line, which clipped mid-label ("Leave Earl…") and dropped the time
 entirely, leaving the most important part of a partial absence reachable only by
-hovering. Month cells show at most three entries; "+N more" expands the day in
+hovering. Month cells show at most three entries; "N more" expands the day in
 place rather than making you switch to week view to find the rest.
 
 ---

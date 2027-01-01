@@ -54,6 +54,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiModal`, `UiConfirmDialog` | windows, every one of them. `size` is `sm` `md` `lg` `wide` `xl`; the buttons go in the `footer` slot. Never `alert()` or `confirm()`, never a window made by hand | the request form |
 | `UiCheck` | a tick box, or one of a few choices (`type="radio"`), the whole line pressed; `hint` is the line under it | Schedule's time-off window |
 | `UiPopover` | a menu that opens under its button, and from the bottom on a phone (`sheet`) | `AppBar` |
+| `UiDateNav` | moving through days, weeks or months: ←, the date (pressing it opens the browser's calendar), →, Today | Schedule, PTO Calendar |
 | `UiNumberBox` | a number that saves on its own | Count, Setup |
 | `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
 | `PrintSheet` | a printed page: only its slot, letter landscape, `one-page` to shrink a near fit. Never says why someone is off | Schedule, PTO calendar |
@@ -102,3 +103,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Staffing Outlook | Dec 26, 2026 |
 | Site Metrics | Dec 26, 2026 |
 | Create Schedule: all three tabs and the preview | Jan 1, 2027 |
+| PTO Calendar | Jan 1, 2027 |

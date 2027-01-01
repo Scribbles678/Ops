@@ -113,7 +113,7 @@ const SCREENS = [
   ['home', 'admin', '/'], ['sign in', null, '/login'],
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
-  ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['employee overview, an error rate', 'manager', '/employee-overview', errorRate], ['upload errors', 'manager', '/employee-overview', press(/^Upload errors$/)],
+  ['pto calendar', 'admin', '/pto-calendar'], ['pto calendar, a month', 'admin', '/pto-calendar?view=month'], ['employee overview', 'admin', '/employee-overview'], ['employee overview, an error rate', 'manager', '/employee-overview', errorRate], ['upload errors', 'manager', '/employee-overview', press(/^Upload errors$/)],
   ['upload errors, what the sheet needs', 'manager', '/employee-overview', async (p) => { await press(/^Upload errors$/)(p); await press(/^What the Excel sheet needs$/)(p) }], ['upload errors, pasting', 'manager', '/employee-overview', async (p) => { await press(/^Upload errors$/)(p); await press(/^Copy paste entire sheet$/)(p) }], ['upload errors, the check', 'manager', '/employee-overview', errorLog],
   ['create schedule', 'admin', '/schedule/tomorrow'],
   ['create schedule preview', 'admin', '/schedule/tomorrow', async (p) => { await p.getByRole('button', { name: 'Build schedule' }).click(); await p.getByText('Not saved yet').waitFor({ timeout: 15000 }); await p.getByRole('button', { name: 'Which jobs?' }).click({ timeout: 3000 }).catch(() => {}) }],
@@ -130,7 +130,7 @@ const SCREENS = [
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'old schedule day', 'pto calendar', 'display board']
+const NOT_YET = ['settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'old schedule day', 'display board']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}

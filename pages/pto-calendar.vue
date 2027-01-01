@@ -1,354 +1,171 @@
+<!--
+  PTO Calendar: who is off, by week or month, and the requests to approve. Team Leads and up.
+  ?view=month and ?date= keep what's on screen in the address.
+-->
 <template>
-  <div class="min-h-screen bg-gray-50 py-8">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <!-- Header -->
-      <div class="mb-6">
-        <NuxtLink to="/" class="btn-secondary inline-block mb-3">
-          ← Back to Home
-        </NuxtLink>
-        <div class="flex items-center justify-between flex-wrap gap-3">
-          <h1 class="text-2xl font-bold text-gray-900">PTO Calendar</h1>
-          <div class="flex items-center gap-2">
-            <button
-              @click="showRequestModal = true"
-              class="px-4 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm font-medium mr-2"
-            >
-              New Request
-            </button>
-            <button type="button" class="btn-line mr-2" :disabled="loading || !!calendarError" @click="print">Print</button>
-            <button
-              @click="viewMode = 'week'"
-              :class="viewMode === 'week' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 border border-gray-300'"
-              class="px-3 py-1.5 rounded-md text-sm font-medium"
-            >
-              Week
-            </button>
-            <button
-              @click="viewMode = 'month'"
-              :class="viewMode === 'month' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 border border-gray-300'"
-              class="px-3 py-1.5 rounded-md text-sm font-medium"
-            >
-              Month
-            </button>
-          </div>
-        </div>
-        <!-- Navigation -->
-        <div class="flex items-center gap-3 mt-3">
-          <button @click="navigate(-1)" class="px-2 py-1 rounded bg-white border border-gray-300 hover:bg-gray-50 text-sm">&larr;</button>
-          <span class="text-sm font-medium text-gray-700">{{ dateRangeLabel }}</span>
-          <button @click="navigate(1)" class="px-2 py-1 rounded bg-white border border-gray-300 hover:bg-gray-50 text-sm">&rarr;</button>
-          <button @click="goToToday" class="px-3 py-1 rounded bg-white border border-gray-300 hover:bg-gray-50 text-sm">Today</button>
-        </div>
+  <div class="min-h-screen bg-gray-50">
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <UiPageHeader title="PTO Calendar" :back="homeLink(user)" :actions="actions" class="!mb-3" />
+
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <UiDateNav :text="dateRangeLabel" :date="toLocalISO(referenceDate)" :unit="viewMode" :is-now="todayShown" @move="navigate" @today="goToToday" @go="(d) => (referenceDate = new Date(`${d}T12:00:00`))" />
+        <UiSegments v-model="viewMode" label="View" :options="[{ key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }]" />
       </div>
 
-      <!-- Legend -->
-      <div class="flex flex-wrap items-center gap-4 mb-4 text-xs">
-        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-green-500 inline-block"></span> Approved</span>
-        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-yellow-400 inline-block"></span> Pending</span>
-        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-violet-400 inline-block"></span> On leave of absence</span>
-        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-red-200 border border-red-400 inline-block"></span> Blocked (no requests allowed)</span>
+      <!-- Waiting for an answer: first, when there are any. -->
+      <section v-if="isAdmin && pendingRequests.length" class="mb-4" aria-labelledby="pending-title">
+        <h2 id="pending-title" class="mb-2 text-base font-semibold text-gray-900">Waiting for an answer ({{ pendingRequests.length }})</h2>
+        <ul class="panel divide-y divide-gray-200">
+          <li v-for="req in pendingRequests" :key="req.id" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div class="min-w-0 text-sm">
+              <p class="text-[15px] font-semibold text-gray-900">{{ req.employee_name }}</p>
+              <p class="text-gray-900">{{ formatRequestType(req.request_type) }}<template v-if="requestTimeLabel(req)">, {{ requestTimeLabel(req) }}</template> · {{ formatDate(req.request_date) }}</p>
+              <p class="text-[13px] text-gray-600">Asked {{ formatSubmitted(req.created_at) }}<template v-if="req.notes">: {{ req.notes }}</template></p>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" class="btn-line" @click="handleOverride(req.id, 'rejected')">Reject</button>
+              <button type="button" class="btn-line" @click="handleOverride(req.id, 'approved')">Approve</button>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <UiLoadState v-if="calendarError || !calendarReady" :state="calendarError ? 'error' : 'loading'" :message="calendarError" @retry="loadCalendar" />
+
+      <!-- A week: seven columns, or on a phone and a small tablet one day under the other. -->
+      <div v-else-if="viewMode === 'week'" class="panel grid divide-y divide-gray-200 lg:grid-cols-7 lg:divide-x lg:divide-y-0">
+        <section
+          v-for="day in weekDays"
+          :key="day.date"
+          class="flex min-w-0 gap-3 p-3 lg:min-h-[320px] lg:flex-col lg:gap-2 lg:p-2"
+          :class="getBlockForDate(day.date) ? 'bg-red-50' : holidayOn(day.date) ? 'bg-gray-100' : day.isToday ? 'bg-blue-50' : ''"
+          :aria-label="formatDate(day.date)"
+        >
+          <p class="w-12 shrink-0 text-sm lg:w-auto lg:text-center" :class="day.isToday ? 'text-blue-800' : 'text-gray-900'">
+            <span class="block text-[13px]" :class="day.isToday ? 'font-semibold' : 'text-gray-600'">{{ day.isToday ? 'Today' : day.dayName }}</span><b class="text-base">{{ day.dayNum }}</b>
+          </p>
+          <div class="min-w-0 flex-1 space-y-1">
+            <UiHolidayBadge v-if="holidayOn(day.date)" :name="holidayOn(day.date)" />
+            <p v-if="getBlockForDate(day.date)" class="rounded border border-red-200 bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-900">Blocked<template v-if="getBlockForDate(day.date)?.reason">: {{ getBlockForDate(day.date)?.reason }}</template></p>
+            <!-- Two lines: on one the time, the part that matters for a partial absence, was cut off. -->
+            <div v-for="entry in getEntriesForDate(day.date)" :key="entry.id" class="rounded border px-1.5 py-1 text-xs leading-tight" :class="LOOK[entry.status]">
+              <p class="break-words font-semibold">{{ entry.employee_name }}</p>
+              <p class="break-words">{{ entryDetail(entry) }}</p>
+            </div>
+            <p v-if="!getEntriesForDate(day.date).length && !holidayOn(day.date) && !getBlockForDate(day.date)" class="text-[13px] text-gray-600 lg:sr-only">Nobody off</p>
+          </div>
+
+          <!-- Hours off for the day, itemised by where they came from.
+               These numbers are computed server-side by the SAME accounting the
+               approval rule measures against the daily cap (getUsedHoursBreakdown-
+               ByDate). The component must never total hours itself — the strip and
+               the rule drifting apart is exactly how this area broke twice. -->
+          <dl v-if="hoursFor(day.date).total > 0" class="w-24 shrink-0 text-xs leading-snug text-gray-700 lg:w-auto lg:border-t lg:border-gray-200 lg:pt-1.5">
+            <template v-for="[key, label] in HOURS" :key="key">
+              <div v-if="hoursFor(day.date)[key] > 0" class="flex justify-between gap-2"><dt>{{ label }}</dt><dd class="tabular-nums">{{ fmtHours(hoursFor(day.date)[key]) }}</dd></div>
+            </template>
+            <div class="flex justify-between gap-2 font-semibold text-gray-900"><dt>Total</dt><dd class="tabular-nums">{{ fmtHours(hoursFor(day.date).total) }}</dd></div>
+          </dl>
+        </section>
       </div>
 
-      <p v-if="calendarError" role="alert" class="mb-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-        {{ calendarError }}
-      </p>
-
-      <!-- Loading -->
-      <div v-if="loading" class="text-center py-12 text-gray-500">Loading calendar data...</div>
-
-      <!-- Week View -->
-      <div v-else-if="viewMode === 'week'" class="bg-white shadow rounded-lg overflow-hidden">
-        <div class="grid grid-cols-7 border-b">
-          <div
-            v-for="day in weekDays"
-            :key="day.date"
-            class="p-2 text-center border-r last:border-r-0"
-            :class="day.isToday ? 'bg-blue-50' : 'bg-gray-50'"
-          >
-            <div class="text-xs font-medium text-gray-500">{{ day.dayName }}</div>
-            <div class="text-sm font-bold" :class="day.isToday ? 'text-blue-600' : 'text-gray-900'">{{ day.dayNum }}</div>
-          </div>
+      <!-- A month. On a phone a day says how many are off, and opens its week. -->
+      <div v-else class="panel overflow-hidden">
+        <div class="grid grid-cols-7 border-b border-gray-200 bg-gray-50 text-center text-[13px] text-gray-600">
+          <span v-for="d in WEEKDAY_NAMES" :key="d" class="py-2">{{ d }}</span>
         </div>
-        <div class="grid grid-cols-7 min-h-[300px]">
-          <div
-            v-for="day in weekDays"
-            :key="day.date"
-            class="p-1.5 border-r last:border-r-0 relative flex flex-col"
-            :class="[
-              day.isToday ? 'bg-blue-50/30' : '',
-              getBlockForDate(day.date) ? 'bg-red-50' : holidayOn(day.date) ? 'bg-gray-100' : ''
-            ]"
-          >
-            <div class="space-y-1 flex-1">
-            <UiHolidayBadge v-if="holidayOn(day.date)" :name="holidayOn(day.date)" short class="max-sm:!px-0 max-sm:text-center max-sm:!text-[10px]" />
-            <div
-              v-if="getBlockForDate(day.date)"
-              class="text-[10px] font-semibold text-red-700 bg-red-100 border border-red-200 rounded px-1.5 py-0.5 mb-1"
-              :title="getBlockForDate(day.date)?.reason || 'No requests allowed'"
-            >
-              🚫 Blocked<span v-if="getBlockForDate(day.date)?.reason">: {{ getBlockForDate(day.date)?.reason }}</span>
-            </div>
-            <!-- Two lines, not one. On a single line the cell truncated mid-label
-                 ("Leave Earl…") and the TIME — the only part that matters for a
-                 partial absence — was cut off entirely, reachable only by hover. -->
-            <div
-              v-for="entry in getEntriesForDate(day.date)"
-              :key="entry.id"
-              class="text-xs rounded px-1.5 py-1 leading-tight"
-              :class="entry.status === 'leave'
-                ? 'bg-violet-100 text-violet-800 border border-violet-200'
-                : entry.status === 'approved'
-                  ? 'bg-green-100 text-green-800 border border-green-200'
-                  : 'bg-yellow-100 text-yellow-800 border border-yellow-200'"
-              :title="`${entry.employee_name} - ${entry.typeLabel}${entry.time ? ' (' + entry.time + ')' : ''}${entry.notes ? ': ' + entry.notes : ''}`"
-            >
-              <div class="font-medium truncate">{{ entry.employee_name }}</div>
-              <div class="opacity-75 text-[11px]">{{ entryDetail(entry) }}</div>
-            </div>
-            </div>
-
-            <!-- Hours off for the day, itemised by where they came from.
-                 These numbers are computed server-side by the SAME accounting the
-                 approval rule measures against the daily cap (getUsedHoursBreakdown-
-                 ByDate). The component must never total hours itself — the strip and
-                 the rule drifting apart is exactly how this area broke twice. -->
-            <div
-              v-if="hoursFor(day.date).total > 0"
-              class="mt-2 pt-1.5 border-t border-gray-200 text-[10px] leading-snug"
-            >
-              <div v-if="hoursFor(day.date).approved > 0" class="flex justify-between text-gray-500">
-                <span>Approved</span><span>{{ fmtHours(hoursFor(day.date).approved) }}</span>
-              </div>
-              <div v-if="hoursFor(day.date).callIn > 0" class="flex justify-between text-amber-700">
-                <span>Call-ins</span><span>{{ fmtHours(hoursFor(day.date).callIn) }}</span>
-              </div>
-              <div v-if="hoursFor(day.date).manual > 0" class="flex justify-between text-gray-500">
-                <span>Manual</span><span>{{ fmtHours(hoursFor(day.date).manual) }}</span>
-              </div>
-              <div v-if="hoursFor(day.date).leave > 0" class="flex justify-between text-violet-700">
-                <span>Leave</span><span>{{ fmtHours(hoursFor(day.date).leave) }}</span>
-              </div>
-              <div class="flex justify-between font-semibold text-gray-800 mt-0.5 pt-0.5 border-t border-gray-100">
-                <span>Total</span><span>{{ fmtHours(hoursFor(day.date).total) }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Month View -->
-      <div v-else class="bg-white shadow rounded-lg overflow-hidden">
-        <div class="grid grid-cols-7 border-b bg-gray-50">
-          <div v-for="d in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']" :key="d" class="p-2 text-center text-xs font-medium text-gray-500 border-r last:border-r-0">
-            {{ d }}
-          </div>
-        </div>
-        <div class="grid grid-cols-7">
+        <div class="grid grid-cols-7 gap-px bg-gray-200">
           <div
             v-for="day in monthDays"
             :key="day.date"
-            class="min-h-[80px] p-1 border-r border-b last:border-r-0"
-            :class="[
-              day.isCurrentMonth ? '' : 'bg-gray-50/50',
-              day.isToday ? 'bg-blue-50/40' : '',
-              getBlockForDate(day.date) ? 'bg-red-50' : holidayOn(day.date) ? 'bg-gray-100' : ''
-            ]"
-            :title="getBlockForDate(day.date) ? `Blocked: ${getBlockForDate(day.date)?.reason || 'No requests allowed'}` : ''"
+            class="relative min-h-[64px] min-w-0 p-1 md:min-h-[92px]"
+            :class="getBlockForDate(day.date) ? 'bg-red-50' : holidayOn(day.date) ? 'bg-gray-100' : day.isToday ? 'bg-blue-50' : day.isCurrentMonth ? 'bg-white' : 'bg-gray-50'"
           >
-            <div class="flex items-center justify-between mb-0.5">
-              <span class="text-xs" :class="[
-                day.isToday ? 'font-bold text-blue-600' : day.isCurrentMonth ? 'text-gray-700' : 'text-gray-400'
-              ]">
-                {{ day.dayNum }}
-              </span>
-              <span v-if="getBlockForDate(day.date)" class="text-[9px] text-red-600 font-semibold">🚫</span>
+            <div class="flex items-center justify-between gap-1 text-xs">
+              <span :class="day.isToday ? 'font-bold text-blue-800' : day.isCurrentMonth ? 'text-gray-900' : 'text-gray-600'">{{ day.dayNum }}</span>
+              <span v-if="getBlockForDate(day.date)" class="font-semibold text-red-800 max-md:hidden">Blocked</span>
             </div>
-            <div class="space-y-0.5">
-              <UiHolidayBadge v-if="holidayOn(day.date)" :name="holidayOn(day.date)" short class="max-sm:!px-0 max-sm:text-center max-sm:!text-[10px]" />
-              <!-- The name alone said nothing: "Lor, Xai" gave no clue whether that
-                   was a full day, a call-in or a 20-minute late start. -->
-              <div
-                v-for="entry in monthEntriesFor(day.date)"
-                :key="entry.id"
-                class="text-[10px] rounded px-1 py-0.5 leading-tight"
-                :class="entry.status === 'leave'
-                  ? 'bg-violet-100 text-violet-800'
-                  : entry.status === 'approved'
-                    ? 'bg-green-100 text-green-800'
-                    : 'bg-yellow-100 text-yellow-800'"
-                :title="entry.employee_name + ' - ' + entry.typeLabel + (entry.time ? ' (' + entry.time + ')' : '')"
-              >
-                <div class="truncate">{{ entry.employee_name }}</div>
-                <div class="opacity-70 truncate">{{ entryDetailShort(entry) }}</div>
+            <button type="button" class="absolute inset-0 flex items-end justify-center pb-1.5 text-xs font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 md:hidden" :aria-label="`${formatDate(day.date)}: ${getEntriesForDate(day.date).length} off${getBlockForDate(day.date) ? ', blocked' : ''}${holidayOn(day.date) ? `, ${holidayOn(day.date)}` : ''}. Open the week`" @click="openWeek(day.date)">
+              <span v-if="getEntriesForDate(day.date).length">{{ getEntriesForDate(day.date).length }} off</span>
+              <span v-else-if="getBlockForDate(day.date)" class="text-red-800">No</span>
+            </button>
+            <div class="space-y-0.5 max-md:hidden">
+              <UiHolidayBadge v-if="holidayOn(day.date)" :name="holidayOn(day.date)" />
+              <div v-for="entry in monthEntriesFor(day.date)" :key="entry.id" class="rounded border px-1 py-0.5 text-xs leading-tight" :class="LOOK[entry.status]">
+                <p class="truncate font-semibold">{{ entry.employee_name }}</p>
+                <p class="truncate">{{ entryDetailShort(entry) }}</p>
               </div>
-              <!-- "+N more" used to be a dead end — the only way to see the rest was
-                   to switch to week view and navigate to that week. -->
-              <button
-                v-if="getEntriesForDate(day.date).length > MONTH_ENTRY_LIMIT"
-                @click="toggleDayExpanded(day.date)"
-                class="text-[10px] text-blue-600 hover:text-blue-800 hover:underline px-1"
-              >
-                {{ expandedDays.has(day.date)
-                  ? 'Show less'
-                  : `+${getEntriesForDate(day.date).length - MONTH_ENTRY_LIMIT} more` }}
+              <button v-if="getEntriesForDate(day.date).length > MONTH_ENTRY_LIMIT" type="button" class="link px-1 text-xs" :aria-expanded="expandedDays.has(day.date)" @click="toggleDayExpanded(day.date)">
+                {{ expandedDays.has(day.date) ? 'Show less' : `${getEntriesForDate(day.date).length - MONTH_ENTRY_LIMIT} more` }}
               </button>
             </div>
           </div>
         </div>
       </div>
+      <p v-if="!calendarError && calendarReady" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-gray-700">
+        <span v-for="[key, label] in legend" :key="key" class="inline-flex items-center gap-1.5"><span class="h-3 w-3 rounded border" :class="LOOK[key]" aria-hidden="true"></span>{{ label }}</span>
+      </p>
 
-      <!-- Admin: Pending Requests -->
-      <div v-if="isAdmin && pendingRequests.length > 0" class="mt-6 bg-white shadow rounded-lg p-6">
-        <h2 class="text-lg font-semibold text-gray-900 mb-4">Pending Requests ({{ pendingRequests.length }})</h2>
-        <div class="space-y-3">
-          <div
-            v-for="req in pendingRequests"
-            :key="req.id"
-            class="flex items-center justify-between p-3 border border-yellow-200 bg-yellow-50 rounded-lg"
-          >
-            <div>
-              <span class="font-medium text-gray-900">{{ req.employee_name }}</span>
-              <span class="text-sm text-gray-500 ml-2">{{ formatRequestType(req.request_type) }}</span>
-              <span v-if="requestTimeLabel(req)" class="text-sm text-gray-400 ml-1">({{ requestTimeLabel(req) }})</span>
-              <span class="text-sm text-gray-500 ml-2">{{ formatDate(req.request_date) }}</span>
-              <span v-if="req.notes" class="text-xs text-gray-400 ml-2">— {{ req.notes }}</span>
-              <div class="text-xs text-gray-400 mt-0.5" :title="formatFullTimestamp(req.created_at)">
-                Submitted {{ formatSubmitted(req.created_at) }}
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <button
-                @click="handleOverride(req.id, 'approved')"
-                class="px-3 py-1 bg-green-600 text-white text-sm rounded hover:bg-green-700"
-              >
-                Approve
-              </button>
-              <button
-                @click="handleOverride(req.id, 'rejected')"
-                class="px-3 py-1 bg-red-600 text-white text-sm rounded hover:bg-red-700"
-              >
-                Reject
-              </button>
-            </div>
+      <!-- Every request in the calendar's period, or — while a name is typed — every
+           request for matching people, all dates. -->
+      <section class="mt-6" aria-labelledby="requests-title">
+        <div class="mb-2 flex flex-wrap items-end justify-between gap-3">
+          <h2 id="requests-title" class="text-base font-semibold text-gray-900">
+            Requests
+            <span class="block text-[13px] font-normal text-gray-600">{{ requestSearch.trim() ? `Everyone matching “${requestSearch.trim()}”, all dates${requestsLoading ? ': looking…' : ''}` : dateRangeLabel }}</span>
+          </h2>
+          <div class="w-full sm:w-60">
+            <label for="find-request" class="sr-only">Find a person's requests</label>
+            <input id="find-request" v-model="requestSearch" type="search" placeholder="Find a person" autocomplete="off" class="field" />
           </div>
         </div>
-      </div>
-
-      <!-- All Requests Table. Shows the calendar's period, or — while a name is
-           typed in the search box — every request for matching people, all dates. -->
-      <div class="mt-6 bg-white shadow rounded-lg p-6">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 class="text-lg font-semibold text-gray-900">Requests</h2>
-            <p class="text-xs text-gray-500 mt-0.5">
-              <template v-if="requestSearch.trim()">
-                Everyone matching “{{ requestSearch.trim() }}”, all dates
-                <span v-if="requestsLoading"> · searching…</span>
-              </template>
-              <template v-else>{{ dateRangeLabel }}</template>
-            </p>
-          </div>
-          <div class="flex items-center gap-2">
-            <!-- Who approved, rejected or deleted what. Supervisors and above. -->
-            <button
-              v-if="canManageTeam(user)"
-              type="button"
-              @click="showChangeLog = true"
-              class="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 whitespace-nowrap"
-            >Change log</button>
-            <div class="relative">
-              <input
-                v-model="requestSearch"
-                type="search"
-                placeholder="Search by name…"
-                aria-label="Search requests by employee name"
-                class="w-56 pl-8 pr-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
-              />
-              <svg class="w-4 h-4 text-gray-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
-              </svg>
-            </div>
-            <span v-if="allRequests.length > REQUESTS_PAGE_SIZE" class="text-xs text-gray-500 tabular-nums whitespace-nowrap">
-              {{ requestRange.from }}–{{ requestRange.to }} of {{ allRequests.length }}
-            </span>
-          </div>
-        </div>
-        <div v-if="allRequests.length === 0" class="text-sm text-gray-500">
-          {{ requestSearch.trim() ? `No requests found for “${requestSearch.trim()}”.` : 'No requests for this period.' }}
-        </div>
-        <div v-else class="overflow-x-auto">
-          <table class="min-w-full text-sm">
-            <thead class="bg-gray-50">
-              <tr>
-                <th class="px-3 py-2 text-left font-medium text-gray-500">Employee</th>
-                <th class="px-3 py-2 text-left font-medium text-gray-500">Type</th>
-                <th class="px-3 py-2 text-left font-medium text-gray-500">Time</th>
-                <th class="px-3 py-2 text-left font-medium text-gray-500">Date</th>
-                <th class="px-3 py-2 text-left font-medium text-gray-500">Submitted</th>
-                <th class="px-3 py-2 text-left font-medium text-gray-500">Status</th>
-                <th class="px-3 py-2 text-left font-medium text-gray-500">Notes</th>
-                <th v-if="isAdmin" class="px-3 py-2 text-left font-medium text-gray-500">Actions</th>
-              </tr>
+        <p v-if="!allRequests.length" class="panel px-4 py-6 text-center text-sm text-gray-600">{{ requestSearch.trim() ? 'No requests from anyone called that.' : 'No requests in this period.' }}</p>
+        <div v-else class="panel overflow-hidden">
+          <table class="table-std">
+            <thead>
+              <tr><th class="w-[20%]">Person</th><th class="w-[21%]">What</th><th class="w-[13%]">For</th><th class="w-[14%]">Asked</th><th class="w-[16%]">Status</th><th v-if="isAdmin" class="w-[16%]"><span class="sr-only">Change it</span></th></tr>
             </thead>
-            <tbody class="divide-y divide-gray-100">
+            <tbody>
               <tr v-for="req in requestPage" :key="req.id">
-                <td class="px-3 py-2">{{ req.employee_name }}</td>
-                <td class="px-3 py-2">{{ formatRequestType(req.request_type) }}</td>
-                <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ requestTimeLabel(req) || '—' }}</td>
-                <td class="px-3 py-2">{{ formatDate(req.request_date) }}</td>
-                <td
-                  class="px-3 py-2 text-gray-500 whitespace-nowrap"
-                  :title="formatFullTimestamp(req.created_at)"
-                >{{ formatSubmitted(req.created_at) }}</td>
-                <td class="px-3 py-2">
-                  <span
-                    class="px-2 py-0.5 rounded-full text-xs font-medium"
-                    :class="{
-                      'bg-green-100 text-green-800': req.status === 'approved',
-                      'bg-yellow-100 text-yellow-800': req.status === 'pending',
-                      'bg-red-100 text-red-800': req.status === 'rejected',
-                    }"
-                  >{{ req.status }}</span>
+                <th scope="row" class="fold-main">{{ req.employee_name }}</th>
+                <td>{{ formatRequestType(req.request_type) }}<span v-if="requestTimeLabel(req)" class="sub">{{ requestTimeLabel(req) }}</span></td>
+                <td>{{ formatDate(req.request_date) }}</td>
+                <td data-label="Asked">{{ formatSubmitted(req.created_at) }}</td>
+                <td>
+                  <UiBadge :tone="req.status === 'approved' ? 'good' : req.status === 'pending' ? 'act' : 'bad'">{{ STATUS[req.status] ?? req.status }}</UiBadge>
+                  <span v-if="req.rejection_reason || req.notes" class="sub">{{ req.rejection_reason || req.notes }}</span>
                 </td>
-                <td class="px-3 py-2 text-gray-500 max-w-[200px] truncate">{{ req.rejection_reason || req.notes || '-' }}</td>
-                <td v-if="isAdmin" class="px-3 py-2">
-                  <button
-                    v-if="req.status !== 'approved'"
-                    @click="handleOverride(req.id, 'approved')"
-                    class="text-green-600 hover:text-green-800 text-xs mr-2"
-                  >Approve</button>
-                  <button
-                    v-if="req.status !== 'rejected'"
-                    @click="handleOverride(req.id, 'rejected')"
-                    class="text-red-600 hover:text-red-800 text-xs mr-2"
-                  >Reject</button>
-                  <button
-                    @click="handleCancel(req.id)"
-                    class="text-gray-500 hover:text-gray-700 text-xs"
-                  >Delete</button>
+                <td v-if="isAdmin" class="fold-main">
+                  <span class="flex flex-wrap gap-x-4">
+                    <button v-if="req.status !== 'approved'" type="button" class="link" :aria-label="`Approve ${req.employee_name}'s request`" @click="handleOverride(req.id, 'approved')">Approve</button>
+                    <button v-if="req.status !== 'rejected'" type="button" class="link" :aria-label="`Reject ${req.employee_name}'s request`" @click="handleOverride(req.id, 'rejected')">Reject</button>
+                    <button type="button" class="link" :aria-label="`Delete ${req.employee_name}'s request`" @click="deleting = req">Delete</button>
+                  </span>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div v-if="requestPageCount > 1" class="flex items-center justify-between mt-3 pt-3 border-t border-gray-100 text-xs">
-          <button
-            type="button"
-            @click="requestPageIndex--"
-            :disabled="requestPageIndex === 0"
-            class="px-3 py-1.5 rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:hover:bg-white"
-          >← Newer</button>
-          <span class="text-gray-500 tabular-nums">Page {{ requestPageIndex + 1 }} of {{ requestPageCount }}</span>
-          <button
-            type="button"
-            @click="requestPageIndex++"
-            :disabled="requestPageIndex >= requestPageCount - 1"
-            class="px-3 py-1.5 rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:hover:bg-white"
-          >Older →</button>
+        <div v-if="requestPageCount > 1" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-600">
+          <button type="button" class="btn-line" :disabled="requestPageIndex === 0" @click="requestPageIndex--">← Newer</button>
+          <button type="button" class="btn-line" :disabled="requestPageIndex >= requestPageCount - 1" @click="requestPageIndex++">Older →</button>
+          <span class="tabular-nums">{{ requestRange.from }}–{{ requestRange.to }} of {{ allRequests.length }}</span>
         </div>
-      </div>
-
+      </section>
     </div>
+
+    <UiConfirmDialog
+      v-if="deleting"
+      :title="`Delete ${deleting.employee_name}'s request?`"
+      :message="`${formatRequestType(deleting.request_type)}, ${formatDate(deleting.request_date)}. Any time off or shift swap it made goes too.`"
+      confirm-label="Delete"
+      busy-label="Deleting…"
+      danger
+      :busy="deleteBusy"
+      :error="deleteError"
+      @confirm="handleCancel"
+      @cancel="deleting = null; deleteError = ''"
+    />
 
     <AuditChangeLogModal
       v-if="showChangeLog"
@@ -360,7 +177,7 @@
 
     <PrintPtoCalendar
       v-if="printing"
-      :title="printTitle"
+      :title="dateRangeLabel"
       :team="teamName"
       :days="(viewMode === 'week' ? weekDays : monthDays).map((d) => d.date)"
       :month="viewMode === 'week' ? null : printMonth"
@@ -370,7 +187,6 @@
       @done="printing = null"
     />
 
-    <!-- Request Modal -->
     <ScheduleRequestsRequestFormModal
       v-if="showRequestModal"
       @close="showRequestModal = false"
@@ -383,22 +199,54 @@
 import { ptoTimeLabel, ptoTypeLabel } from '~/utils/ptoDisplay'
 import { printedRequest, printedTimeOff, requestTimeLabel, requestTypeLabel as formatRequestType } from '~/utils/requestDisplay'
 import { openWeekendDays, type WeekendKey } from '~/utils/requestRuleSettings'
-import { toLocalISO } from '~/utils/localDate'
+import { isCalendarDate, toLocalISO } from '~/utils/localDate'
 import type { PrintedTimeOff } from '~/components/print/PtoCalendar.vue'
-import { canLead, canManageTeam } from '~/utils/roles'
+import { canLead, canManageTeam, homeLink } from '~/utils/roles'
+import type { PageAction } from '~/components/ui/PageHeader.vue'
 
 useHead({ title: 'PTO Calendar' })
 
 const { user } = useAuth()
-const { fetchRequests, requests, overrideRequest, cancelRequest, loading } = useScheduleRequests()
+const { fetchRequests, requests, overrideRequest, cancelRequest } = useScheduleRequests()
 const { blockedDates, fetchBlockedDates } = useTeamBlockedDates()
 
-const viewMode = ref<'week' | 'month'>('week')
-const referenceDate = ref(new Date())
+const route = useRoute()
+const router = useRouter()
+const viewMode = ref<'week' | 'month'>(route.query.view === 'month' ? 'month' : 'week')
+const referenceDate = ref(isCalendarDate(route.query.date) ? new Date(`${route.query.date}T12:00:00`) : new Date())
+// Only what differs from how the page opens, so the plain address stays "this week".
+watch([viewMode, referenceDate], () => {
+  const date = toLocalISO(referenceDate.value)
+  router.replace({ query: { ...route.query, view: viewMode.value === 'month' ? 'month' : undefined, date: date === todayStr.value ? undefined : date } })
+})
+const openWeek = (date: string) => {
+  referenceDate.value = new Date(`${date}T12:00:00`)
+  viewMode.value = 'week'
+}
 const showRequestModal = ref(false)
 const showChangeLog = ref(false)
 
+const actions = computed<PageAction[]>(() => [
+  { label: 'Print', run: () => { if (calendarReady.value && !calendarError.value) print() } },
+  // Who approved, rejected or deleted what. Supervisors and above.
+  ...(canManageTeam(user.value) ? [{ label: 'Change log', run: () => { showChangeLog.value = true } }] : []),
+  { label: 'New request', main: true, run: () => { showRequestModal.value = true } },
+])
 
+const WEEKDAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const STATUS: Record<string, string> = { approved: 'Approved', pending: 'Waiting', rejected: 'Not approved' }
+/** An entry's colors, and the same three in the legend. */
+const LOOK: Record<string, string> = {
+  approved: 'border-green-200 bg-green-100 text-green-900',
+  pending: 'border-yellow-300 bg-yellow-100 text-yellow-900',
+  leave: 'border-violet-200 bg-violet-100 text-violet-900',
+  blocked: 'border-red-200 bg-red-100',
+}
+// Requests are answered as they're made, so "Waiting" is only in the key when there is one.
+const legend = computed<[string, string][]>(() => [
+  ['approved', 'Approved'], ...(pendingRequests.value.length ? [['pending', 'Waiting'] as [string, string]] : []), ['leave', 'Leave of absence'], ['blocked', 'Blocked: no requests'],
+])
+const HOURS = [['approved', 'Approved'], ['callIn', 'Call-ins'], ['manual', 'Added'], ['leave', 'Leave']] as const
 
 const onRequestSubmitted = () => {
   loadCalendar()
@@ -427,14 +275,13 @@ const getMonday = (d: Date): Date => {
 const weekDays = computed(() => {
   const monday = getMonday(referenceDate.value)
   const days = []
-  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
   for (let i = 0; i < 7; i++) {
     const d = new Date(monday)
     d.setDate(monday.getDate() + i)
     const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     days.push({
       date: dateStr,
-      dayName: dayNames[i],
+      dayName: WEEKDAY_NAMES[i],
       dayNum: d.getDate(),
       isToday: dateStr === todayStr.value,
     })
@@ -468,24 +315,22 @@ const monthDays = computed(() => {
   return days
 })
 
+/** "Dec 28 to Jan 3, 2027" or "January 2027": on screen and on paper. */
 const dateRangeLabel = computed(() => {
-  if (viewMode.value === 'week') {
-    const start = weekDays.value[0]
-    const end = weekDays.value[6]
-    return `${start.date} — ${end.date}`
-  } else {
-    return referenceDate.value.toLocaleString('en-US', { month: 'long', year: 'numeric' })
-  }
+  if (viewMode.value === 'month') return referenceDate.value.toLocaleString('en-US', { month: 'long', year: 'numeric' })
+  const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return `${day(weekDays.value[0]!.date)} to ${day(weekDays.value[6]!.date)}, ${weekDays.value[6]!.date.slice(0, 4)}`
 })
+const todayShown = computed(() => (viewMode.value === 'week' ? weekDays.value : monthDays.value.filter((d) => d.isCurrentMonth)).some((d) => d.isToday))
 
 const dateFrom = computed(() => {
-  if (viewMode.value === 'week') return weekDays.value[0].date
-  return monthDays.value[0].date
+  if (viewMode.value === 'week') return weekDays.value[0]!.date
+  return monthDays.value[0]!.date
 })
 
 const dateTo = computed(() => {
-  if (viewMode.value === 'week') return weekDays.value[6].date
-  return monthDays.value[monthDays.value.length - 1].date
+  if (viewMode.value === 'week') return weekDays.value[6]!.date
+  return monthDays.value[monthDays.value.length - 1]!.date
 })
 
 // Combined entries for calendar display
@@ -575,11 +420,6 @@ const print = async () => {
   printing.value = { openWeekend: openWeekendDays(settings.open_weekend_days) }
 }
 const printMonth = computed(() => toLocalISO(referenceDate.value).slice(0, 7))
-const printTitle = computed(() => {
-  if (viewMode.value === 'month') return dateRangeLabel.value
-  const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-  return `${day(weekDays.value[0]!.date)} to ${day(weekDays.value[6]!.date)}, ${weekDays.value[6]!.date.slice(0, 4)}`
-})
 const printedEntries = computed<PrintedTimeOff[]>(() => {
   const day = (d: any) => String(d ?? '').slice(0, 10)
   const { pto_days, leave_days = [], shift_swaps = [], requests: asked } = calendarData.value
@@ -691,7 +531,7 @@ watch(requests, () => { requestPageIndex.value = 0 })
 
 const formatDate = (dateStr: string | null | undefined) => {
   if (!dateStr) return ''
-  const datePart = dateStr.split('T')[0]
+  const datePart = dateStr.split('T')[0]!
   const [y, m, d] = datePart.split('-').map(Number)
   if (!y || !m || !d) return dateStr
   const date = new Date(y, m - 1, d)
@@ -711,17 +551,6 @@ const formatSubmitted = (ts: string | null | undefined) => {
   })
 }
 
-// Full stamp incl. year and seconds, for the cell's hover title.
-const formatFullTimestamp = (ts: string | null | undefined) => {
-  if (!ts) return ''
-  const d = new Date(ts)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleString('en-US', {
-    weekday: 'short', year: 'numeric', month: 'short', day: 'numeric',
-    hour: 'numeric', minute: '2-digit', second: '2-digit',
-  })
-}
-
 // pto_days time detail now comes from the shared helper (utils/ptoDisplay), so
 // the calendar and the display board can't drift on how they read a record.
 
@@ -733,6 +562,8 @@ const navigate = (direction: number) => {
   if (viewMode.value === 'week') {
     d.setDate(d.getDate() + direction * 7)
   } else {
+    // The 1st: a month after January 31 would be in March.
+    d.setDate(1)
     d.setMonth(d.getMonth() + direction)
   }
   referenceDate.value = d
@@ -754,8 +585,13 @@ const loadRequests = async () => {
 }
 
 const calendarError = ref('')
+/** The dates the calendar holds. Others on screen are still loading, never "nobody off". */
+const loadedDates = ref('')
+const wantedDates = computed(() => `${dateFrom.value} ${dateTo.value}`)
+const calendarReady = computed(() => loadedDates.value === wantedDates.value)
 const loadCalendar = async () => {
   calendarError.value = ''
+  const wanted = wantedDates.value
   try {
     const [calData] = await Promise.all([
       $fetch<{ pto_days: any[]; leave_days: any[]; requests: any[] }>('/api/pto-calendar', {
@@ -764,7 +600,9 @@ const loadCalendar = async () => {
       loadRequests(),
       fetchBlockedDates(),
     ])
+    if (wanted !== wantedDates.value) return // gone on to other dates while this loaded
     calendarData.value = calData
+    loadedDates.value = wanted
   } catch (e: any) {
     // Uncaught, this left a blank week that read as "nobody is off". A 401 is
     // handled by the sign-in prompt (plugins/session.client.ts); say anything else.
@@ -791,13 +629,21 @@ const handleOverride = async (id: string, status: string) => {
   }
 }
 
-const handleCancel = async (id: string) => {
-  if (!confirm('Delete this request and any associated PTO/swap records?')) return
+/** The request whose Delete was pressed, until it's confirmed. */
+const deleting = ref<any | null>(null)
+const deleteBusy = ref(false)
+const deleteError = ref('')
+const handleCancel = async () => {
+  deleteBusy.value = true
+  deleteError.value = ''
   try {
-    await cancelRequest(id)
+    await cancelRequest(deleting.value.id)
+    deleting.value = null
     await loadCalendar()
   } catch (e: any) {
-    failed('delete the request', e)
+    deleteError.value = e?.data?.message || e?.message || "It wasn't deleted."
+  } finally {
+    deleteBusy.value = false
   }
 }
 

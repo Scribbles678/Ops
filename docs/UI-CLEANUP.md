@@ -26,9 +26,10 @@ never an app-wide restyle.
 | Site Metrics | Dec 26, 2026 | Three menus instead of four kinds of control. The Teams table folds on a phone (it was 760 px wide in 356). A year is charted by month: 52 weekly bars with overlapping dates before. Tiles say what they're compared with, and past a goal in words. The mock site found the target total that contradicted itself |
 | Create Schedule | Jan 1, 2027 | Four cards, a separate Rules & Targets page and a results window became one page with three tabs. You see the day before it's saved; it used to be saved first. The preview is the schedule itself and one line on what's short: a list of who changed was "too noisy" (Michael). Targets fold on a phone instead of scrolling. Mock-ups: <https://claude.ai/artifact/HRSBhxZdcFAbYPVkaqcfB8> and <https://claude.ai/artifact/1huFLzUpDpYQskeRvcyeE8> |
 | View/Edit Schedule | Jan 1, 2027 | A grid of 15-minute boxes that scrolled sideways became a line per person that fits any screen, 320 px up. The job dashboard (nine-pixel text, scrolled too) became By job: every job against its targets, and a line per person for the job you pick. Tried on its own card first; the old look is kept, hidden ([SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md)) |
+| PTO Calendar | Jan 1, 2027 | Scrolled sideways on the smallest phones, where a month's names were cut to two letters. A week is now a list on a phone, and a month says how many are off and opens that week. The view and date stay in the address; stepping a month from Jan 31 no longer skips February; Delete says what goes with it, in the app's own window |
 
 **Next**, in this order: Settings › Users and
-Teams, Training Matrix, PTO Calendar and the display board on the smallest
+Teams, Training Matrix and the display board on the smallest
 phones, Site Metrics' team table on a phone (a site with two
 teams or more). They are the `NOT_YET` list in
 `scripts/check-screens.mjs`; a page comes off it when it passes.
@@ -36,7 +37,7 @@ teams or more). They are the `NOT_YET` list in
 Each page gets its ⓘ (`UiHelpButton`) as it's cleaned up, in place of its hover tooltips and
 paragraphs. Done: Supplies, Site Metrics, Employee Overview, Staffing Outlook, Settings › Users
 and My account (roles), the Schedule's number tiles (Dec 2026) and Create Schedule's targets. Still without one: Team
-Setup, PTO Calendar, Purchase requests, Request rules.
+Setup, Purchase requests, Request rules.
 
 ## What Michael wants
 
