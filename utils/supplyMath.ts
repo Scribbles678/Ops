@@ -211,17 +211,17 @@ export const isFarOff = (expected: number | null, counted: number | null, max: n
 // ---- Vendor lead times ---------------------------------------------------------------------
 
 /**
- * The lead time to plan an order with, in business days: the SLOWEST of the vendor's last
- * three received orders (placed → received) — running out is the expensive mistake, so not
- * the average. Until three orders exist, the slowest of those and the vendor's typical lead
- * time; with neither, ASSUMED_LEAD_TIME_DAYS. `recent` is newest first.
+ * The lead time to plan an order with, in business days: the vendor's own number when
+ * someone typed one, until they change it (Michael, Jan 1, 2027; until then three received
+ * orders overruled it). With none, the SLOWEST of the vendor's last three received orders
+ * (placed → received) — running out is the expensive mistake, so not the average; with
+ * neither, ASSUMED_LEAD_TIME_DAYS. `recent` is newest first.
  */
 export function planningLeadTime(
   recent: { ordered_on: string; received_on: string }[], vendorDays: number | null, days: SiteDays = DEFAULT_SITE_DAYS
 ): { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] } {
   const last3 = recent.slice(0, 3).map((o) => workingDaysBetween(o.ordered_on, o.received_on, days))
-  if (last3.length >= 3) return { days: Math.max(...last3), basis: 'recent', recent: last3 }
-  if (vendorDays != null) return { days: Math.max(vendorDays, ...last3), basis: 'vendor', recent: last3 }
+  if (vendorDays != null) return { days: vendorDays, basis: 'vendor', recent: last3 }
   if (last3.length) return { days: Math.max(...last3), basis: 'recent', recent: last3 }
   return { days: ASSUMED_LEAD_TIME_DAYS, basis: 'assumed', recent: [] }
 }

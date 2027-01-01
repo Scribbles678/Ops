@@ -111,3 +111,14 @@ export function comingLines(
   if (s.status === 'order_now') lines.push({ text: 'Order more', act: true })
   return lines
 }
+
+/**
+ * What a vendor has really been doing: "The last 3 deliveries took 8, 11 and 9 working days", or
+ * `short` under the lead time itself: "last 3 took 8, 11 and 9". `recent` is newest first, read oldest first.
+ */
+export const lastDeliveriesText = (recent: number[], short = false): string => {
+  const [last, ...before] = recent
+  const took = `took ${before.length ? `${before.reverse().join(', ')} and ` : ''}${last}`
+  if (short) return `last ${before.length ? `${recent.length} ` : 'one '}${took}`
+  return `The last ${before.length ? `${recent.length} deliveries` : 'delivery'} ${took} working day${!before.length && last === 1 ? '' : 's'}`
+}

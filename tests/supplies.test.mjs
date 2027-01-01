@@ -282,13 +282,29 @@ test('what a battery bar stands for: a Supervisor picks it, and it is only for t
 })
 
 test('a min too low for the vendor suggests a better one', { skip }, async () => {
-  // Less than one day's use: the deliveries above make the lead time one day on a weekday, longer on a weekend.
+  // Less than one day's use.
   ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 99 }))
   // Enough for the vendor's lead time plus the five working days between counts, at 100 a day.
   const s = await outlook('Shipper')
   eq(s.min_suggested, 100 * (s.lead_time.days + 5))
   ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 1000 }))
   eq((await outlook('Shipper')).min_suggested, null)
+})
+
+test('a lead time typed for the vendor is used until it is cleared, for every supply it sells', { skip }, async () => {
+  const dearer = await outlook('Shipper')
+  ok(await boss('PUT', `/api/supply-vendors/${vendor}`, { lead_time_days: 12 }))
+  assert.match(await lastLog(), /lead time 5 days → 12 days/)
+  for (const s of ok(await coord('GET', '/api/supply-outlook')).supplies.filter((x) => x.vendor_id === vendor)) {
+    eq(s.lead_time.days, 12)
+    eq(s.lead_time.basis, 'vendor')
+  }
+  ok(await boss('PUT', `/api/supply-vendors/${vendor}`, { lead_time_days: null }))
+  const { lead_time } = await outlook('Shipper')
+  eq(lead_time.basis, 'recent')
+  eq(lead_time.days, Math.max(...lead_time.recent))
+  ok(await boss('PUT', `/api/supply-vendors/${vendor}`, { lead_time_days: 5 }))
+  assert.deepEqual((await outlook('Shipper')).lead_time, dearer.lead_time)
 })
 
 test('Reports use the min in force that day, and stop when a supply is switched off', { skip }, async () => {

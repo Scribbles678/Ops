@@ -44,7 +44,7 @@
                 <dd class="min-w-0 break-words text-right font-medium" :class="f.bad ? 'text-red-800' : 'text-gray-900'">{{ f.value }}<span v-if="f.note" class="block text-[13px] font-normal text-gray-600">{{ f.note }}</span></dd>
               </div>
             </dl>
-            <button v-if="!viewOnly" type="button" class="btn-line my-3 w-full" @click="changing = {}">Change min, max or usage</button>
+            <button v-if="!viewOnly" type="button" class="btn-line my-3 w-full" @click="changing = {}">Edit</button>
           </div>
         </div>
 
@@ -76,12 +76,12 @@
 <script setup lang="ts">
 import type { Supply, SupplyOutlook } from '~/composables/useSupplyData'
 import { dayLabel, workingDaysBetween } from '~/utils/supplyMath'
-import { statusBadge, onHandText, onOrderText, soldByText, qtyText } from '~/utils/supplyStatus'
+import { statusBadge, onHandText, onOrderText, soldByText, qtyText, lastDeliveriesText } from '~/utils/supplyStatus'
 import { countText, errorText } from '~/utils/supplyFormat'
 
 /**
  * One supply (docs/SUPPLIES.md): where it stands, the chart, the plain facts, and what
- * happened to it. Its min, max and daily usage can be changed here, with a better number
+ * happened to it. Its min, max, daily usage and its vendor's lead time can be changed here, with a better number
  * offered when the min is too low for the vendor or the counts disagree with the usage.
  * Data: GET /api/supplies/:id/outlook.
  */
@@ -136,7 +136,7 @@ const subtitle = computed(() => {
   return [s.vendor_name, `sold by the ${soldByText(s)}`, s.vendor_part_number && `Part ${s.vendor_part_number}`, s.sap_part_number && `SAP ${s.sap_part_number}`].filter(Boolean).join(' · ')
 })
 
-// ---- Change min, max or daily usage ---------------------------------------------------------
+// ---- Edit: min, max, daily usage and the vendor's lead time ---------------------------------
 /** The window is open, with these values already typed in. */
 const changing = ref<{ min_qty?: number; daily_usage?: number } | null>(null)
 const advice = computed(() => {
@@ -162,6 +162,9 @@ const onHandSums = computed(() => {
     `= ${qtyText(s.on_hand ?? 0)} ${s.uom}${s.on_hand === 0 ? ' (never below 0)' : ''}`,
   ].filter(Boolean)
 })
+/** Where the lead time comes from, when that isn't simply what someone typed. */
+const leadNote = ({ days, basis, recent }: SupplyOutlook['lead_time']) =>
+  basis === 'assumed' ? 'A guess: no lead time is set' : basis === 'recent' || Math.max(0, ...recent) > days ? lastDeliveriesText(recent, true) : ''
 interface Fact { name: string; value: string; note?: string; bad?: boolean; how?: string[] }
 /** Only what the chart and the notices above it don't already say. */
 const facts = computed(() => {
@@ -179,7 +182,7 @@ const facts = computed(() => {
       bad: s.status === 'critical',
     },
     { name: 'Used a day', value: s.daily_usage == null ? 'Not set' : qtyText(s.daily_usage) },
-    { name: 'Takes to arrive', value: countText(s.lead_time.days, 'working day'), note: s.lead_time.basis === 'assumed' ? 'A guess: no lead time is set' : '' },
+    { name: 'Lead time', value: countText(s.lead_time.days, 'working day'), note: leadNote(s.lead_time) },
   ]
   if (!charted.value) out.push({ name: 'Min and max', value: `${qtyText(s.min_qty)} and ${qtyText(s.max_qty)}` })
   if (supply.description) out.push({ name: 'About', value: supply.description })

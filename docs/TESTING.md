@@ -12,7 +12,7 @@ time-off limits and the Staffing Outlook's gaps,
 shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, and every
 screen at eight widths, then the Supplies jobs a mistake would hurt most in a browser
 (`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
-that agrees with it, and that the stock battery's color is what's on site, orders or not). It uses its own container, port and build folder and removes them, so it can't touch
+that agrees with it, and that the stock battery's color is what's on site, orders or not; since Jan 2027 that a lead time changed on a supply's page is its vendor's other supplies' too). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
 a date to Save: the preview, Shuffle, Fix it, targets, required assignments, copying and two leads saving
