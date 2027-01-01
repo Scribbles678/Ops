@@ -60,7 +60,7 @@ export const MAX_RULE_COUNT = 1000
 export const MAX_NOTICE_DAYS = 260
 /** Most team-wide time-off hours a day may allow. */
 export const MAX_DAY_HOURS = 10000
-/** Hours are entered in quarter hours, like Target Hours on Team Setup. */
+/** Hours are entered in quarter hours, like the Daily hours goal in Team Setup. */
 const QUARTERS_PER_HOUR = 4
 
 /**

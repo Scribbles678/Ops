@@ -24,7 +24,7 @@ deleting the old drawing. He tried bright job colors beside soft ones and kept b
   wants kept. **All jobs**: people on each job, hour by hour. Where a Staffing Target asks for people
   the hour counts at its thinnest moment, and orange means fewer than asked. The targets are read by
   the builder's own `prepare()`, so breaks and lunch are not short here either. Hours with no target
-  show the most people at once. **Hours** are the day's, "32 of 40" where the job has Target Hours.
+  show the most people at once. **Hours** are the day's, "32 of 40" where the job has a daily hours goal.
 - **One job** (`&job=<id>`, kept when the day changes): a line for each person on it that day, with
   when, and their breaks and lunch in gray. "Meter 1", "Meter 2" are one Meter job with a line for each
   meter and who is on it; two people on one meter is red. It is drawn in % of the day, so it

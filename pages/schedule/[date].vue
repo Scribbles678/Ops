@@ -921,7 +921,7 @@ const loadTargetHours = async () => {
 
 /**
  * A job's saved target hours, or '—' when none is saved. It used to show 0, which
- * reads as "a target of zero hours"; Team Setup → Target Hours says "not set".
+ * reads as "a target of zero hours"; Team Setup → Daily hours goal says "not set".
  */
 const getTargetHours = (jobFunctionId: string): number | string => {
   if (jobFunctionId === 'meter-group') {
@@ -1171,8 +1171,8 @@ const kpiHelp = computed(() => [
   'Unassigned: people working that day with no job yet.',
   'Shifts: the ones with somebody on them. One kept only for shift swaps is not counted.',
   newLook
-    ? `By job: how many people are on each job, hour by hour. Pick a job to see who, and when; move over it for the number at any 15 minutes.${viewOnly.value ? '' : ' Orange is fewer than your staffing targets ask for at some point in that hour; breaks and lunch don\'t count as short.'} Hours are what this day's schedule gives the job. Breaks are usually not in them, so they add up to less than Labor hours. "32 of 40" is against the Target Hours set in Team Setup.`
-    : 'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the usual hours set for it in Team Setup.',
+    ? `By job: how many people are on each job, hour by hour. Pick a job to see who, and when; move over it for the number at any 15 minutes.${viewOnly.value ? '' : ' Orange is fewer than your staffing targets ask for at some point in that hour; breaks and lunch don\'t count as short.'} Hours are what this day's schedule gives the job. Breaks are usually not in them, so they add up to less than Labor hours. "32 of 40" is against the daily hours goal set in Team Setup.`
+    : 'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the daily hours goal set for it in Team Setup.',
 ])
 
 // --- The new look: its views and what it says beside Save -----------------------------------------

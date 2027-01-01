@@ -46,7 +46,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | Page | `min-h-screen bg-gray-50` › `mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8` | `pages/supplies/index.vue` |
 | `AppBar` | the bar on every page (`app.vue`): the app's name, which goes Home (on Home the page says it instead, large and in the middle); the site and team, and the one list that changes them; your account. A page never draws its own | every page |
 | `UiPageHeader` | title (with a `badge`: "View only", or its `title` slot for an ⓘ), one line, Back (`homeLink(user)`, "← Home"), actions (a Menu on a phone) | every page |
-| `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`) | Supplies |
+| `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`). `short` is a shorter name for a phone, so they all fit | Supplies |
 | `UiSegments` | views inside a tab (`?view=`), or an either/or choice | Orders |
 | `UiStatTile` | a headline number; with `action` the whole tile opens what it counts | Overview |
 | `UiBadge` | a status in a word: `good` `act` `bad` `info` `none` | Orders |
@@ -105,3 +105,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Create Schedule: all three tabs and the preview | Jan 1, 2027 |
 | PTO Calendar | Jan 1, 2027 |
 | Settings: all four tabs | Jan 1, 2027 |
+| Team Setup: all five tabs | Jan 1, 2027 |

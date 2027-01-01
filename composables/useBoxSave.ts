@@ -29,7 +29,7 @@ export interface BoxSaveOptions<T> {
   namespace: string
   /** Persist one value. Throw (a $fetch error is fine) on failure. `typedAt` is when the user finished it, `was` the saved value they had in front of them (so the server can tell it has changed since), `extra` what commit was given. */
   save: (key: string, value: T, info: { typedAt: string; was: T; extra?: unknown }) => Promise<void>
-  /** Names the box in a toast: "Pick target hours". */
+  /** Names the box in a toast: "the daily hours goal for Pick". */
   label: (key: string) => string
   equals?: (a: T, b: T) => boolean
   /** Keep unconfirmed values on this device for this person (their id); null = don't. */

@@ -130,7 +130,7 @@ const SCREENS = [
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['team training matrix', 'old schedule day', 'display board']
+const NOT_YET = ['old schedule day', 'display board']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}

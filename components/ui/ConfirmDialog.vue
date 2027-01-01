@@ -33,7 +33,6 @@
         v-if="secondaryLabel"
         type="button"
         :disabled="busy || loading || secondaryDisabled"
-        :title="secondaryDisabledReason"
         class="btn-line"
         @click="emit('secondary')"
       >{{ secondaryLabel }}</button>
@@ -61,8 +60,8 @@ defineProps<{
   danger?: boolean
   confirmDisabled?: boolean
   secondaryLabel?: string
+  /** Say why in the slot. */
   secondaryDisabled?: boolean
-  secondaryDisabledReason?: string
   busy?: boolean
   error?: string
 }>()

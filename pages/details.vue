@@ -1,640 +1,261 @@
+<!-- Team Setup: the team's people and training, its jobs, its shifts, and the daily hours goal of each job. Team Leads and up. -->
 <template>
-  <div class="details-page min-h-screen bg-gray-50">
-    <div class="container mx-auto px-4 py-6 md:py-8">
-      <!-- Header -->
-      <div class="flex items-center justify-between mb-5">
-        <h1 class="text-2xl md:text-3xl font-semibold text-gray-800">Team Setup</h1>
-        <NuxtLink to="/" class="btn-secondary">
-          ← Back to Home
-        </NuxtLink>
-      </div>
+  <div class="min-h-screen bg-gray-50">
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <UiPageHeader title="Team Setup" :back="homeLink(user)" />
+      <UiTabs v-model="activeTab" :tabs="TABS" label="Team Setup" />
 
-      <!-- Tabs -->
-      <div class="mb-5">
-        <div class="border-b border-gray-200">
-          <nav class="-mb-px flex flex-wrap gap-2 md:gap-4">
-            <button
-              @click="activeTab = 'employees'"
-              :class="[
-                'py-2 md:py-3 px-1 border-b-2 font-medium text-sm transition',
-                activeTab === 'employees'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              ]"
-            >
-              Employees &amp; Training
-            </button>
-            <button
-              @click="activeTab = 'training-matrix'"
-              :class="[
-                'py-2 md:py-3 px-1 border-b-2 font-medium text-sm transition',
-                activeTab === 'training-matrix'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              ]"
-            >
-              Training Matrix
-            </button>
-            <button
-              @click="activeTab = 'job-functions'"
-              :class="[
-                'py-2 md:py-3 px-1 border-b-2 font-medium text-sm transition',
-                activeTab === 'job-functions'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              ]"
-            >
-              Job Functions
-            </button>
-            <button
-              @click="activeTab = 'shifts'"
-              :class="[
-                'py-2 md:py-3 px-1 border-b-2 font-medium text-sm transition',
-                activeTab === 'shifts'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              ]"
-            >
-              Shift Management
-            </button>
-            <button
-              @click="activeTab = 'target-hours'"
-              :class="[
-                'py-2 md:py-3 px-1 border-b-2 font-medium text-sm transition',
-                activeTab === 'target-hours'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              ]"
-            >
-              Target Hours
-            </button>
-          </nav>
-        </div>
-      </div>
-
-      <!-- Employees & Training tab. Its own component with its own cards, so it sits
-           outside the shared card below. v-if (not v-show) on purpose: remounting
-           refetches, so a job function added on the next tab shows up here. -->
+      <!-- v-if (not v-show) on purpose: remounting refetches, so a job added on the next tab shows up here. -->
       <TeamEmployeesTraining v-if="activeTab === 'employees'" />
-
-      <!-- Training Matrix tab: trained people on shift per job per hour, against a
-           per-job training target. Also its own card. -->
       <TeamTrainingMatrix v-else-if="activeTab === 'training-matrix'" />
 
-      <!-- Tab Content -->
-      <div v-else class="card">
-        <!-- Job Functions Tab. Active jobs first, in their sort order, then inactive
-             ones, greyed, so a deactivated job can be switched back on. -->
-        <div v-if="activeTab === 'job-functions'">
-          <div class="p-4 md:p-5">
-            <div class="flex justify-between items-center mb-4">
-              <h2 class="text-xl md:text-2xl font-semibold text-gray-800">Job Functions</h2>
-              <button type="button" @click="openAddJob" class="btn-primary">
-                + Add New Job Function
-              </button>
-            </div>
-
-            <div v-if="jobsView === 'loading'" class="text-center py-6">
-              <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              <p class="mt-2 text-gray-600">Loading job functions…</p>
-            </div>
-
-            <div v-else-if="jobsView === 'error'" role="alert" class="bg-red-50 border border-red-200 rounded-lg p-3 text-sm">
-              <p class="text-red-700">Couldn't load job functions: {{ jobsLoadError }}</p>
-              <button type="button" class="mt-2 font-medium text-red-700 underline" @click="loadJobs()">Retry</button>
-            </div>
-
-            <p v-else-if="jobsView === 'empty'" class="py-6 text-center text-gray-500">No job functions yet.</p>
-
-            <div v-else class="space-y-3">
-              <div
-                v-for="jobFunction in orderedJobFunctions"
-                :key="jobFunction.id"
-                class="border border-gray-200 rounded-lg p-3 md:p-4 transition"
-                :class="isActive(jobFunction) ? 'hover:shadow-md' : 'bg-gray-50'"
-              >
-                <div class="flex items-center justify-between gap-3">
-                  <div class="flex items-center space-x-3 md:space-x-4 min-w-0">
-                    <div
-                      class="w-10 h-10 md:w-12 md:h-12 flex-shrink-0 rounded border border-gray-300"
-                      :class="{ 'opacity-40': !isActive(jobFunction) }"
-                      :style="{ backgroundColor: jobFunction.color_code }"
-                    ></div>
-                    <h3
-                      class="text-base md:text-lg font-semibold flex flex-wrap items-center gap-2"
-                      :class="isActive(jobFunction) ? 'text-gray-800' : 'text-gray-500'"
-                    >
-                      {{ jobFunction.name }}
-                      <span
-                        v-if="!isActive(jobFunction)"
-                        class="px-1.5 py-0.5 rounded text-[11px] font-medium bg-gray-200 text-gray-600"
-                      >Inactive</span>
-                    </h3>
-                  </div>
-                  <div class="flex flex-shrink-0 gap-2">
-                    <button
-                      v-if="!isActive(jobFunction)"
-                      type="button"
-                      :disabled="reactivating.has(`job:${jobFunction.id}`)"
-                      @click="reactivate('job', jobFunction)"
-                      class="px-3 py-1.5 text-sm bg-emerald-100 text-emerald-700 rounded hover:bg-emerald-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {{ reactivating.has(`job:${jobFunction.id}`) ? 'Reactivating…' : 'Reactivate' }}
-                    </button>
-                    <button
-                      type="button"
-                      :aria-label="`Edit ${jobFunction.name}`"
-                      @click="openEditJob(jobFunction)"
-                      class="px-3 py-1.5 text-sm bg-blue-100 text-blue-600 rounded hover:bg-blue-200 transition"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      :aria-label="`Delete ${jobFunction.name}`"
-                      @click="openDelete('job', jobFunction)"
-                      class="px-3 py-1.5 text-sm bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      <!-- Jobs. Active ones first, in their sort order, then inactive ones, so a deactivated job can be brought back. -->
+      <section v-else-if="activeTab === 'job-functions'" aria-labelledby="jobs-title">
+        <div class="mb-3 flex items-start justify-between gap-3">
+          <h2 id="jobs-title" class="text-base font-semibold text-gray-900">Jobs</h2>
+          <button type="button" class="btn-main" @click="openAddJob">Add job</button>
         </div>
+        <UiLoadState v-if="jobsView === 'loading' || jobsView === 'error'" :state="jobsView" :message="`Couldn't load the jobs: ${jobsLoadError}`" @retry="loadJobs()" />
+        <p v-else-if="jobsView === 'empty'" class="panel px-4 py-6 text-center text-sm text-gray-600">No jobs yet.</p>
+        <ul v-else class="panel divide-y divide-gray-200">
+          <li v-for="jobFunction in orderedJobFunctions" :key="jobFunction.id" class="flex items-center gap-3 px-4 py-2.5">
+            <span class="h-6 w-6 shrink-0 rounded border border-gray-300" :class="isActive(jobFunction) ? '' : 'opacity-40'" :style="{ backgroundColor: jobFunction.color_code }" aria-hidden="true"></span>
+            <span class="min-w-0 flex-1 break-words text-[15px] font-semibold" :class="isActive(jobFunction) ? 'text-gray-900' : 'text-gray-600'">{{ jobFunction.name }} <UiBadge v-if="!isActive(jobFunction)">Inactive</UiBadge></span>
+            <span class="flex flex-wrap justify-end gap-x-4 text-sm">
+                  <button v-if="!isActive(jobFunction)" type="button" class="link" :disabled="reactivating.has(`job:${jobFunction.id}`)" :aria-label="`Reactivate ${jobFunction.name}`" @click="reactivate('job', jobFunction)">{{ reactivating.has(`job:${jobFunction.id}`) ? 'Reactivating…' : 'Reactivate' }}</button>
+                  <button type="button" class="link" :aria-label="`Edit ${jobFunction.name}`" @click="openEditJob(jobFunction)">Edit</button>
+                  <button type="button" class="link" :aria-label="`Delete ${jobFunction.name}`" @click="openDelete('job', jobFunction)">Delete</button>
+            </span>
+          </li>
+        </ul>
+      </section>
 
-        <!-- Shift Management Tab. Active shifts first, by start time, then inactive. -->
-        <div v-else-if="activeTab === 'shifts'">
-          <div class="p-4 md:p-5">
-            <div class="flex justify-between items-center mb-4">
-              <h2 class="text-xl md:text-2xl font-semibold text-gray-800">Shift Management</h2>
-              <button type="button" @click="openAddShift" class="btn-primary">
-                + Add New Shift
-              </button>
-            </div>
-
-            <div v-if="shiftsView === 'loading'" class="text-center py-6">
-              <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              <p class="mt-2 text-gray-600">Loading shifts…</p>
-            </div>
-
-            <div v-else-if="shiftsView === 'error'" role="alert" class="bg-red-50 border border-red-200 rounded-lg p-3 text-sm">
-              <p class="text-red-700">Couldn't load shifts: {{ shiftsLoadError }}</p>
-              <button type="button" class="mt-2 font-medium text-red-700 underline" @click="loadShifts()">Retry</button>
-            </div>
-
-            <p v-else-if="shiftsView === 'empty'" class="py-6 text-center text-gray-500">No shifts yet.</p>
-
-            <div v-else class="space-y-3">
-              <div
-                v-for="shift in orderedShifts"
-                :key="shift.id"
-                class="border border-gray-200 rounded-lg p-3 md:p-4 transition"
-                :class="isActive(shift) ? 'hover:shadow-md' : 'bg-gray-50'"
-              >
-                <div class="flex justify-between items-start gap-3">
-                  <div class="flex-1 min-w-0" :class="isActive(shift) ? 'text-gray-700' : 'text-gray-500'">
-                    <h3
-                      class="text-base md:text-lg font-semibold mb-1 flex flex-wrap items-center gap-2"
-                      :class="isActive(shift) ? 'text-gray-800' : 'text-gray-500'"
-                    >
-                      {{ shift.name }}
-                      <span
-                        v-if="!isActive(shift)"
-                        class="px-1.5 py-0.5 rounded text-[11px] font-medium bg-gray-200 text-gray-600"
-                      >Inactive</span>
-                    </h3>
-                    <p class="text-sm">{{ timeRange(shift.start_time, shift.end_time) }}</p>
-                    <div v-if="shiftBreaks(shift).length" class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                      <span v-for="b in shiftBreaks(shift)" :key="b.label">
-                        <span class="font-medium">{{ b.label }}</span> {{ b.range }}
-                      </span>
-                    </div>
-                  </div>
-                  <div class="flex flex-shrink-0 gap-2">
-                    <button
-                      v-if="!isActive(shift)"
-                      type="button"
-                      :disabled="reactivating.has(`shift:${shift.id}`)"
-                      @click="reactivate('shift', shift)"
-                      class="px-3 py-1.5 text-sm bg-emerald-100 text-emerald-700 rounded hover:bg-emerald-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {{ reactivating.has(`shift:${shift.id}`) ? 'Reactivating…' : 'Reactivate' }}
-                    </button>
-                    <button
-                      type="button"
-                      :aria-label="`Edit ${shift.name}`"
-                      @click="openEditShift(shift)"
-                      class="px-3 py-1.5 text-sm bg-blue-100 text-blue-600 rounded hover:bg-blue-200 transition"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      :aria-label="`Delete ${shift.name}`"
-                      @click="openDelete('shift', shift)"
-                      class="px-3 py-1.5 text-sm bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      <!-- Shifts. Active ones first, by start time, then inactive. -->
+      <section v-else-if="activeTab === 'shifts'" aria-labelledby="shifts-title">
+        <div class="mb-3 flex items-start justify-between gap-3">
+          <h2 id="shifts-title" class="text-base font-semibold text-gray-900">Shifts</h2>
+          <button type="button" class="btn-main" @click="openAddShift">Add shift</button>
         </div>
-
-        <!-- Target Hours Tab. Active jobs only; each box saves on its own when you
-             leave it (there used to be one Save Changes button for the whole table,
-             and every job without a saved value showed — and then saved — 8.00). -->
-        <div v-else-if="activeTab === 'target-hours'">
-          <div class="p-4 md:p-5">
-            <div class="mb-6">
-              <h2 class="text-2xl font-bold text-gray-800">Target Hours</h2>
-            </div>
-
-            <div v-if="!targetHoursLoaded && !targetHoursLoadError" class="text-center py-8">
-              <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              <p class="mt-2 text-gray-600">Loading target hours…</p>
-            </div>
-
-            <div v-else-if="!targetHoursLoaded" role="alert" class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6 text-sm">
-              <p class="text-red-700">Couldn't load target hours: {{ targetHoursLoadError }}</p>
-              <button type="button" class="mt-2 font-medium text-red-700 underline" @click="loadTargetHours()">Retry</button>
-            </div>
-
-            <p v-else-if="!activeJobFunctions.length" class="py-6 text-center text-gray-500">
-              No active job functions. Add one on the Job Functions tab.
-            </p>
-
-            <div v-else class="overflow-x-auto">
-              <table class="w-full border-collapse">
-                <thead>
-                  <tr class="bg-gray-50">
-                    <th class="border border-gray-200 px-4 py-3 text-left text-sm font-medium text-gray-700">Job Function</th>
-                    <th class="border border-gray-200 px-4 py-3 text-left text-sm font-medium text-gray-700">Target Hours</th>
-                    <th class="border border-gray-200 px-4 py-3 text-left text-sm font-medium text-gray-700">Description</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="jobFunction in activeJobFunctions" :key="jobFunction.id">
-                    <td class="border border-gray-200 px-4 py-3">
-                      <div class="flex items-center space-x-3">
-                        <div
-                          class="w-4 h-4 rounded border border-gray-300"
-                          :style="{ backgroundColor: jobFunction.color_code }"
-                        ></div>
-                        <span class="font-medium text-gray-800">{{ jobFunction.name }}</span>
-                      </div>
-                    </td>
-                    <td class="border border-gray-200 px-4 py-3">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <!-- Disabled only for a job added since the last load, until the
-                             refetch gives it a box; typing there would go nowhere. -->
-                        <input
-                          :id="`target-hours-${jobFunction.id}`"
-                          type="number"
-                          min="0"
-                          max="10000"
-                          step="0.25"
-                          inputmode="decimal"
-                          :value="hoursTyping[jobFunction.id] ?? hoursText(jobFunction.id)"
-                          :disabled="!targetBoxes.has(jobFunction.id)"
-                          :placeholder="targetBoxes.has(jobFunction.id) ? 'not set' : '…'"
-                          :aria-label="`${jobFunction.name} target hours`"
-                          :aria-invalid="targetBoxes.stateOf(jobFunction.id) === 'error' || undefined"
-                          class="w-24 px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
-                          @input="onHoursInput(jobFunction.id, $event)"
-                          @change="commitHours(jobFunction.id, $event)"
-                          @blur="onHoursBlur(jobFunction.id)"
-                        />
-                        <UiSaveStatus
-                          :state="targetBoxes.stateOf(jobFunction.id)"
-                          :message="targetBoxes.messageOf(jobFunction.id)"
-                          :label="`${jobFunction.name} target hours`"
-                          :retryable="targetBoxes.retryableOf(jobFunction.id)"
-                          undoable
-                          @retry="targetBoxes.retry(jobFunction.id)"
-                          @undo="undoHours(jobFunction.id)"
-                        />
-                      </div>
-                    </td>
-                    <td class="border border-gray-200 px-4 py-3">
-                      <span class="text-sm text-gray-600">
-                        Daily target hours for {{ jobFunction.name.toLowerCase() }} operations
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Help Text -->
-            <div class="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <h4 class="font-semibold text-blue-800 mb-2">About Target Hours</h4>
-              <p class="text-sm text-blue-700">
-                Target hours represent the ideal number of hours each job function should be staffed per day.
-                These values are used to compare against actual scheduled hours in the schedule view.
-              </p>
-              <p class="text-sm text-blue-700 mt-2">
-                Each value saves as soon as you leave its box (or press Enter). Enter hours in quarter hours,
-                e.g. 7.75. A job with no value yet shows "not set".
-              </p>
-            </div>
-
-          </div>
+        <UiLoadState v-if="shiftsView === 'loading' || shiftsView === 'error'" :state="shiftsView" :message="`Couldn't load the shifts: ${shiftsLoadError}`" @retry="loadShifts()" />
+        <p v-else-if="shiftsView === 'empty'" class="panel px-4 py-6 text-center text-sm text-gray-600">No shifts yet.</p>
+        <div v-else class="panel overflow-hidden">
+          <table class="table-std">
+            <thead><tr><th class="w-[20%]">Shift</th><th class="w-[20%]">Hours</th><th class="w-[40%]">Breaks and lunch</th><th class="w-[20%]"><span class="sr-only">Change it</span></th></tr></thead>
+            <tbody>
+              <tr v-for="shift in orderedShifts" :key="shift.id">
+                <th scope="row" class="fold-main">{{ shift.name }} <UiBadge v-if="!isActive(shift)">Inactive</UiBadge></th>
+                <td class="fold-main">{{ timeRange(shift.start_time, shift.end_time) }}</td>
+                <td class="fold-main">
+                  <span v-for="b in shiftBreaks(shift)" :key="b.label" class="mr-4 inline-block"><span class="text-gray-600">{{ b.label }}</span> {{ b.range }}</span>
+                  <span v-if="!shiftBreaks(shift).length" class="text-gray-600">None</span>
+                </td>
+                <td class="fold-main">
+                  <span class="flex flex-wrap gap-x-4">
+                  <button v-if="!isActive(shift)" type="button" class="link" :disabled="reactivating.has(`shift:${shift.id}`)" :aria-label="`Reactivate ${shift.name}`" @click="reactivate('shift', shift)">{{ reactivating.has(`shift:${shift.id}`) ? 'Reactivating…' : 'Reactivate' }}</button>
+                  <button type="button" class="link" :aria-label="`Edit ${shift.name}`" @click="openEditShift(shift)">Edit</button>
+                  <button type="button" class="link" :aria-label="`Delete ${shift.name}`" @click="openDelete('shift', shift)">Delete</button>
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+      </section>
 
-      </div>
+      <!-- Daily hours goal. Active jobs only; each box saves on its own when you leave it. -->
+      <section v-else aria-labelledby="hours-title">
+        <h2 id="hours-title" class="mb-3 flex items-center gap-1 text-base font-semibold text-gray-900">Daily hours goal <UiHelpButton title="Daily hours goal" :how="HOURS_HELP" /></h2>
+        <UiLoadState v-if="!targetHoursLoaded" :state="targetHoursLoadError ? 'error' : 'loading'" :message="`Couldn't load the goals: ${targetHoursLoadError}`" @retry="loadTargetHours()" />
+        <p v-else-if="!activeJobFunctions.length" class="panel px-4 py-6 text-center text-sm text-gray-600">No jobs yet. Add one under Jobs.</p>
+        <ul v-else class="panel max-w-2xl divide-y divide-gray-200">
+          <li v-for="jobFunction in activeJobFunctions" :key="jobFunction.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+            <span class="h-4 w-4 shrink-0 rounded border border-gray-300" :style="{ backgroundColor: jobFunction.color_code }" aria-hidden="true"></span>
+            <label :for="`target-hours-${jobFunction.id}`" class="min-w-0 flex-1 break-words text-[15px] font-semibold text-gray-900">{{ jobFunction.name }}</label>
+            <UiSaveStatus
+              :state="targetBoxes.stateOf(jobFunction.id)"
+              :message="targetBoxes.messageOf(jobFunction.id)"
+              :label="`${jobFunction.name}, daily hours goal`"
+              :retryable="targetBoxes.retryableOf(jobFunction.id)"
+              undoable
+              @retry="targetBoxes.retry(jobFunction.id)"
+              @undo="undoHours(jobFunction.id)"
+            />
+            <span class="w-24 shrink-0">
+              <!-- Disabled only for a job added since the last load, until the
+                   refetch gives it a box; typing there would go nowhere. -->
+              <input
+                :id="`target-hours-${jobFunction.id}`"
+                type="number"
+                min="0"
+                max="10000"
+                step="0.25"
+                inputmode="decimal"
+                :value="hoursTyping[jobFunction.id] ?? hoursText(jobFunction.id)"
+                :disabled="!targetBoxes.has(jobFunction.id)"
+                :placeholder="targetBoxes.has(jobFunction.id) ? 'Not set' : '…'"
+                :aria-invalid="targetBoxes.stateOf(jobFunction.id) === 'error' || undefined"
+                class="field text-right tabular-nums"
+                @input="onHoursInput(jobFunction.id, $event)"
+                @change="commitHours(jobFunction.id, $event)"
+                @blur="onHoursBlur(jobFunction.id)"
+              />
+            </span>
+          </li>
+        </ul>
+      </section>
     </div>
 
-    <!-- Job Function window. Only settings that change something. Productivity rate,
+    <!-- A job. Only settings that change something. Productivity rate,
          unit, "exclude from targets grid" and the break/lunch coverage boxes were
          removed in Sep 2026: none of them changed what the builder did. "Max people at
          once" and "Send spare people here first" went in Jan 2027: no dev job used them (see
          docs/SCHEDULE-BUILDER.md). Their database columns stay, unread. -->
-    <UiModal
-      v-if="jobForm"
-      :title="jobForm.id ? 'Edit Job Function' : 'Add New Job Function'"
-      :busy="jobFormBusy"
-      @close="closeJobForm"
-    >
-      <form id="job-function-form" novalidate class="space-y-4" @submit.prevent="submitJobForm">
+    <UiModal v-if="jobForm" :title="jobForm.id ? 'Edit job' : 'Add a job'" :busy="jobFormBusy" @close="closeJobForm">
+      <form id="job-function-form" novalidate class="space-y-3" @submit.prevent="submitJobForm">
         <div class="flex gap-3">
-          <div class="flex-1">
-            <label for="jobFunction_name" class="block text-sm font-medium text-gray-700 mb-1">Name</label>
-            <input
-              id="jobFunction_name"
-              v-model="jobForm.name"
-              type="text"
-              required
-              maxlength="100"
-              autocomplete="off"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+          <div class="min-w-0 flex-1">
+            <label for="jobFunction_name" class="field-label">Name</label>
+            <input id="jobFunction_name" v-model="jobForm.name" type="text" required maxlength="100" autocomplete="off" class="field" />
           </div>
-          <div>
-            <label for="jobFunction_color" class="block text-sm font-medium text-gray-700 mb-1">Color</label>
-            <input
-              id="jobFunction_color"
-              v-model="jobForm.color_code"
-              type="color"
-              class="w-14 h-[42px] p-1 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+          <div class="w-16 shrink-0">
+            <label for="jobFunction_color" class="field-label">Color</label>
+            <input id="jobFunction_color" v-model="jobForm.color_code" type="color" class="field h-[44px] !p-1 sm:h-[36px]" />
           </div>
         </div>
 
         <!-- Edit only: a new job is always created active. -->
-        <div v-if="jobForm.id" class="border-t border-gray-200 pt-4">
-          <label for="jobFunction_active" class="flex items-start gap-2.5">
-            <input
-              id="jobFunction_active"
-              v-model="jobForm.is_active"
-              type="checkbox"
-              class="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-            />
-            <span class="text-sm font-medium text-gray-700">
-              Active
-              <span class="block text-xs font-normal text-gray-500">Inactive jobs are left out of the builder and the targets grid.</span>
-            </span>
-          </label>
-          <!-- Unticked on an active job: what deactivating means, before Save. -->
-          <div v-if="jobDeactivate.checking" class="mt-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-            <p v-if="jobDeactivate.loading" class="text-gray-500">Checking what deactivating affects…</p>
-            <div v-else-if="jobDeactivate.error" role="alert">
-              <p class="text-red-700">Couldn't check what deactivating affects: {{ jobDeactivate.error }}</p>
-              <button type="button" class="mt-1 font-medium text-red-700 underline" @click="jobDeactivate.retry()">Retry</button>
-            </div>
-            <div v-else-if="jobDeactivate.blockers.length" role="alert">
-              <p class="font-medium text-red-700">It can't be deactivated yet:</p>
-              <ul class="mt-1 list-disc space-y-1 pl-5 text-red-700">
-                <li v-for="(l, i) in jobDeactivate.blockers" :key="i">{{ l }}</li>
-              </ul>
+        <div v-if="jobForm.id">
+          <UiCheck id="jobFunction_active" v-model="jobForm.is_active" label="Active" hint="An inactive job is left out of new schedules and the staffing targets." />
+          <!-- Unticked on an active job: what that means, before Save. -->
+          <div v-if="jobDeactivate.checking" class="mt-1 rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-900">
+            <p v-if="jobDeactivate.loading" class="text-gray-600">Checking what this affects…</p>
+            <UiLoadState v-else-if="jobDeactivate.error" state="error" :message="`Couldn't check what this affects: ${jobDeactivate.error}`" @retry="jobDeactivate.retry()" />
+            <div v-else-if="jobDeactivate.blockers.length" role="alert" class="text-red-800">
+              <p class="font-medium">It can't be deactivated yet:</p>
+              <ul class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in jobDeactivate.blockers" :key="i">{{ l }}</li></ul>
               <p class="mt-1">Tick Active again to save your other changes.</p>
             </div>
             <template v-else>
-              <p>It's kept, with its history, and can be reactivated at any time.</p>
-              <ul v-if="jobDeactivate.notes.length" class="mt-1 list-disc space-y-1 pl-5">
-                <li v-for="(l, i) in jobDeactivate.notes" :key="i">{{ l }}</li>
-              </ul>
+              <p>It's kept, with its history. You can bring it back at any time.</p>
+              <ul v-if="jobDeactivate.notes.length" class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in jobDeactivate.notes" :key="i">{{ l }}</li></ul>
             </template>
           </div>
         </div>
 
-        <div v-if="jobFormError" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div v-if="jobFormError" role="alert" class="form-error">
           <p>{{ jobFormError }}</p>
-          <button
-            v-if="inactiveTwin && !jobForm.id"
-            type="button"
-            :disabled="jobFormBusy"
-            class="mt-2 rounded-lg border border-red-300 bg-white px-3 py-1.5 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-            @click="reactivateTwin"
-          >{{ jobFormReactivating ? 'Reactivating…' : 'Reactivate it' }}</button>
+          <button v-if="inactiveTwin && !jobForm.id" type="button" :disabled="jobFormBusy" class="btn-line mt-2" @click="reactivateTwin">{{ jobFormReactivating ? 'Reactivating…' : 'Reactivate it' }}</button>
         </div>
       </form>
       <template #footer>
-        <button
-          type="button"
-          :disabled="jobFormBusy"
-          class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          @click="closeJobForm"
-        >Cancel</button>
-        <button
-          type="submit"
-          form="job-function-form"
-          :disabled="jobFormBusy || jobDeactivate.blockers.length > 0"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ jobFormSaving ? 'Saving…' : jobForm.id ? 'Update' : 'Create' }}</button>
+        <button type="button" :disabled="jobFormBusy" class="btn-line" @click="closeJobForm">Cancel</button>
+        <button type="submit" form="job-function-form" :disabled="jobFormBusy || jobDeactivate.blockers.length > 0" class="btn-main">{{ jobFormSaving ? 'Saving…' : jobForm.id ? 'Save' : 'Add job' }}</button>
       </template>
     </UiModal>
 
-    <!-- Shift window -->
-    <UiModal
-      v-if="shiftForm"
-      :title="shiftForm.id ? 'Edit Shift' : 'Add New Shift'"
-      :busy="shiftFormSaving"
-      size="lg"
-      @close="closeShiftForm"
-    >
-      <form id="shift-form" novalidate class="space-y-4" @submit.prevent="submitShiftForm">
+    <!-- A shift -->
+    <UiModal v-if="shiftForm" :title="shiftForm.id ? 'Edit shift' : 'Add a shift'" :busy="shiftFormSaving" size="lg" @close="closeShiftForm">
+      <form id="shift-form" novalidate class="space-y-3" @submit.prevent="submitShiftForm">
         <div>
-          <label for="shift_name" class="block text-sm font-medium text-gray-700 mb-1">Shift Name</label>
-          <input
-            id="shift_name"
-            v-model="shiftForm.name"
-            type="text"
-            required
-            maxlength="100"
-            autocomplete="off"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <label for="shift_name" class="field-label">Name</label>
+          <input id="shift_name" v-model="shiftForm.name" type="text" required maxlength="100" autocomplete="off" class="field" />
         </div>
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="shift_start" class="block text-sm font-medium text-gray-700 mb-1">Start Time</label>
-            <input
-              id="shift_start"
-              v-model="shiftForm.start_time"
-              type="time"
-              required
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label for="shift_start" class="field-label">Starts</label>
+            <input id="shift_start" v-model="shiftForm.start_time" type="time" required class="field" />
           </div>
           <div>
-            <label for="shift_end" class="block text-sm font-medium text-gray-700 mb-1">End Time</label>
-            <input
-              id="shift_end"
-              v-model="shiftForm.end_time"
-              type="time"
-              required
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label for="shift_end" class="field-label">Ends</label>
+            <input id="shift_end" v-model="shiftForm.end_time" type="time" required class="field" />
           </div>
         </div>
-        <div v-for="pair in SHIFT_PAIRS" :key="pair.label" class="grid grid-cols-2 gap-4">
+        <p class="text-[13px] text-gray-600">Breaks and lunch: both times, or leave both empty.</p>
+        <div v-for="pair in SHIFT_PAIRS" :key="pair.label" class="grid grid-cols-2 gap-3">
           <div>
-            <label :for="`shift_${pair.start}`" class="block text-sm font-medium text-gray-700 mb-1">{{ pair.label }} Start</label>
-            <input
-              :id="`shift_${pair.start}`"
-              v-model="shiftForm[pair.start]"
-              type="time"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label :for="`shift_${pair.start}`" class="field-label">{{ pair.label }} starts</label>
+            <input :id="`shift_${pair.start}`" v-model="shiftForm[pair.start]" type="time" class="field" />
           </div>
           <div>
-            <label :for="`shift_${pair.end}`" class="block text-sm font-medium text-gray-700 mb-1">{{ pair.label }} End</label>
-            <input
-              :id="`shift_${pair.end}`"
-              v-model="shiftForm[pair.end]"
-              type="time"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label :for="`shift_${pair.end}`" class="field-label">{{ pair.label }} ends</label>
+            <input :id="`shift_${pair.end}`" v-model="shiftForm[pair.end]" type="time" class="field" />
           </div>
         </div>
-        <p class="text-xs text-gray-500">Breaks and lunch are optional: fill in both times, or clear both.</p>
 
         <!-- Edit only: a new shift is always created active. -->
-        <div v-if="shiftForm.id" class="border-t border-gray-200 pt-4">
-          <label for="shift_active" class="flex items-start gap-2.5">
-            <input
-              id="shift_active"
-              v-model="shiftForm.is_active"
-              type="checkbox"
-              class="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-            />
-            <span class="text-sm font-medium text-gray-700">
-              Active
-              <span class="block text-xs font-normal text-gray-500">Inactive shifts are left out of the builder, the schedule and the display board.</span>
-            </span>
-          </label>
-          <!-- Unticked on an active shift: what deactivating means, before Save. -->
-          <div v-if="shiftDeactivate.checking" class="mt-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-            <p v-if="shiftDeactivate.loading" class="text-gray-500">Checking what deactivating affects…</p>
-            <div v-else-if="shiftDeactivate.error" role="alert">
-              <p class="text-red-700">Couldn't check what deactivating affects: {{ shiftDeactivate.error }}</p>
-              <button type="button" class="mt-1 font-medium text-red-700 underline" @click="shiftDeactivate.retry()">Retry</button>
-            </div>
-            <div v-else-if="shiftDeactivate.blockers.length" role="alert">
-              <p class="font-medium text-red-700">It can't be deactivated yet:</p>
-              <ul class="mt-1 list-disc space-y-1 pl-5 text-red-700">
-                <li v-for="(l, i) in shiftDeactivate.blockers" :key="i">{{ l }}</li>
-              </ul>
+        <div v-if="shiftForm.id">
+          <UiCheck id="shift_active" v-model="shiftForm.is_active" label="Active" hint="An inactive shift is left out of new schedules and the display board." />
+          <!-- Unticked on an active shift: what that means, before Save. -->
+          <div v-if="shiftDeactivate.checking" class="mt-1 rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-900">
+            <p v-if="shiftDeactivate.loading" class="text-gray-600">Checking what this affects…</p>
+            <UiLoadState v-else-if="shiftDeactivate.error" state="error" :message="`Couldn't check what this affects: ${shiftDeactivate.error}`" @retry="shiftDeactivate.retry()" />
+            <div v-else-if="shiftDeactivate.blockers.length" role="alert" class="text-red-800">
+              <p class="font-medium">It can't be deactivated yet:</p>
+              <ul class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in shiftDeactivate.blockers" :key="i">{{ l }}</li></ul>
               <p class="mt-1">Tick Active again to save your other changes.</p>
             </div>
             <template v-else>
-              <p>It's kept, with its history, and can be reactivated at any time.</p>
-              <ul v-if="shiftDeactivate.notes.length" class="mt-1 list-disc space-y-1 pl-5">
-                <li v-for="(l, i) in shiftDeactivate.notes" :key="i">{{ l }}</li>
-              </ul>
+              <p>It's kept, with its history. You can bring it back at any time.</p>
+              <ul v-if="shiftDeactivate.notes.length" class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in shiftDeactivate.notes" :key="i">{{ l }}</li></ul>
             </template>
           </div>
         </div>
 
-        <p v-if="shiftFormError" role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {{ shiftFormError }}
-        </p>
+        <p v-if="shiftFormError" role="alert" class="form-error">{{ shiftFormError }}</p>
       </form>
       <template #footer>
-        <button
-          type="button"
-          :disabled="shiftFormSaving"
-          class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          @click="closeShiftForm"
-        >Cancel</button>
-        <button
-          type="submit"
-          form="shift-form"
-          :disabled="shiftFormSaving || shiftDeactivate.blockers.length > 0"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ shiftFormSaving ? 'Saving…' : shiftForm.id ? 'Update' : 'Create' }}</button>
+        <button type="button" :disabled="shiftFormSaving" class="btn-line" @click="closeShiftForm">Cancel</button>
+        <button type="submit" form="shift-form" :disabled="shiftFormSaving || shiftDeactivate.blockers.length > 0" class="btn-main">{{ shiftFormSaving ? 'Saving…' : shiftForm.id ? 'Save' : 'Add shift' }}</button>
       </template>
     </UiModal>
 
-    <!-- Delete window, for a job function or a shift. It says what "Delete permanently"
-         would erase before anything happens, and offers Deactivate instead — the
-         browser's confirm() could only ask "Are you sure?". -->
+    <!-- Delete window, for a job or a shift. It says what "Delete for good"
+         would erase before anything happens, and offers Deactivate instead. -->
     <UiConfirmDialog
       v-if="delTarget"
       :title="`Delete ${delTarget.name}?`"
-      message="Deleting permanently can't be undone."
+      message="This can't be undone."
       :loading="delLoading"
-      confirm-label="Delete permanently"
-      :busy-label="delBusy === 'delete' ? 'Deleting…' : 'Delete permanently'"
+      confirm-label="Delete for good"
+      :busy-label="delBusy === 'delete' ? 'Deleting…' : 'Delete for good'"
       danger
       :confirm-disabled="!delUsage || delLines.blockers.length > 0"
       :secondary-label="delTarget.isActive ? (delBusy === 'deactivate' ? 'Deactivating…' : 'Deactivate instead') : undefined"
       :secondary-disabled="delLines.deactivateBlockers.length > 0"
-      :secondary-disabled-reason="delLines.deactivateBlockers.length ? `Can't be deactivated yet: ${delLines.deactivateBlockers.join('; ')}` : undefined"
       :busy="!!delBusy"
       :error="delError"
       @confirm="confirmDelete"
       @secondary="deactivateInstead"
       @cancel="closeDelete"
     >
-      <div v-if="delLoadError" role="alert" class="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-        Couldn't check what deleting would erase: {{ delLoadError }}. Delete permanently stays off until it can.
-        <button type="button" class="ml-1 font-medium underline" @click="loadDeleteUsage()">Retry</button>
-      </div>
-      <div v-else-if="delUsage" class="mt-3 space-y-3 text-sm text-gray-700">
-        <div v-if="delLines.blockers.length">
-          <p class="font-medium text-red-700">It can't be deleted:</p>
-          <ul class="mt-1 list-disc space-y-1 pl-5 text-red-700">
-            <li v-for="(l, i) in delLines.blockers" :key="i">{{ l }}</li>
-          </ul>
-          <p class="mt-1 text-gray-600">
-            {{ delTarget.isActive ? "Deactivate it instead: it's kept, with its history, but left out of scheduling." : "It's already inactive, which keeps it out of scheduling." }}
-          </p>
+      <UiLoadState v-if="delLoadError" state="error" class="mt-3" :message="`Couldn't check what this would erase, so Delete stays off: ${delLoadError}`" @retry="loadDeleteUsage()" />
+      <div v-else-if="delUsage" class="mt-3 space-y-3 text-sm text-gray-900">
+        <div v-if="delLines.blockers.length" class="text-red-800">
+          <p class="font-medium">It can't be deleted:</p>
+          <ul class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in delLines.blockers" :key="i">{{ l }}</li></ul>
         </div>
         <template v-else>
           <div v-if="delLines.erases.length">
-            <p class="font-medium text-gray-800">Delete permanently erases:</p>
-            <ul class="mt-1 list-disc space-y-1 pl-5">
-              <li v-for="(l, i) in delLines.erases" :key="i">{{ l }}</li>
-            </ul>
+            <p class="font-medium">It erases:</p>
+            <ul class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in delLines.erases" :key="i">{{ l }}</li></ul>
           </div>
           <div v-if="delLines.changes.length">
-            <p class="font-medium text-gray-800">{{ delLines.erases.length ? 'And changes:' : 'Delete permanently changes:' }}</p>
-            <ul class="mt-1 list-disc space-y-1 pl-5">
-              <li v-for="(l, i) in delLines.changes" :key="i">{{ l }}</li>
-            </ul>
+            <p class="font-medium">It changes:</p>
+            <ul class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in delLines.changes" :key="i">{{ l }}</li></ul>
           </div>
-          <p v-if="!delLines.erases.length && !delLines.changes.length">Nothing else refers to it.</p>
+          <p v-if="!delLines.erases.length && !delLines.changes.length">Nothing else uses it.</p>
         </template>
 
         <div v-if="delTarget.isActive" class="border-t border-gray-200 pt-3">
-          <p class="font-medium text-gray-800">If you deactivate instead</p>
-          <p class="text-gray-600">It's kept, with its history, and can be reactivated at any time.</p>
-          <ul v-if="delLines.notes.length" class="mt-1 list-disc space-y-1 pl-5">
-            <li v-for="(l, i) in delLines.notes" :key="i">{{ l }}</li>
-          </ul>
-          <template v-if="delLines.deactivateBlockers.length">
-            <p class="mt-2 font-medium text-red-700">It can't be deactivated yet:</p>
-            <ul class="mt-1 list-disc space-y-1 pl-5 text-red-700">
-              <li v-for="(l, i) in delLines.deactivateBlockers" :key="i">{{ l }}</li>
-            </ul>
-          </template>
+          <p class="font-medium">Or deactivate it</p>
+          <p>It's kept, with its history, and left out of new schedules. You can bring it back at any time.</p>
+          <ul v-if="delLines.notes.length" class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in delLines.notes" :key="i">{{ l }}</li></ul>
+          <div v-if="delLines.deactivateBlockers.length" class="mt-2 text-red-800">
+            <p class="font-medium">It can't be deactivated yet:</p>
+            <ul class="mt-1 list-disc space-y-1 pl-5"><li v-for="(l, i) in delLines.deactivateBlockers" :key="i">{{ l }}</li></ul>
+          </div>
         </div>
+        <p v-else>It's inactive already, so it's out of new schedules.</p>
       </div>
     </UiConfirmDialog>
   </div>
@@ -643,27 +264,31 @@
 <script setup lang="ts">
 import type { Ref } from 'vue'
 import { toLocalISO } from '~/utils/localDate'
+import { homeLink } from '~/utils/roles'
 
 useHead({ title: 'Team Setup' })
+const { user } = useAuth()
 
 // The tab lives in the URL (?tab=…) so links can land on a specific one — the
-// Rules & Targets page points at Shift Management and Training Matrix, /training
+// Staffing Outlook points at the Training Matrix, /training
 // redirects here — and the back button behaves.
-type TeamSetupTab = 'employees' | 'training-matrix' | 'job-functions' | 'shifts' | 'target-hours'
-const TABS: TeamSetupTab[] = ['employees', 'training-matrix', 'job-functions', 'shifts', 'target-hours']
+const TABS = [
+  { key: 'employees', label: 'Employees' },
+  { key: 'training-matrix', label: 'Training Matrix', short: 'Training' },
+  { key: 'job-functions', label: 'Jobs' },
+  { key: 'shifts', label: 'Shifts' },
+  { key: 'target-hours', label: 'Daily hours goal', short: 'Hours' },
+]
 const route = useRoute()
 const router = useRouter()
-const tabFromQuery = (): TeamSetupTab => {
-  const t = String(route.query.tab ?? '')
-  return (TABS as string[]).includes(t) ? (t as TeamSetupTab) : 'employees'
-}
-const activeTab = ref<TeamSetupTab>(tabFromQuery())
+const tabFromQuery = () => TABS.find((t) => t.key === route.query.tab)?.key ?? 'employees'
+const activeTab = ref(tabFromQuery())
 watch(activeTab, (tab) => {
   if (route.query.tab !== tab) router.replace({ query: { ...route.query, tab } })
 })
 watch(() => route.query.tab, () => { activeTab.value = tabFromQuery() })
 
-// Every inline save on the page — the Target Hours boxes here and the child tabs'
+// Every inline save on the page — the daily hours goals here and the child tabs'
 // saves — holds a route change until it lands, and leaving with one still failed
 // asks first. The savers outlive the tabs, so this one guard covers all of them.
 useLeaveGuard()
@@ -1194,7 +819,13 @@ const submitShiftForm = async () => {
   toast.success(`${f.id ? 'Saved' : 'Added'} ${name}`)
 }
 
-// ------------------------------------------------------------------ target hours
+// ------------------------------------------------------------- daily hours goal (target_hours)
+
+const HOURS_HELP = [
+  'How many hours a job should get on a normal day.',
+  'The Schedule page shows it beside the hours the day really has, under By job: "32 of 40".',
+  'In quarter hours, as in 7.75. Each one saves when you leave its box.',
+]
 
 const MAX_TARGET_HOURS = 10000 // as server/api/target-hours/index.post.ts
 const HOURS_HINT = 'Enter hours from 0 to 10,000, in quarter hours (e.g. 7.75)'
@@ -1208,7 +839,7 @@ const refused = (message: string) => Object.assign(new Error(message), { statusC
 // page, so a save still out when the tab or page changes is finished, not lost.
 const targetBoxes = useBoxSave<number | null>({
   namespace: 'target-hours',
-  label: (id) => `${jobFunctions.value.find((j) => j.id === id)?.name ?? 'Job'} target hours`,
+  label: (id) => `${jobFunctions.value.find((j) => j.id === id)?.name ?? 'Job'}, daily hours goal`,
   save: async (id, hours) => {
     // commitHours never commits a bad value; this is the last line if one ever did.
     if (!isQuarterHours(hours)) throw refused(HOURS_HINT)
@@ -1279,7 +910,7 @@ let lastTargetHours: Record<string, number> = {}
  */
 const loadTargetHours = async () => {
   const mine = ++targetHoursSeq
-  // Before the first load, a Retry goes back to "Loading target hours…".
+  // Before the first load, trying again goes back to "Loading…".
   if (!targetHoursLoaded.value) targetHoursLoadError.value = ''
   try {
     // The rows are the active jobs, so they have to be in first — landing straight
@@ -1296,7 +927,7 @@ const loadTargetHours = async () => {
     targetHoursLoadError.value = ''
   } catch (e) {
     if (mine !== targetHoursSeq) return
-    if (targetHoursLoaded.value) toast.error(`Couldn't refresh target hours: ${reason(e)}`)
+    if (targetHoursLoaded.value) toast.error(`Couldn't refresh the daily hours goals: ${reason(e)}`)
     else targetHoursLoadError.value = reason(e)
   }
 }
@@ -1306,7 +937,7 @@ const loadTargetHours = async () => {
 onMounted(() => {
   loadJobs()
   loadShifts()
-  // Landing straight on Target Hours (?tab=target-hours) skips the tab watcher.
+  // Landing straight on ?tab=target-hours skips the tab watcher.
   if (activeTab.value === 'target-hours') loadTargetHours()
 })
 

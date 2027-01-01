@@ -204,7 +204,7 @@
     <!-- The same window for the new look: the block that was pressed, in the app's own window. -->
     <UiModal v-if="showAssignmentModal && newLook" :title="timelineTitle" @close="closeAssignmentModal">
       <p v-if="inactiveJobInSlot" class="mb-3 text-sm text-orange-900">{{ inactiveJobInSlot }} is inactive, so it can't be assigned again. Pick another job for this time, or remove it.</p>
-      <p v-if="!availableJobFunctions.length" class="mb-3 text-sm text-orange-900">{{ selectedEmployee?.first_name }} isn't trained on any job yet. Add training in Team Setup, Employees &amp; Training.</p>
+      <p v-if="!availableJobFunctions.length" class="mb-3 text-sm text-orange-900">{{ selectedEmployee?.first_name }} isn't trained on any job yet. Add training in Team Setup, Employees.</p>
       <template v-else>
         <p id="assign-jobs" class="field-label">Jobs {{ selectedEmployee?.first_name }} is trained for</p>
         <div class="grid grid-cols-2 gap-2" role="group" aria-labelledby="assign-jobs">
@@ -229,7 +229,7 @@
           <option value="" disabled>Pick one</option>
           <option v-for="meter in allIndividualMeters" :key="meter.id" :value="meter.id">{{ meter.name }}</option>
         </select>
-        <p v-else class="text-sm text-orange-900">No meter number is set up and active. Add "Meter 1", "Meter 2" and so on in Team Setup, Job Functions.</p>
+        <p v-else class="text-sm text-orange-900">No meter number is set up and active. Add "Meter 1", "Meter 2" and so on in Team Setup, Jobs.</p>
       </div>
       <div class="mt-4 grid grid-cols-2 gap-3">
         <div><label for="assign-from" class="field-label">From</label><input id="assign-from" v-model="assignmentStartTime" type="time" step="900" class="field" /></div>
@@ -265,7 +265,7 @@
             {{ inactiveJobInSlot }} is inactive, so it can't be assigned again. Pick an active job to replace it here, or remove it.
           </p>
           <p v-if="availableJobFunctions.length === 0 && trainingByEmployee && Object.keys(trainingByEmployee).length > 0" class="text-sm text-amber-600 py-2">
-            No trained job functions. Assign training in Team Setup → Employees & Training first.
+            No trained job functions. Assign training in Team Setup → Employees first.
           </p>
           <div v-else class="grid grid-cols-2 gap-1.5">
             <button
@@ -326,12 +326,12 @@
             </button>
           </div>
           <p v-else-if="allMetersInactive" class="text-xs text-amber-700 py-2">
-            Every meter number is inactive. Reactivate one in Team Setup → Job Functions to assign Meter.
+            Every meter number is inactive. Reactivate one in Team Setup → Jobs to assign Meter.
           </p>
           <!-- It used to offer 20 made-up "Meter 1–20" buttons here; Save matches by
                name, so picking one saved nothing. -->
           <p v-else class="text-xs text-amber-700 py-2">
-            No meter numbers are set up. Add them in Team Setup → Job Functions, named
+            No meter numbers are set up. Add them in Team Setup → Jobs, named
             "Meter 1", "Meter 2" and so on, to assign Meter.
           </p>
         </div>
