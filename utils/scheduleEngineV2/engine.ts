@@ -75,12 +75,6 @@ export const newBoard = (employees: EngineEmployee[]): Board => ({
 export const snapshotFree = (employees: EngineEmployee[]): Map<string, Uint8Array> =>
   new Map(employees.map((e) => [e.id, Uint8Array.from(e.free)]))
 
-export const capRoom = (fn: EngineFunction, start: number, end: number): boolean => {
-  if (fn.maxHeadcount == null) return true
-  for (let s = start; s < end; s++) if ((fn.covered[s] ?? 0) >= fn.maxHeadcount) return false
-  return true
-}
-
 /** Is there a shortfall in [start,end) that actually counts (see EngineFunction.mustCover)? */
 export const hasCountedUnmet = (fn: EngineFunction, start: number, end: number): boolean => {
   for (let s = start; s < end; s++) {
@@ -262,9 +256,6 @@ export function explainGaps(
         // any part of this window — a break, a lunch, or outside shift hours.
         cause = 'no-one-trained-on-shift'
         detail = `nobody trained for ${fn.name} is on the floor then — break, lunch, or outside shift hours`
-      } else if (fn.maxHeadcount != null && !capRoom(fn, run.start, run.end)) {
-        cause = 'capped'
-        detail = `${fn.name} is at its max headcount of ${fn.maxHeadcount}`
       } else if (trainedStillFree > 0) {
         cause = 'no-availability'
         detail = `${trainedStillFree} trained staff free but the remaining window is too short to assign`
@@ -538,7 +529,6 @@ export function runEngine(input: EngineInput): EngineResult {
           // short-block penalty keeps them rare, but deferring them meant the
           // critical break-boundary slots were never fillable at all.
           if (slotsToMinutesLength(run.start, run.end) < ENGINE_MIN_BLOCK_MINUTES) continue
-          if (!capRoom(fn, run.start, run.end)) continue
 
           const score = scoreCandidate(
             {
@@ -587,18 +577,14 @@ export function runEngine(input: EngineInput): EngineResult {
       if (slotsToMinutesLength(run.start, run.end) < PREFERRED_MIN_MINUTES) continue
 
       const distinct = distinctByEmp.get(emp.id)!
-      const eligible = functions.filter(
-        (f) => emp.trained.has(f.id) && capRoom(f, run.start, run.end)
-      )
+      const eligible = functions.filter((f) => emp.trained.has(f.id))
       if (!eligible.length) { for (let s = run.start; s < run.end; s++) emp.free[s] = 0; continue }
 
       const underTarget = eligible.filter((f) => hasCountedUnmet(f, run.start, run.end))
-      const overflow = eligible.filter((f) => f.isOverflow)
       const continuation = eligible.filter((f) => distinct.has(f.id))
 
       let pool = underTarget
       let reason: EngineAssignment['reason'] = 'surplus-under-target'
-      if (!pool.length && overflow.length) { pool = overflow; reason = 'surplus-overflow' }
       if (!pool.length && continuation.length) { pool = continuation; reason = 'surplus-continuation' }
       if (!pool.length) { pool = eligible; reason = 'surplus-continuation' }
 

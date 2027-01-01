@@ -37,13 +37,11 @@ import {
 
 /**
  * The prices. Whole numbers, so sums are exact and a build can never turn on a rounding
- * error. A slot is 15 minutes. The first four each outweigh everything below them; the rest
+ * error. A slot is 15 minutes. The first three each outweigh everything below them; the rest
  * are weighed against each other. At 80 a slot for a job that has closed, somebody with half
  * an hour left finishes where they are, and somebody with longer goes to a job that is running.
  */
 export const SMOOTHING = {
-  /** Per person-slot over a job's "max people at once". */
-  overCap: 1e10,
   /** Per person-slot short. */
   short: 1e7,
   /** Per slot a job has nobody on it. */
@@ -68,8 +66,6 @@ export const SMOOTHING = {
   closedJob: 80,
   /** Per person-slot of a hole during a break or lunch: not a gap, but not worth making for nothing. */
   breakHole: 2,
-  /** Reward per spare person-slot on a "send spare people here first" job. */
-  overflow: 12,
   /** Reward per slot on a preferred job. */
   preferred: 1,
   /**
@@ -180,9 +176,7 @@ export function smoothAssignments(
       for (let c = 0; c < C; c++) {
         let x = 0
         if (c < need) x += (need - c) * perShort + (c === 0 && fn.mustCover[s] === 1 ? w.empty : 0)
-        else if (fn.isOverflow) x -= (c - need) * w.overflow
         else if (need === 0) x += c * w.closedJob
-        if (fn.maxHeadcount != null && c > fn.maxHeadcount) x += (c - fn.maxHeadcount) * w.overCap
         headcountCost[(f * P + k) * C + c] = x * (start[k + 1]! - s)
       }
     }

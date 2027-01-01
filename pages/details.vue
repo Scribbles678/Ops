@@ -351,8 +351,9 @@
 
     <!-- Job Function window. Only settings that change something. Productivity rate,
          unit, "exclude from targets grid" and the break/lunch coverage boxes were
-         removed in Sep 2026: none of them changed what the builder did (see
-         docs/SCHEDULE-BUILDER.md); their database columns stay, unread. -->
+         removed in Sep 2026: none of them changed what the builder did. "Max people at
+         once" and "Send spare people here first" went in Jan 2027: no dev job used them (see
+         docs/SCHEDULE-BUILDER.md). Their database columns stay, unread. -->
     <UiModal
       v-if="jobForm"
       :title="jobForm.id ? 'Edit Job Function' : 'Add New Job Function'"
@@ -382,37 +383,6 @@
               class="w-14 h-[42px] p-1 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-        </div>
-
-        <!-- What the Automated Schedule Builder does with this job. -->
-        <div class="space-y-4 border-t border-gray-200 pt-4">
-          <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Schedule builder</p>
-          <div>
-            <label for="jobFunction_max" class="block text-sm font-medium text-gray-700 mb-1">Max people at once</label>
-            <input
-              id="jobFunction_max"
-              ref="maxHeadcountInput"
-              v-model.number="jobForm.max_headcount"
-              type="number"
-              min="0"
-              step="1"
-              placeholder="No limit"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <p class="text-xs text-gray-500 mt-1">The builder stops adding people here at this number. Required assignments are placed regardless. Leave blank for no limit.</p>
-          </div>
-          <label for="jobFunction_surplus" class="flex items-start gap-2.5">
-            <input
-              id="jobFunction_surplus"
-              v-model="jobForm.surplus_overflow"
-              type="checkbox"
-              class="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-            />
-            <span class="text-sm font-medium text-gray-700">
-              Send spare people here first
-              <span class="block text-xs font-normal text-gray-500">Someone with spare time, whose jobs all have enough people, goes here before anywhere else (e.g. Pick, Projects).</span>
-            </span>
-          </label>
         </div>
 
         <!-- Edit only: a new job is always created active. -->
@@ -982,8 +952,6 @@ interface JobForm {
   wasActive: boolean
   name: string
   color_code: string
-  max_headcount: number | '' | null // v-model.number leaves a cleared box as ''
-  surplus_overflow: boolean
   is_active: boolean
 }
 const jobForm = ref<JobForm | null>(null)
@@ -993,7 +961,6 @@ const jobFormBusy = computed(() => jobFormSaving.value || jobFormReactivating.va
 const jobFormError = ref('')
 // The name the server said an inactive job already has (see inactiveTwin).
 const jobFormTwinName = ref('')
-const maxHeadcountInput = ref<HTMLInputElement | null>(null)
 
 const jobDeactivate = deactivateCheck('job-functions', () => {
   const f = jobForm.value
@@ -1030,8 +997,6 @@ const openAddJob = () => openJobForm({
   wasActive: true,
   name: '',
   color_code: '#3B82F6',
-  max_headcount: null,
-  surplus_overflow: false,
   is_active: true
 })
 
@@ -1040,8 +1005,6 @@ const openEditJob = (jobFunction: any) => openJobForm({
   wasActive: isActive(jobFunction),
   name: jobFunction.name,
   color_code: jobFunction.color_code,
-  max_headcount: jobFunction.max_headcount ?? null,
-  surplus_overflow: jobFunction.surplus_overflow ?? false,
   is_active: isActive(jobFunction)
 })
 
@@ -1063,19 +1026,10 @@ const submitJobForm = async () => {
     jobFormError.value = 'Enter a name.'
     return
   }
-  const max = f.max_headcount === '' || f.max_headcount == null ? null : Number(f.max_headcount)
-  // badInput: the browser holds text it can't read as a number and reports '' — that
-  // must not save as "no limit".
-  if (maxHeadcountInput.value?.validity.badInput || (max !== null && !(Number.isInteger(max) && max >= 0))) {
-    jobFormError.value = '"Max people at once" must be a whole number, 0 or more (or blank for no limit).'
-    return
-  }
 
   const body: Record<string, unknown> = {
     name,
-    color_code: f.color_code,
-    max_headcount: max,
-    surplus_overflow: f.surplus_overflow
+    color_code: f.color_code
   }
   if (f.id) body.is_active = f.is_active
   // Last in the list. A count of the list (the old default) can collide now that
