@@ -17,7 +17,7 @@
  *   4. Spend — what arrived × the price paid, by vendor and by category, and the year's
  *      price increases (supply_changes, field price).
  */
-import { countSchedule } from './supplyCounts'
+import { countWeek } from './supplyCounts'
 import {
   addDaysISO, levelHistory, valueOn, isSupplyWorkingDay, countOnTimeUntil, countDueDate, weekStart, monthGrid, WEEKDAY_NAMES,
   type StockCount, type StockReceipt,
@@ -43,7 +43,7 @@ function groupBy<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
 }
 
 export async function supplyReports(db: Queryable, siteId: string, today: string, timeZone: string, year: number) {
-  const { weekday, from, days } = await countSchedule(db, siteId)
+  const { weekday, from, days, count: thisWeek } = await countWeek(db, siteId, today)
   const yearStart = `${year}-01-01`
   const yearEnd = `${year}-12-31`
   const until = today < yearEnd ? today : yearEnd
@@ -114,7 +114,7 @@ export async function supplyReports(db: Queryable, siteId: string, today: string
 
   // ---- 2. Weekly counts on time ---------------------------------------------------------
   const counts = (await db.query(
-    `SELECT c.id, c.due_date::text, c.finished_on::text, c.finished_at,
+    `SELECT c.id, c.due_date::text, c.finished_on::text, count(l.id)::int AS lines, count(l.counted_qty)::int AS counted,
             array_agg(l.first_counted_on::text) FILTER (WHERE l.first_counted_on > c.due_date) AS counted_after
      FROM supply_counts c LEFT JOIN supply_count_lines l ON l.count_id = c.id
      WHERE c.site_id = $1 AND c.due_date BETWEEN $2::date - 7 AND $3
@@ -134,14 +134,16 @@ export async function supplyReports(db: Queryable, siteId: string, today: string
       if (monthOf(due) !== m.key || due >= thisDue || !firstDue || due < firstDue) continue
       if (!counts.some((c) => weekStart(c.due_date) === monday)) missed.push(due)
     }
-    const done = mine.filter((c) => c.finished_at)
+    const done = mine.filter((c) => c.finished_on)
+    const open = mine.filter((c) => !c.finished_on)
     return {
       month: m.key,
       label: m.label,
       due: mine.length + missed.length,
       on_time: done.filter(onTime).length,
       late: done.filter((c) => !onTime(c)).map((c) => ({ due_date: c.due_date, finished_on: c.finished_on, late_lines: lateLines(c) })),
-      in_progress: mine.filter((c) => !c.finished_at).length,
+      in_progress: open.filter((c) => c.id === thisWeek?.id).length,
+      unfinished: open.filter((c) => c.id !== thisWeek?.id).map((c) => ({ due_date: c.due_date, counted: c.counted, lines: c.lines })),
       missed,
     }
   })

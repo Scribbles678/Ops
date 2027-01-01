@@ -42,6 +42,11 @@ const PEOPLE = {
   admin: [flag('email', 'admin@example.com'), flag('password', 'admin123')],
 }
 const press = (name) => (p) => p.getByRole('button', { name }).locator('visible=true').first().click({ timeout: 5000 })
+/** A vendor on the count: the counted ones are folded away. */
+const vendor = (name) => async (p) => {
+  if (!(await p.getByRole('button', { name }).count())) await press(/^Show the vendors counted/)(p)
+  await press(name)(p)
+}
 /** By job on the Schedule page: the first job in the table. */
 const oneJob = (p) => p.locator('.panel button.link').first().click({ timeout: 5000 })
 /** Today as the browser has it: attendance is only for that day. */
@@ -92,8 +97,8 @@ const fullOverview = (then) => async (p) => {
 const SCREENS = [
   ['supplies overview', 'supervisor', '/supplies'],
   ['supplies count', 'coordinator', '/supplies?tab=count'],
-  ['supplies count, a vendor', 'coordinator', '/supplies?tab=count', press(/Midwest Packaging/)],
-  ['supplies count, a past one', 'coordinator', '/supplies?tab=count', press(/^Open the count/)],
+  ['supplies count, a vendor', 'coordinator', '/supplies?tab=count', vendor(/Midwest Packaging/)],
+  ['supplies count, a past one', 'coordinator', '/supplies?tab=count', async (p) => { await press('Past counts')(p); await press(/^Open the count/)(p) }],
   ['supplies to order', 'coordinator', '/supplies?tab=orders&view=to-order'],
   ['supplies on the way', 'coordinator', '/supplies?tab=orders&view=on-the-way'],
   ['supplies an order', 'coordinator', '/supplies?tab=orders&view=on-the-way', (p) => p.locator('table button').first().click()],
@@ -113,7 +118,7 @@ const SCREENS = [
   // View only: a 403 is a console error, so these also fail when a page asks for more than it may.
   ['view only home', 'viewer', '/'], ['view only account', 'viewer', '/settings'],
   ['view only what you can do', 'viewer', '/settings', press(/^What you can do/)],
-  ['view only supplies overview', 'viewer', '/supplies'], ['view only count', 'viewer', '/supplies?tab=count', press(/Midwest Packaging/)],
+  ['view only supplies overview', 'viewer', '/supplies'], ['view only count', 'viewer', '/supplies?tab=count', vendor(/Midwest Packaging/)],
   ['view only to order', 'viewer', '/supplies?tab=orders&view=to-order'], ['view only on the way', 'viewer', '/supplies?tab=orders&view=on-the-way'],
   ['view only an order', 'viewer', '/supplies?tab=orders&view=on-the-way', (p) => p.locator('table button').first().click()],
   ['view only requests', 'viewer', '/supplies?tab=orders&view=requests'], ['view only stock', 'viewer', '/supplies?tab=supplies'],

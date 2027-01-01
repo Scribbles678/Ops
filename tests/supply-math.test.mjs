@@ -31,6 +31,16 @@ test('a count due on a closed day is on time until the next day the site works',
   eq(M.countOnTimeUntil('2026-12-27', CHRISTMAS), '2026-12-27')
 })
 
+test("this week's count takes over on its day, finished or not", () => {
+  const over = (due_date, finished_on, due, today) => M.isCountOver({ due_date, finished_on }, due, today)
+  eq(over(MON, null, MON, FRI), false)
+  eq(over(MON, null, NEXT_MON, NEXT_MON), true)
+  eq(over(MON, MON, NEXT_MON, NEXT_MON), true)
+  // The count day moved to Friday while Monday's was under way: it goes on until Friday.
+  eq(over(MON, null, FRI, TUE), false)
+  eq(over(MON, null, FRI, FRI), true)
+})
+
 test('on hand: count, less usage on working days', () => {
   eq(onHand({ date: MON, qty: 1000 }, [], 100, MON), 1000)
   eq(onHand({ date: MON, qty: 1000 }, [], 100, FRI), 600)

@@ -21,7 +21,7 @@ why](#the-december-2026-review). The screens follow [UI-STANDARD.md](./UI-STANDA
 | Tab | Views | What it's for |
 |---|---|---|
 | Overview | | Four numbers that open the tab with that work, and the whole month |
-| Count | | The weekly count, a vendor at a time, built for a phone in an aisle; past counts |
+| Count | | This week's count, in any order, built for a phone in an aisle; then what to order; past counts |
 | Orders | To order, On the way, Requests, History | What the count says to buy, open orders (late first), purchase requests, what's finished |
 | Supplies | Stock, Setup, Vendors | Where every supply stands; min, max, usage and prices; who they come from |
 | Reports | Reports, Change log (Supervisors) | The four metrics; everything anyone did |
@@ -76,7 +76,7 @@ file disagrees with this one, this one is right.
   (`first_counted_on`).
 - **Expected is as of the day a supply is counted**, not the day the count was started.
 - **Nobody is asked to explain a count** (Michael, Dec 26). Any number is taken, and the count is
-  complete when every supply has one. Expected shows in whole units. A supervisor sees which
+  complete when every supply has one. A supervisor sees which
   were far off in Past counts (`isFarOff`: more than 10% and more than one unit), and who
   counted them. Notes written before stay on the old counts.
 - **On time is the day the supplies were counted.** A corrected number later doesn't
@@ -125,6 +125,14 @@ their website" instead of "Order by Website · website"; "On time" is gone from 
 counts step aside while a vendor is being counted; a supply's page has five facts instead of nine;
 on hand reads in whole units.
 
+**The Count tab, Jan 1, 2027** (Michael picked from mock-ups:
+<https://claude.ai/artifact/FD4bHD69TfWca7e9A5vZ5H>, private to his account). It has to be plain that
+this is the count for the current week, and the page very simple. His words decided three things:
+supplies are stored in grouped areas, so **the page never says what to count next** ("the coordinator
+will make there own path"); the **expected number isn't shown** while counting; and **this week's count
+opens even if last week's wasn't finished**. How it works is under
+[the weekly count](#weekly-count-orders-and-receiving-phase-4-migration-032).
+
 ---
 
 ## Sites (phase 1, migration 029)
@@ -170,7 +178,7 @@ tables later. The architecture is in [CONTEXT.md](./CONTEXT.md) → Multi-Tenanc
 supply's page, prices and the Setup download, for their team's site, with nothing to press or
 type in. Not Settings, the change log or Request a purchase. Every component here asks
 `viewOnly` from `useAuth()` before it draws a button or a box that saves; a new one must too.
-Opening the count doesn't catch it up for them (`syncOpenCount` saves), so they see it as it stands.
+Opening this week's count doesn't catch it up for them (`syncOpenCount` saves), so they see it as it stands.
 
 How it is enforced:
 
@@ -300,41 +308,32 @@ before that is in the change log), an order that won't arrive is
 closed with a reason (never deleted), and a supply or vendor that has been counted or
 ordered can only be deactivated.
 
-**The weekly count** (Weekly count tab). Due on the **site's count day** — Monday unless a
-Supervisor changes it (below). "Start this week's count" makes a count due the latest
-count day on or before the site's today, with a line for every active supply (and any added while it's under way — below); only one
-count can be in progress, and a week's count can't be taken twice. Each line shows what's
-**expected** — last count + deliveries since − planning usage × working days between
-(Mon–Fri for now), never below 0, blank when there's no earlier count or no usage — worked
-out once when the count starts and stored on the line. Counts are entered in boxes that
-save on their own (Team Setup standard), grouped by vendor. A line counted after the due
-day says **Late** (orange), and one on time says nothing (since Dec 28, 2026): the day it was *first* counted against the due
-day (`supply_count_lines.first_counted_on`, migration 034; a later correction doesn't move
-it) — next to Low / Over max. A number far from expected is taken like any other: until Dec
-26, 2026 one more than 10% off had to be explained before the count could finish. Michael had
-it removed ("as simple as possible"); see the December review above.
+**The weekly count** (Count tab). Due on the **site's count day** — Monday unless a
+Supervisor changes it (below). There is **no Start button**: the tab
+opens on "This week's count" with its due day and every active supply, and the first number entered
+starts the count (`startCount`, called by `saveCountLine`). Opening it saves nothing. A week has one
+count. Numbers save on their own (Team Setup standard).
 
-**Counting by vendor** (Michael, Oct 25 — supplies are grouped by vendor in the DC, and
-there will be hundreds). The sheet opens on **every vendor's progress**: a row per vendor
-with "12 of 30" counted this week, a bar, and **Count** (or
-**View** once that vendor is done, ✓). A **Vendor** dropdown above it — "All vendors · 16
-of 340 counted", then each vendor with its own "x of y counted" — and Count both show just
-that vendor's supplies; at the bottom, **Next** goes to the next vendor with something
-left (wrapping round) and **← All vendors** goes back. **Find a supply** searches the
-picked vendor, or from All vendors every supply and vendor name, grouped by vendor.
-**Only what's left** hides lines already counted and,
-on the overview, vendors that are done; a line counted while it's on stays in view until
-the vendor or the filter changes, so the box being typed in doesn't vanish. Each vendor's
-header counts the whole vendor whatever is filtered. Past counts open grouped by vendor
-too. All of it is worked out in the page from the count's lines (`CountTab.vue`); each
-line carries its `vendor_id`.
+**The page** is one box per supply: the name, the box, the unit, and "Low, 13 cases (52 roll) to order"
+once it's at or below min. Nothing else is shown to compare with, and a number far from expected is
+taken like any other. What was **expected** is still worked out and kept on the line — last count +
+deliveries since − planning usage × working days between, never below 0, blank with no earlier count or
+no usage — for Past counts, where a supervisor sees what was far off. The cost: a mistyped number isn't
+pointed out while counting. The day a supply was *first* counted against the due day
+(`supply_count_lines.first_counted_on`, migration 034; a later correction doesn't move it) decides late.
+
+**In any order.** "Left to count" lists the vendors with something left, by name, each with "3 of 15";
+finished ones fold into "✓ 4 vendors counted". A vendor opens on its own screen with all its supplies,
+can be left half done, and **All vendors** goes back. For an area that mixes vendors, **Find a supply**
+searches every supply and vendor name and its boxes are right there in the results. All of it is worked
+out in the page from the count's lines (`CountTab.vue`).
 
 **The count in progress follows the supplies** (Michael, Oct 25 — a count started with one
 supply kept showing one after two more were added). `syncOpenCount`
 (`server/utils/supplyCounts.ts`), in the same transaction as the change:
 
-- A supply **added or reactivated** while a count is in progress gets a line, expected as
-  of the day the count started like the rest (blank for a new supply — no earlier count).
+- A supply **added or reactivated** while a count is in progress gets a line (nothing expected
+  of a new supply — no earlier count).
 - One **deactivated** before it's counted comes off, so it can't hold the count open; a
   counted line always stays.
 - **Deleting** a supply whose only use is an uncounted line on the count in progress is
@@ -342,20 +341,28 @@ supply kept showing one after two more were added). `syncOpenCount`
   count or order still refuses the delete.
 - A **complete** count is never changed: a supply added after it waits for the next count.
 - Each change is in the change log ("Added "X" to the count due …", "Took "X" off …"), and
-  the count then completes itself if that left nothing to do. Opening a count also runs
-  it, which caught up counts started before this change.
+  the count then completes itself if that left nothing to do. Opening this week's count also
+  runs it.
 
 **No Finish step** (Michael removed the "Finish the count" card, Oct 25). A count is
-**complete** the moment every supply is counted — the save that does it records when and by whom, and the sheet says "Complete —
-every supply counted on time" (or late). It **stays correctable until the next count
-starts**, which locks it; a correction that leaves something undone (a number cleared) makes it not complete again. Every save, completion and un-completion is in
-the change log. No late reason is asked for any more (older counts keep theirs). The next
-count can't start until the last one is complete — the message says what's left. Past
-counts are listed (completed when, by whom, on time or late, how many were far off) and
-open read-only, with each line's counted-on date.
+**complete** the moment every supply is counted; the save that does it records when and by whom, and the
+tab becomes "This week's count is done" with the vendors to order from, how each is ordered, the
+amount, and a button to To order. It **stays correctable until the next count
+starts** (Correct a number), which locks it; clearing a number makes it not complete again. Every save,
+completion and un-completion is in the change log. No late reason is asked for any more (older counts
+keep theirs). **Past counts** opens the list (completed when, by whom, on time or late, how many were far
+off); each opens read-only, with each line's counted-on date.
 
-**The count day** (Supplies → Settings, or "change" next to "Counts are due every …" on
-the Weekly count tab). **Supervisors and Super Admins** pick it; the coordinator sees it
+**A count left unfinished** (Jan 2027; until then it kept the next one from starting). On the next count
+day this week's count takes its place (`isCountOver` in `utils/supplyMath.ts`, `countWeek` in
+`server/utils/supplyCounts.ts`, the one place that says which count is this week's). The old one stays as
+it was, "100 of 104": its numbers stand, it takes no new ones once the new count has its first number,
+and it can't be filled in later. The tab says "Last week's count ended with 4 supplies not counted", and the calendar, Reports
+and Past counts say **not finished**. In the table, `finished_on` empty means it was never completed;
+`finished_at` only says it is no longer under way, and is set when the next count starts, because
+`supply_counts_one_open` (migration 032) allows a site one row without it.
+
+**The count day** (Supplies → Settings). **Supervisors and Super Admins** pick it; the coordinator sees it
 read-only (`PUT /api/supply-settings` is `requireSupervisor`). Stored on the site
 (`sites.supply_count_weekday`, migration 034). A new day starts with **its next date on
 the calendar** (`sites.supply_count_day_from`): until then, the count due is that date, so
@@ -428,9 +435,8 @@ migration 043; one row per supply). Each count save with a new amount runs
 `suggestFromCount` in the same transaction:
 
 - At or below min → it goes on **To order** (logged: "To order: 13 cases (52 roll) of
-  Stretch wrap 18 in from Uline (counted 20, min 24, max 72)"); the count line shows a blue
-  **To order: 13 cases (52 roll)** badge, and the sheet says "To order so far: 5 supplies
-  from 3 vendors" with a link to the Orders tab.
+  Stretch wrap 18 in from Uline (counted 20, min 24, max 72)"); the count line says
+  **Low, 13 cases (52 roll) to order**, and the finished count lists the vendors to order from.
 - A **correction** re-works a line nobody touched (or takes it off when it's no longer
   needed, logged with why). A quantity **changed by hand is kept** (Michael's choice) —
   only its basis moves; if the corrected count is back above min it stays, flagged "The
@@ -454,8 +460,7 @@ order; ETA, receiving and closing then work as above. An order placed by hand wi
 order** takes its supplies off To order too ("… on this Grainger order instead"), so nothing
 is ordered twice. Inactive supplies don't show; an inactive vendor can't be placed.
 
-**Count in packs.** A supply with a case size gets an **In packs** button beside its count
-box: pallets (if it has a pallet size) × the pallet in the UofM, cases × the case, plus
+**Count in cases.** A supply with a case size has **Count in cases** under its name: pallets (if it has a pallet size) × the pallet in the UofM, cases × the case, plus
 loose — "= 1,450 box" — and **Use** puts the total in the box and saves it (`packsTotal`).
 
 ## Change log (migration 034)
@@ -491,7 +496,7 @@ completion it causes list in order. The per-supply history in the edit window
 | Migrations | `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
 | Sites API (Super Admin) | `server/api/sites/` — list, create, rename, delete (only with no teams and no supplies data); names checked by `server/utils/siteName.ts` |
 | Team → site | `PUT /api/teams/:id` with `site_id` (a site id, or `null` to take the team out) |
-| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET list + this week's due date, POST start, GET `:id`, PUT `:id/lines/:lineId` — returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
+| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET the list, this week's due date and which count is this week's; GET `this-week` — its lines, or the empty sheet before the first number; GET `:id` a past one; PUT `due/:due/:supplyId` — saves one supply, starting the week's count if it's the first, and returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
 | Page | `pages/supplies/index.vue`: the five tabs, Settings and Request a purchase in the header. In `components/supplies/`: `OverviewTab` (`MonthGrid`); `CountTab` (`CountLine`, `PastCounts`); `OrdersTab` (`ToOrder`, `OrderList`, `OrderWindow`, `NewOrderWindow`, `ReceiveWindow`, `SellingQty`, `RequestsTab`); `StockTab` (Stock, Setup, Vendors); `ReportsTab` (`LogTab`); `SettingsWindow`, `RequestFormWindow`. Shared data and types: `composables/useSupplyData.ts`; wording `utils/supplyFormat.ts` and `utils/supplyStatus.ts`; calendar entries `utils/supplyCalendarEvents.ts`. `pages/supplies/[id].vue`: one supply (`SupplyChart`). `pages/purchase-requests.vue`: Team Leads (`IncomingCalendar`) |
 | Arithmetic | `utils/supplyMath.ts` — the site's working days, annual cost, the count's due date, expected / on hand, the 10% rule, lead times, the projection, the status rules, usage the counts show, the level history, date labels, packaging (`orderUnitSize`, `orderQtyText`, `packsTotal`) and what To order suggests (`suggestOrder`) |
 | Dropdown defaults | `utils/supplyOptions.ts` — the UofM, Category and How to order lists a site starts with, and each list's label and length limit |
@@ -609,7 +614,7 @@ lowest stock first, filter by vendor and status, each name opens the supply.
    usage), naming the supplies. Supplies without a daily usage count only when a count
    found them at zero or below min.
 2. **Weekly counts on time** — "4 of 6 on time this year"; each month's counts due, on
-   time, late (with how many lines were counted after the due day) and missed.
+   time, late (with how many lines were counted after the due day), not finished and missed.
 3. **Deliveries on time, by vendor** — orders received in full against the confirmed ETA
    (the last one, and the first, before any moves), how many had the ETA moved, and how
    many came with no ETA ever given; by vendor for the year and by month.

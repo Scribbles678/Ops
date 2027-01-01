@@ -12,7 +12,8 @@ time-off limits and the Staffing Outlook's gaps,
 shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, and every
 screen at eight widths, then the Supplies jobs a mistake would hurt most in a browser
 (`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
-that agrees with it, and that the stock battery's color is what's on site, orders or not; since Jan 2027 that a lead time changed on a supply's page is its vendor's other supplies' too). It uses its own container, port and build folder and removes them, so it can't touch
+that agrees with it, and that the stock battery's color is what's on site, orders or not; since Jan 2027 that a lead time changed on a supply's page is its vendor's other supplies' too, and that
+the last number of the week's count, found by name, finishes it and shows what to order). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
 a date to Save: the preview, Shuffle, Fix it, targets, required assignments, copying and two leads saving
@@ -408,8 +409,9 @@ Any change to a **write** endpoint, the roles, or account management should also
    counted or ordered supply can't be deleted. The expected amounts are worth checking
    against a hand-worked number (last count + deliveries − usage × working days): on a
    copy of dev, move a finished count back two weeks (`due_date`, `count_date`,
-   `finished_on`), date a delivery in between (`supply_receipts.received_on`), start a
-   new count and compare its `expected_qty`.
+   `finished_on`), date a delivery in between (`supply_receipts.received_on`), enter the
+   week's first number and compare the lines' `expected_qty`. That this week's count opens with last
+   week's unfinished, which stays as it was, is in `tests/supplies.test.mjs`.
    For the dropdown lists (migration 033): on a copy of dev with `supply_options` dropped,
    the first `GET /api/supply-options` returns the defaults plus values already in use
    (case-variants folded), and a second boot changes nothing; a rename moves every supply
@@ -430,12 +432,10 @@ Any change to a **write** endpoint, the roles, or account management should also
    with expected from its last count; deactivating an uncounted one takes it off, a
    counted one stays; a supply only on the open count, uncounted, can be deleted, one with
    past counts is still a 409 and keeps its line; deactivating the last one left
-   completes the count; a supply added after that waits for the next. In the browser: the
-   overview's per-vendor "x of y" and the dropdown's totals; Count / the dropdown open one
-   vendor; Only not counted hides done lines and vendors but keeps a line just counted
-   until the filter or vendor changes; Next skips done vendors and wraps round; Find from
-   All searches every vendor; past counts open grouped by vendor; no sideways scroll at
-   390 px on any Supplies tab (a scrolling table needs `relative`, or a hidden `sr-only`
+   completes the count; a supply added after that waits for the next. In the browser:
+   the vendors left and their "x of y", a finished one folded away; a vendor left half done; Find
+   counts a supply of any vendor in the results; past counts open grouped by vendor; no sideways
+   scroll at 390 px on any Supplies tab (a scrolling table needs `relative`, or a hidden `sr-only`
    header widens the whole page).
    For packaging and To order (migrations 042–043, Oct 25): selling by the case / pallet
    needs its sizes (400, and the CHECK refuses it in SQL); cases per pallet is whole. With
@@ -466,8 +466,8 @@ Any change to a **write** endpoint, the roles, or account management should also
    now, and the request flow end to end — the coordinator can't file one, a Team Lead
    can't read the site's list or act on one, Site B gets 404 on Main DC's.
    For the count day, self-completing counts and the change log (migration 034): the save
-   that counts the last line (or adds the last >10% note) completes the count, a cleared
-   number or removed note un-completes it, and the count locks when the next starts; the
+   that counts the last line completes the count, a cleared
+   number un-completes it, and the count locks when the next starts; the
    coordinator gets 403 changing the day and reading `/api/supply-log`; a day change makes
    its next date the count due (`supply_count_day_from`) and Site B keeps its own day; every
    action writes exactly one log sentence (a no-change save writes none), in the order it
