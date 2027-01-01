@@ -180,7 +180,7 @@ WHERE setting_key IN ('max_leave_early_per_employee_per_day',
 2. Give any no-role account from query 1 a role.
 3. Fill in **Full Name** on every account — the change log records names.
 
-Then in Team Setup → Employees & Training, add each employee's **UPI** so they
+Then in Team Setup → Employees, add each employee's **UPI** so they
 can check their own requests at the kiosk.
 
 ### Release notes — the builder update (late Sep 2026)
@@ -211,8 +211,8 @@ notice:
   silently while the form closed as if it had saved.
 - The **Training & Coverage Preview** is gone from Create Schedule. In its place,
   **Team Setup → Training Matrix** shows how many people trained on each job are
-  on shift each hour, with a **training target** per job; hours below the target
-  show red. It is not tied to a date.
+  on shift each hour, with a **trained goal** per job; hours below the goal
+  show orange. It is not tied to a date.
 - **Signing in works on `http://` addresses too.** It used to "succeed" and then
   fail every screen with `401 Unauthorized` (the second site's first user). Still
   ask IT for HTTPS on the ingress, and set `APP_URL` so reset emails link to it.

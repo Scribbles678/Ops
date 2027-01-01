@@ -59,8 +59,8 @@ mounted.** Today the live homes are:
 
 | What | Where |
 |---|---|
-| Job Functions / Shifts / Target Hours editors | inline in `pages/details.vue` (Team Setup) |
-| Employees & Training tab | `components/team/EmployeesTraining.vue` |
+| Jobs / Shifts / Daily hours goal editors | inline in `pages/details.vue` (Team Setup) |
+| Employees tab (and their training) | `components/team/EmployeesTraining.vue` |
 | Leave of absence window (Oct 2026) | `components/team/LeaveModal.vue`, opened from that tab |
 | Settings (tabs, Oct 2026) | `pages/settings.vue` is only the tab shell. My account → `components/settings/AccountTab.vue`; Request rules + blocked dates → `RequestRulesTab.vue`; users → `UsersTab.vue`; teams → `TeamsTab.vue`, with sites in `SitesSection.vue` at its top (all in `components/settings/`) |
 | Supplies Management | `pages/supplies/index.vue` (five tabs) and `components/supplies/` — see [SUPPLIES.md](./SUPPLIES.md) |

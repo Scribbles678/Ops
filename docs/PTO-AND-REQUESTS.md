@@ -615,8 +615,8 @@ place rather than making you switch to week view to find the rest.
 
 `pages/employee-overview.vue`, rendering `components/employee/Overview.vue`, served
 by `GET /api/employees/[id]/overview`. A home-screen card since Sep 2026 (it was a
-modal before); the PTO Calendar header and Team Setup → Employees & Training link
-to it, and the per-row "Overview" button lands preselected via `?employee=`. The
+modal before); the PTO Calendar header and Team Setup → Employees link
+to it: a person's name there opens it on them, via `?employee=`. The
 period preset is `?period=` (7d / 30d / 90d / 12mo / all). Shows hours per
 function, PTO usage, a rolling picking-error line chart, and performance notes.
 

@@ -1,5 +1,6 @@
 <!--
-  Employees & Training — the first tab of Team Setup (pages/details.vue).
+  Employees, and what each is trained on — the first tab of Team Setup (pages/details.vue).
+  One line per person: name, shift, how many jobs. Change opens the rest under it.
 
   Every change saves on its own, the moment it's made:
   - a training box sends just that change (useTrainingSaves → POST
@@ -17,62 +18,15 @@
   loses nothing and a failure after the tab closed comes back as a toast. Warning
   on leaving the page mid-save is the page's job (useLeaveGuard), not this tab's.
 -->
-<template>
-  <div class="text-xs md:text-sm">
-    <!-- Search -->
-    <div class="card mb-3">
-      <label :for="`${uid}-search`" class="sr-only">Search employees by name or UPI</label>
-      <input
-        :id="`${uid}-search`"
-        v-model="searchQuery"
-        type="search"
-        placeholder="Search by name or UPI…"
-        class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs md:text-sm"
-      />
-    </div>
 
-    <!-- Header -->
-    <div class="card mb-3">
-      <div class="flex flex-wrap justify-between items-center gap-2">
-        <h2 class="text-base md:text-lg font-semibold text-gray-800">Employees &amp; Training</h2>
-        <div class="flex flex-wrap gap-2">
-          <!-- Employees, contractors or both (employees.is_contractor, migration 036). -->
-          <div role="group" aria-label="Show" class="flex overflow-hidden rounded-md border border-gray-300 text-xs md:text-sm">
-            <button
-              v-for="(opt, i) in WORKER_FILTERS"
-              :key="opt.key"
-              type="button"
-              :aria-pressed="workerFilter === opt.key"
-              class="px-2.5 py-1.5 font-medium"
-              :class="[i ? 'border-l border-gray-300' : '', workerFilter === opt.key ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50']"
-              @click="workerFilter = opt.key"
-            >{{ opt.label }}</button>
-          </div>
-          <!-- Deactivated people are kept in their own list at the bottom; this finds it. -->
-          <button
-            v-if="inactiveCount"
-            type="button"
-            class="px-3 py-1.5 rounded-md text-xs md:text-sm font-medium bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
-            @click="showInactive"
-          >
-            Inactive ({{ inactiveCount }})
-          </button>
-          <NuxtLink
-            to="/employee-overview"
-            class="px-3 py-1.5 rounded-md text-xs md:text-sm font-medium bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
-          >
-            Employee Overview
-          </NuxtLink>
-          <button
-            type="button"
-            :disabled="listLoading || !!listError"
-            :title="listError ? `Employees didn't load — Retry first` : undefined"
-            class="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-xs md:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-            @click="openForm(null)"
-          >
-            + Add Employee
-          </button>
-        </div>
+<template>
+  <section aria-labelledby="employees-title">
+    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+      <h2 id="employees-title" class="text-base font-semibold text-gray-900">Employees<template v-if="!listLoading && !listError"> ({{ activeCount }})</template></h2>
+      <div class="flex flex-wrap gap-2">
+        <!-- Deactivated people are kept in their own list at the bottom; this finds it. -->
+        <button v-if="inactiveCount" type="button" class="btn-line" @click="showInactive">Inactive ({{ inactiveCount }})</button>
+        <button type="button" :disabled="listLoading || !!listError" class="btn-main" @click="openForm(null)">Add employee</button>
       </div>
     </div>
 
@@ -80,98 +34,91 @@
          dropdown never renders before its options), its failure, or an empty team.
          load() only runs then, so once there is a list nothing here replaces it — a
          failed save or refetch leaves it on screen. -->
-    <div v-if="listLoading || !employees.length" class="card text-center py-6 text-sm">
-      <p v-if="listLoading" class="text-gray-600">Loading employees…</p>
-      <div v-else-if="listError" role="alert" class="space-y-2">
-        <p class="text-red-700">Couldn't load employees: {{ listError }}</p>
-        <button
-          type="button"
-          class="px-3 py-1.5 rounded-md border border-red-300 bg-white text-red-700 hover:bg-red-50 text-xs md:text-sm"
-          @click="load"
-        >Retry</button>
-      </div>
-      <p v-else class="text-gray-500">No employees yet — add one with “+ Add Employee”.</p>
-    </div>
+    <UiLoadState v-if="listLoading || (!employees.length && listError)" :state="listLoading ? 'loading' : 'error'" :message="`Couldn't load the employees: ${listError}`" @retry="load" />
+    <p v-else-if="!employees.length" class="panel px-4 py-6 text-center text-sm text-gray-600">Nobody yet. Add your first employee.</p>
 
     <template v-else>
-      <div class="card">
-        <!-- A part that didn't load: say so above the matrix and keep the rest usable. -->
-        <div
-          v-if="trainingError"
-          role="alert"
-          class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
-          <span>Couldn't load training — the boxes stay off until it loads. <span class="text-red-600">({{ trainingError }})</span></span>
-          <button
-            type="button"
-            :disabled="retryingTraining"
-            class="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-            @click="retryTraining"
-          >{{ retryingTraining ? 'Loading…' : 'Retry' }}</button>
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="w-full sm:w-64">
+          <label :for="`${uid}-search`" class="sr-only">Find an employee by name or UPI</label>
+          <input :id="`${uid}-search`" v-model="searchQuery" type="search" placeholder="Find a name or UPI" autocomplete="off" class="field" />
         </div>
-
-        <div
-          v-if="shiftsLoadError"
-          role="alert"
-          class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
-          <span>Couldn't load shifts — the shift dropdowns stay off until they load. <span class="text-red-600">({{ shiftsLoadError }})</span></span>
-          <button
-            type="button"
-            :disabled="retryingShifts"
-            class="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-            @click="retryShifts"
-          >{{ retryingShifts ? 'Loading…' : 'Retry' }}</button>
+        <div class="w-full sm:w-56">
+          <label :for="`${uid}-job`" class="sr-only">Show who is trained on a job</label>
+          <select :id="`${uid}-job`" v-model="jobFilter" :disabled="!trainingReady" class="field">
+            <option value="">Trained on any job</option>
+            <option v-for="jf in gridJobs" :key="jf.id" :value="jf.id">Trained on {{ jf.name }}</option>
+          </select>
         </div>
+        <!-- Employees, contractors or both (employees.is_contractor, migration 036). -->
+        <UiSegments v-if="hasContractors" v-model="workerFilter" label="Show" :options="WORKER_FILTERS" />
+      </div>
 
-        <p v-if="leavesError" role="alert" class="mb-3 text-xs text-amber-800">
-          Couldn't load who's on leave, so the leave badges are missing ({{ leavesError }}).
-          <button type="button" class="font-medium underline" @click="loadLeaves">Retry</button>
-        </p>
+      <!-- A part that didn't load: say so above the list and keep the rest usable. -->
+      <UiLoadState v-if="trainingError" class="mb-3" :state="retryingTraining ? 'loading' : 'error'" :message="`Couldn't load the training, so it can't be changed yet: ${trainingError}`" @retry="retryTraining" />
+      <UiLoadState v-if="shiftsLoadError" class="mb-3" :state="retryingShifts ? 'loading' : 'error'" :message="`Couldn't load the shifts, so they can't be changed yet: ${shiftsLoadError}`" @retry="retryShifts" />
+      <UiLoadState v-if="leavesError" class="mb-3" state="error" :message="`Couldn't load who is on leave: ${leavesError}`" @retry="loadLeaves" />
 
-        <p v-if="noMatches" class="text-center py-6 text-gray-500 text-sm">No employees match '{{ searchQuery.trim() }}'</p>
-        <p v-else-if="!activeShown.length" class="text-center py-6 text-gray-500 text-sm">
-          {{ query ? `No active employees match '${searchQuery.trim()}' — see Inactive employees below.` : 'No active employees. Reactivate someone below, or add one.' }}
-        </p>
+      <p v-if="!activeShown.length" class="panel px-4 py-6 text-center text-sm text-gray-600">
+        {{ inactiveShown.length && filtering ? 'Nobody active matches. See Inactive below.' : filtering ? 'Nobody matches.' : 'Nobody active. Reactivate someone below, or add one.' }}
+      </p>
+      <ul v-else class="panel divide-y divide-gray-200">
+        <li v-for="employee in activeShown" :key="employee.id" :data-employee-id="employee.id">
+          <div class="flex items-center gap-3 px-4 py-2">
+            <div class="grid min-w-0 flex-1 items-center gap-x-4 md:grid-cols-[minmax(0,5fr)_minmax(0,3fr)_minmax(0,2fr)]">
+              <p class="flex flex-wrap items-center gap-x-2">
+                <NuxtLink :to="{ path: '/employee-overview', query: { employee: employee.id } }" class="link text-[15px] !font-semibold">{{ fullName(employee) }}</NuxtLink>
+                <span v-if="employee.upi" class="text-[13px] tabular-nums text-gray-600">UPI {{ employee.upi }}</span>
+                <UiBadge v-if="employee.is_contractor">Contractor</UiBadge>
+                <UiBadge v-if="leaveByEmployee.get(employee.id)" :tone="leaveState(leaveByEmployee.get(employee.id)!, today) === 'current' ? 'info' : 'none'">{{ leaveBadge(leaveByEmployee.get(employee.id)!, today) }}</UiBadge>
+              </p>
+              <p class="text-sm text-gray-900">{{ shiftName(employee.id) }}</p>
+              <p class="text-sm tabular-nums text-gray-900">{{ trainingOpen(employee.id) ? `${trainedCount(employee.id)} of ${gridJobs.length} jobs` : '…' }}</p>
+              <!-- Closed, a save that failed still has to be seen. -->
+              <p v-if="!opened.has(employee.id) && busyReason(employee.id)" class="text-[13px] text-red-800 md:col-span-3">{{ busyReason(employee.id) }}</p>
+            </div>
+            <button type="button" class="btn-line w-20 !px-0" :aria-expanded="opened.has(employee.id)" :aria-label="`${opened.has(employee.id) ? 'Close' : 'Change'} ${fullName(employee)}`" @click="toggleOpen(employee.id)">{{ opened.has(employee.id) ? 'Close' : 'Change' }}</button>
+          </div>
 
-        <div class="space-y-2.5">
-          <div
-            v-for="employee in activeShown"
-            :key="employee.id"
-            :data-employee-id="employee.id"
-            class="border-b border-gray-200 pb-2 last:border-b-0"
-          >
-            <div class="flex flex-wrap justify-between items-start gap-2 mb-2">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <div class="flex items-center space-x-1.5">
-                  <h3 class="text-sm md:text-base font-semibold text-gray-800">{{ fullName(employee) }}</h3>
-                  <span v-if="employee.upi" class="text-xs text-gray-400 tabular-nums" title="UPI">#{{ employee.upi }}</span>
-                  <span v-if="employee.is_contractor" class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">Contractor</span>
-                  <span
-                    v-if="leaveByEmployee.get(employee.id)"
-                    class="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                    :class="leaveState(leaveByEmployee.get(employee.id)!, today) === 'current' ? 'bg-violet-100 text-violet-800' : 'bg-gray-100 text-gray-600'"
-                  >{{ leaveBadge(leaveByEmployee.get(employee.id)!, today) }}</span>
-                </div>
+          <div v-if="opened.has(employee.id)" class="border-t border-gray-200 bg-gray-50 px-4 pb-3 pt-2">
+            <!-- Each tick saves that one change. -->
+            <fieldset>
+              <legend class="flex flex-wrap items-center gap-x-3 text-[13px] font-semibold text-gray-700">Trained on
+                  <UiSaveStatus
+                    :state="trainingSaves.stateOf(employee.id)"
+                    :message="trainingSaves.messageOf(employee.id)"
+                    :label="`Training for ${fullName(employee)}`"
+                    :retryable="trainingSaves.retryableOf(employee.id)"
+                    undoable
+                    @retry="trainingSaves.retry(employee.id)"
+                    @undo="trainingSaves.undo(employee.id)"
+                  />
+              </legend>
+              <div class="grid grid-cols-2 gap-x-1 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                <UiCheck
+                  v-for="jobFunction in gridJobs"
+                  :key="jobFunction.id"
+                  :data-employee-id="employee.id"
+                  :data-job-function-id="jobFunction.id"
+                  :aria-label="`${jobFunction.name} training for ${fullName(employee)}`"
+                  :model-value="isTrained(employee.id, jobFunction)"
+                  :disabled="!trainingOpen(employee.id)"
+                  @update:model-value="(on: boolean) => onTrainingChange(employee.id, jobFunction, on)"
+                >
+                  <span class="flex gap-1.5"><span class="mt-1 h-3 w-3 shrink-0 rounded-sm border border-gray-300" :style="{ backgroundColor: jobFunction.color_code }" aria-hidden="true"></span><span class="min-w-0 break-words">{{ jobFunction.name }}</span></span>
+                </UiCheck>
+              </div>
+            </fieldset>
 
-                <!-- Shift: saves on pick. Stays enabled while saving — the newest pick wins. -->
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <label :for="`${uid}-shift-${employee.id}`" class="text-xs md:text-sm text-gray-600">Shift:</label>
-                  <select
-                    :id="`${uid}-shift-${employee.id}`"
-                    :value="shiftBoxes.draftOf(employee.id) ?? ''"
-                    :disabled="!!shiftsLoadError"
-                    :title="shiftsLoadError ? `Shifts didn't load — use Retry above` : undefined"
-                    class="text-xs md:text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
-                    @change="onShiftChange(employee.id, $event)"
-                  >
+            <div class="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <!-- Shift: saves on pick. Stays enabled while saving — the newest pick wins. -->
+              <div>
+                <label :for="`${uid}-shift-${employee.id}`" class="field-label">Shift</label>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select :id="`${uid}-shift-${employee.id}`" :value="shiftBoxes.draftOf(employee.id) ?? ''" :disabled="!!shiftsLoadError" class="field !w-56" @change="onShiftChange(employee.id, $event)">
                     <option value="">No shift</option>
-                    <option v-if="offListShifts[employee.id]" :value="offListShifts[employee.id]?.id" disabled>
-                      {{ offListShifts[employee.id]?.name }}
-                    </option>
-                    <option v-for="shift in activeShifts" :key="shift.id" :value="shift.id">
-                      {{ shift.name }}
-                    </option>
+                    <option v-if="offListShifts[employee.id]" :value="offListShifts[employee.id]?.id" disabled>{{ offListShifts[employee.id]?.name }}</option>
+                    <option v-for="shift in activeShifts" :key="shift.id" :value="shift.id">{{ shift.name }}</option>
                   </select>
                   <UiSaveStatus
                     :state="shiftBoxes.stateOf(employee.id)"
@@ -184,340 +131,114 @@
                   />
                 </div>
               </div>
-
-              <div class="flex flex-wrap items-center gap-1.5">
-                <UiSaveStatus
-                  :state="trainingSaves.stateOf(employee.id)"
-                  :message="trainingSaves.messageOf(employee.id)"
-                  :label="`Training for ${fullName(employee)}`"
-                  :retryable="trainingSaves.retryableOf(employee.id)"
-                  undoable
-                  @retry="trainingSaves.retry(employee.id)"
-                  @undo="trainingSaves.undo(employee.id)"
-                />
-                <NuxtLink
-                  :to="{ path: '/employee-overview', query: { employee: employee.id } }"
-                  class="px-2.5 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 transition text-xs md:text-sm"
-                  title="Open this employee's overview"
-                >
-                  Overview
-                </NuxtLink>
+              <div class="flex flex-wrap items-center gap-x-5 text-sm sm:min-h-[36px]">
+                <button type="button" class="link" :aria-label="`Edit ${fullName(employee)}`" @click="openForm(employee)">Edit details</button>
                 <!-- Supervisors set leaves; a Team Lead can open one that exists, read-only. -->
-                <button
-                  v-if="canSetLeave || leaveByEmployee.get(employee.id)"
-                  type="button"
-                  class="px-2.5 py-1 bg-violet-50 text-violet-700 rounded hover:bg-violet-100 transition text-xs md:text-sm"
-                  :title="`Leave of absence for ${fullName(employee)}`"
-                  @click="openLeave(employee)"
-                >
-                  Leave
-                </button>
-                <button
-                  type="button"
-                  class="px-2.5 py-1 bg-blue-100 text-blue-600 rounded hover:bg-blue-200 transition text-xs md:text-sm"
-                  @click="openForm(employee)"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  :disabled="!!busyReason(employee.id)"
-                  :title="busyReason(employee.id) || undefined"
-                  class="px-2.5 py-1 bg-red-100 text-red-600 rounded hover:bg-red-200 transition text-xs md:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                  @click="openDelete(employee)"
-                >
-                  Delete
-                </button>
+                <button v-if="canSetLeave || leaveByEmployee.get(employee.id)" type="button" class="link" :aria-label="`Leave of absence for ${fullName(employee)}`" @click="openLeave(employee)">Leave of absence</button>
+                <button type="button" class="link" :disabled="!!busyReason(employee.id)" :aria-label="`Delete ${fullName(employee)}`" @click="openDelete(employee)">Delete</button>
               </div>
             </div>
-
-            <!-- Training boxes: each click saves that one change. -->
-            <div class="grid grid-cols-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-9 gap-1.5">
-              <label
-                v-for="jobFunction in gridJobs"
-                :key="jobFunction.id"
-                class="flex items-center space-x-1 p-1 rounded text-[11px] md:text-xs transition-colors"
-                :class="trainingOpen(employee.id) ? 'cursor-pointer hover:bg-gray-50' : 'cursor-not-allowed opacity-60'"
-              >
-                <input
-                  type="checkbox"
-                  :data-employee-id="employee.id"
-                  :data-job-function-id="jobFunction.id"
-                  :aria-label="`${jobFunction.name} training for ${fullName(employee)}`"
-                  :checked="isTrained(employee.id, jobFunction)"
-                  :disabled="!trainingOpen(employee.id)"
-                  class="w-3 h-3 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                  @change="onTrainingChange(employee.id, jobFunction, $event)"
-                />
-                <span
-                  class="w-2.5 h-2.5 shrink-0 rounded border border-gray-300"
-                  :style="{ backgroundColor: jobFunction.color_code }"
-                  aria-hidden="true"
-                ></span>
-                <span class="text-[11px] md:text-xs text-gray-700 truncate">{{ jobFunction.name }}</span>
-              </label>
-            </div>
           </div>
-        </div>
+        </li>
+      </ul>
+      <button v-if="activeShown.length > 1" type="button" class="link mt-2 text-sm" @click="toggleAll">{{ allOpen ? 'Close everyone' : 'Open everyone' }}</button>
 
-        <!-- Help line -->
-        <div class="mt-3 pt-3 border-t border-gray-200 text-xs md:text-sm">
-          <div class="flex items-center justify-center text-gray-500">
-            <span class="inline-flex items-center">
-              <svg class="w-3.5 h-3.5 mr-1 text-blue-500" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                <path fill-rule="evenodd" d="M4 4a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2H4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"></path>
-              </svg>
-              Tick a box to add that training, untick to remove it — each change saves as soon as you click.
-            </span>
-          </div>
+      <!-- Inactive employees: kept, with their history. -->
+      <section v-if="inactiveShown.length" ref="inactiveCard" class="mt-6 scroll-mt-4" aria-labelledby="inactive-title">
+        <div class="mb-2 flex items-center justify-between gap-3">
+          <h2 id="inactive-title" class="text-base font-semibold text-gray-900">Inactive ({{ inactiveShown.length }})</h2>
+          <button type="button" class="link text-sm" :aria-expanded="inactiveOpen" :aria-controls="`${uid}-inactive`" @click="inactiveOpen = !inactiveOpen">{{ inactiveOpen ? 'Hide' : 'Show' }}</button>
         </div>
-      </div>
-
-      <!-- Inactive employees: kept (with their history) but out of the matrix. -->
-      <div v-if="inactiveShown.length" ref="inactiveCard" class="card mt-3">
-        <button
-          type="button"
-          :aria-expanded="inactiveOpen"
-          :aria-controls="`${uid}-inactive`"
-          class="flex w-full items-center justify-between text-left text-sm md:text-base font-semibold text-gray-700"
-          @click="inactiveOpen = !inactiveOpen"
-        >
-          <span>Inactive employees ({{ inactiveShown.length }})</span>
-          <svg
-            class="h-4 w-4 text-gray-500 transition-transform"
-            :class="inactiveOpen ? 'rotate-180' : ''"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-          </svg>
-        </button>
-        <ul v-show="inactiveOpen" :id="`${uid}-inactive`" class="mt-3 divide-y divide-gray-100">
-          <li
-            v-for="employee in inactiveShown"
-            :key="employee.id"
-            :data-employee-id="employee.id"
-            class="flex flex-wrap items-center justify-between gap-2 py-2"
-          >
-            <div class="flex items-center gap-2 text-gray-500">
-              <span class="text-sm font-medium">{{ fullName(employee) }}</span>
-              <span v-if="employee.upi" class="text-xs text-gray-400 tabular-nums" title="UPI">#{{ employee.upi }}</span>
-              <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Inactive</span>
-              <span v-if="employee.is_contractor" class="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">Contractor</span>
-              <span v-if="employee.left_on" class="text-xs text-gray-500">
-                Left {{ leaveDay(employee.left_on, true) }} · {{ separationReasonLabel(employee.left_reason) }}
-              </span>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <NuxtLink
-                :to="{ path: '/employee-overview', query: { employee: employee.id } }"
-                class="px-2.5 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 transition text-xs md:text-sm"
-                title="Open this employee's overview"
-              >
-                Overview
-              </NuxtLink>
-              <button
-                type="button"
-                :disabled="reactivating.has(employee.id)"
-                class="px-2.5 py-1 bg-emerald-100 text-emerald-700 rounded hover:bg-emerald-200 transition text-xs md:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                @click="reactivate(employee)"
-              >
-                {{ reactivating.has(employee.id) ? 'Reactivating…' : 'Reactivate' }}
-              </button>
-              <button
-                type="button"
-                class="px-2.5 py-1 bg-blue-100 text-blue-600 rounded hover:bg-blue-200 transition text-xs md:text-sm"
-                @click="openForm(employee)"
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                :disabled="!!busyReason(employee.id)"
-                :title="busyReason(employee.id) || undefined"
-                class="px-2.5 py-1 bg-red-100 text-red-600 rounded hover:bg-red-200 transition text-xs md:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                @click="openDelete(employee)"
-              >
-                Delete
-              </button>
+        <ul v-show="inactiveOpen" :id="`${uid}-inactive`" class="panel divide-y divide-gray-200">
+          <li v-for="employee in inactiveShown" :key="employee.id" :data-employee-id="employee.id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
+            <p class="flex flex-wrap items-center gap-x-2">
+              <NuxtLink :to="{ path: '/employee-overview', query: { employee: employee.id } }" class="link text-[15px] !font-semibold">{{ fullName(employee) }}</NuxtLink>
+              <span v-if="employee.upi" class="text-[13px] tabular-nums text-gray-600">UPI {{ employee.upi }}</span>
+              <UiBadge v-if="employee.is_contractor">Contractor</UiBadge>
+              <span v-if="employee.left_on" class="text-[13px] text-gray-600">Left {{ leaveDay(employee.left_on, true) }}: {{ separationReasonLabel(employee.left_reason) }}</span>
+            </p>
+            <div class="flex flex-wrap items-center gap-x-5 text-sm">
+              <button type="button" class="link" :disabled="reactivating.has(employee.id)" :aria-label="`Reactivate ${fullName(employee)}`" @click="reactivate(employee)">{{ reactivating.has(employee.id) ? 'Reactivating…' : 'Reactivate' }}</button>
+              <button type="button" class="link" :aria-label="`Edit ${fullName(employee)}`" @click="openForm(employee)">Edit details</button>
+              <button type="button" class="link" :disabled="!!busyReason(employee.id)" :aria-label="`Delete ${fullName(employee)}`" @click="openDelete(employee)">Delete</button>
             </div>
           </li>
         </ul>
-      </div>
+      </section>
     </template>
 
-    <!-- Add / Edit employee -->
-    <UiModal
-      v-if="formOpen"
-      :title="editing ? 'Edit Employee' : 'Add Employee'"
-      :busy="formSaving"
-      @close="closeForm"
-    >
-      <form :id="`${uid}-form`" class="space-y-4" novalidate @submit.prevent="submitForm">
-        <div>
-          <label :for="`${uid}-first`" class="block text-sm font-medium text-gray-700 mb-1">First name</label>
-          <input
-            :id="`${uid}-first`"
-            v-model="form.first_name"
-            type="text"
-            required
-            maxlength="100"
-            autocomplete="off"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div>
-          <label :for="`${uid}-last`" class="block text-sm font-medium text-gray-700 mb-1">Last name</label>
-          <input
-            :id="`${uid}-last`"
-            v-model="form.last_name"
-            type="text"
-            required
-            maxlength="100"
-            autocomplete="off"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div>
-          <label :for="`${uid}-upi`" class="block text-sm font-medium text-gray-700 mb-1">UPI</label>
-          <input
-            :id="`${uid}-upi`"
-            v-model="form.upi"
-            type="text"
-            inputmode="numeric"
-            maxlength="20"
-            autocomplete="off"
-            placeholder="Numbers only"
-            :aria-describedby="`${uid}-upi-help`"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <span :id="`${uid}-upi-help`" class="block text-xs text-gray-500 mt-1">The employee types this at the kiosk to check their own requests. Leave blank if they don't have one.</span>
-        </div>
-
-        <div>
-          <label :for="`${uid}-start`" class="block text-sm font-medium text-gray-700 mb-1">Start date</label>
-          <input
-            :id="`${uid}-start`"
-            v-model="form.start_date"
-            type="date"
-            :aria-describedby="`${uid}-start-help`"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <span :id="`${uid}-start-help`" class="block text-xs text-gray-500 mt-1">Their first day on this team. Site Metrics uses it for headcount and for people who leave in their first 90 days.</span>
-        </div>
-
-        <div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2">
-          <label class="flex items-start gap-2 text-sm text-gray-800">
-            <input v-model="form.is_contractor" type="checkbox" class="mt-0.5 h-4 w-4" :aria-describedby="`${uid}-contractor-help`" />
-            <span>
-              <span class="font-medium">Contractor</span>
-              <span :id="`${uid}-contractor-help`" class="mt-0.5 block text-xs text-gray-500">
-                Works here through a staffing agency rather than being employed directly. Leave unticked for employees.
-              </span>
-            </span>
-          </label>
-          <!-- A contractor hired on: Site Metrics counts them as a contractor until this day. -->
-          <div v-if="converting" class="mt-2 pl-6">
-            <label :for="`${uid}-converted`" class="block text-sm font-medium text-gray-700 mb-1">Became an employee on</label>
-            <input
-              :id="`${uid}-converted`"
-              v-model="convertedOn"
-              type="date"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+    <!-- Add / Edit -->
+    <UiModal v-if="formOpen" :title="editing ? `Edit ${fullName(editing)}` : 'Add an employee'" :busy="formSaving" @close="closeForm">
+      <form :id="`${uid}-form`" class="space-y-3" novalidate @submit.prevent="submitForm">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label :for="`${uid}-first`" class="field-label">First name</label>
+            <input :id="`${uid}-first`" v-model="form.first_name" type="text" required maxlength="100" autocomplete="off" class="field" />
+          </div>
+          <div>
+            <label :for="`${uid}-last`" class="field-label">Last name</label>
+            <input :id="`${uid}-last`" v-model="form.last_name" type="text" required maxlength="100" autocomplete="off" class="field" />
           </div>
         </div>
-
-        <div class="flex items-center">
-          <input
-            :id="`${uid}-active`"
-            v-model="form.is_active"
-            type="checkbox"
-            class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-          />
-          <label :for="`${uid}-active`" class="ml-2 block text-sm text-gray-700">Active</label>
+        <div>
+          <label :for="`${uid}-upi`" class="field-label">UPI, if they have one</label>
+          <input :id="`${uid}-upi`" v-model="form.upi" type="text" inputmode="numeric" maxlength="20" autocomplete="off" :aria-describedby="`${uid}-upi-help`" class="field" />
+          <p :id="`${uid}-upi-help`" class="mt-1 text-[13px] text-gray-600">Numbers only. They type it on the kiosk to see their requests.</p>
         </div>
-        <p v-if="editing" class="-mt-3 pl-6 text-xs text-gray-500">
-          Untick only when someone has left the team: they move to Inactive employees, out of the schedule.
-          For time away, use <strong>Leave</strong> instead — it has dates and ends on its own.
-        </p>
+        <div>
+          <label :for="`${uid}-start`" class="field-label">First day on this team</label>
+          <input :id="`${uid}-start`" v-model="form.start_date" type="date" class="field" />
+        </div>
+        <div>
+          <UiCheck v-model="form.is_contractor" label="Contractor" hint="Works here through a staffing agency." />
+          <!-- A contractor hired on: Site Metrics counts them as a contractor until this day. -->
+          <div v-if="converting" class="pl-[30px]">
+            <label :for="`${uid}-converted`" class="field-label">Became an employee on</label>
+            <input :id="`${uid}-converted`" v-model="convertedOn" type="date" class="field" />
+          </div>
+          <UiCheck v-model="form.is_active" label="Active" :hint="editing ? 'Untick when someone has left the team.' : ''" />
+        </div>
 
         <!-- Unticking Active on someone active: what deactivating leaves behind, before Save. -->
-        <div v-if="deactivating" class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <div v-if="deactivating" class="space-y-3 rounded-lg border border-orange-200 bg-orange-50 px-3 py-3 text-sm text-gray-900">
           <!-- Recorded with the deactivation (employee_separations, migration 036): Site Metrics' attrition. -->
-          <div class="mb-2 space-y-3 border-b border-amber-200 pb-3">
-            <p class="font-medium">{{ editing.first_name }} is leaving the team</p>
-            <div>
-              <label :for="`${uid}-last-day`" class="block text-sm font-medium text-gray-700 mb-1">Last day worked</label>
-              <input
-                :id="`${uid}-last-day`"
-                v-model="leaving.last_day"
-                type="date"
-                required
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <fieldset>
-              <legend class="text-sm font-medium text-gray-700 mb-1">Why are they leaving?</legend>
-              <label v-for="r in SEPARATION_REASONS" :key="r.key" class="flex min-h-[32px] items-center gap-2 text-gray-800">
-                <input v-model="leaving.reason" type="radio" :name="`${uid}-reason`" :value="r.key" class="h-4 w-4" />
-                {{ r.label }}
-              </label>
-            </fieldset>
-            <div>
-              <label :for="`${uid}-leaving-note`" class="block text-sm font-medium text-gray-700 mb-1">
-                Note <span class="font-normal text-gray-500">(optional)</span>
-              </label>
-              <textarea
-                :id="`${uid}-leaving-note`"
-                v-model="leaving.notes"
-                rows="2"
-                :maxlength="MAX_SEPARATION_NOTES"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              ></textarea>
-            </div>
+          <p class="font-semibold">{{ editing.first_name }} is leaving the team</p>
+          <p v-if="canSetLeave">Only away for a while? <button type="button" class="link" @click="leaveInstead">Set a leave instead</button></p>
+          <div>
+            <label :for="`${uid}-last-day`" class="field-label">Last day worked</label>
+            <input :id="`${uid}-last-day`" v-model="leaving.last_day" type="date" required class="field" />
           </div>
-          <p v-if="formUsage.loading">Checking what deactivating affects…</p>
-          <p v-else-if="formUsage.error">Couldn't check what deactivating affects ({{ formUsage.error }}). Deactivating keeps everything, so you can still save.</p>
+          <fieldset>
+            <legend class="field-label !mb-0">Why</legend>
+            <UiCheck v-for="r in SEPARATION_REASONS" :key="r.key" v-model="leaving.reason" type="radio" :name="`${uid}-reason`" :value="r.key" :label="r.label" />
+          </fieldset>
+          <div>
+            <label :for="`${uid}-leaving-note`" class="field-label">Note, if you like</label>
+            <textarea :id="`${uid}-leaving-note`" v-model="leaving.notes" rows="2" :maxlength="MAX_SEPARATION_NOTES" class="field"></textarea>
+          </div>
+          <p v-if="formUsage.loading" class="text-gray-600">Checking what this affects…</p>
+          <p v-else-if="formUsage.error">Couldn't check what this affects ({{ formUsage.error }}). Nothing is erased, so you can still save.</p>
           <template v-else>
-            <p class="font-medium">If you deactivate {{ fullName(editing) }}:</p>
-            <ul v-if="formUsage.notes.length" class="mt-1 list-disc space-y-0.5 pl-5">
-              <li v-for="(note, i) in formUsage.notes" :key="i">{{ note }}</li>
-            </ul>
-            <p v-else class="mt-1">Everything is kept, and you can reactivate them later.</p>
-            <template v-if="formUsage.blockers.length">
-              <p class="mt-2 font-medium text-red-700">Can't deactivate yet:</p>
-              <ul class="mt-1 list-disc space-y-0.5 pl-5 text-red-700">
-                <li v-for="(blocker, i) in formUsage.blockers" :key="i">{{ blocker }}</li>
-              </ul>
-            </template>
+            <div v-if="formUsage.notes.length">
+              <p class="font-medium">What happens:</p>
+              <ul class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="(note, i) in formUsage.notes" :key="i">{{ note }}</li></ul>
+            </div>
+            <p v-else>Everything is kept. You can reactivate them later.</p>
+            <div v-if="formUsage.blockers.length" class="text-red-800">
+              <p class="font-medium">They can't be deactivated yet:</p>
+              <ul class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="(blocker, i) in formUsage.blockers" :key="i">{{ blocker }}</li></ul>
+            </div>
           </template>
-          <p v-if="busyReason(editing.id)" class="mt-2 font-medium text-red-700">{{ busyReason(editing.id) }} — deactivating waits until it's done.</p>
-          <p v-if="canSetLeave" class="mt-2 border-t border-amber-200 pt-2">
-            Going on leave rather than leaving the team?
-            <button type="button" class="font-medium underline" @click="leaveInstead">Set a leave instead</button>
-          </p>
+          <p v-if="busyReason(editing.id)" class="font-medium text-red-800">{{ busyReason(editing.id) }}</p>
         </div>
 
-        <p v-if="formError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ formError }}</p>
+        <p v-if="formError" role="alert" class="form-error">{{ formError }}</p>
       </form>
 
       <template #footer>
-        <button
-          type="button"
-          :disabled="formSaving"
-          class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          @click="closeForm"
-        >Cancel</button>
-        <button
-          type="submit"
-          :form="`${uid}-form`"
-          :disabled="!canSubmit"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ formSaving ? 'Saving…' : editing ? 'Save' : 'Add Employee' }}</button>
+        <span v-if="deactivating && !leaving.reason" class="mr-auto self-center text-[13px] text-gray-600">Pick why first</span>
+        <button type="button" :disabled="formSaving" class="btn-line" @click="closeForm">Cancel</button>
+        <button type="submit" :form="`${uid}-form`" :disabled="!canSubmit" class="btn-main">{{ formSaving ? 'Saving…' : editing ? 'Save' : 'Add employee' }}</button>
       </template>
     </UiModal>
 
@@ -525,70 +246,52 @@
     <UiConfirmDialog
       v-if="del.employee"
       :title="`Delete ${fullName(del.employee)}?`"
-      message="Deleting is permanent — it can't be undone."
+      message="This can't be undone."
       :loading="del.loading"
-      confirm-label="Delete permanently"
-      :busy-label="del.busy === 'delete' ? 'Deleting…' : 'Delete permanently'"
+      confirm-label="Delete for good"
+      :busy-label="del.busy === 'delete' ? 'Deleting…' : 'Delete for good'"
       danger
       :confirm-disabled="!del.usage || del.usage.blockers.length > 0 || !!busyReason(del.employee.id)"
       :secondary-label="del.employee.is_active ? (del.busy === 'deactivate' ? 'Deactivating…' : 'Deactivate instead') : undefined"
       :secondary-disabled="!!deactivateRefusal"
-      :secondary-disabled-reason="deactivateRefusal || undefined"
       :busy="!!del.busy"
-      :error="del.error || (del.loadError ? `Couldn't check what deleting would erase (${del.loadError}), so Delete stays off. Close and try again.` : '')"
+      :error="del.error || (del.loadError ? `Couldn't check what this would erase, so Delete stays off (${del.loadError}). Close this and try again.` : '')"
       @confirm="confirmDelete"
       @secondary="deactivateInstead"
       @cancel="closeDelete"
     >
-      <div v-if="del.usage && !del.loading" class="mt-3 space-y-3 text-sm text-gray-700">
-        <div>
-          <p class="font-medium text-gray-900">Delete permanently erases:</p>
-          <ul v-if="del.usage.erases.length" class="mt-1 list-disc space-y-0.5 pl-5">
-            <li v-for="(l, i) in del.usage.erases" :key="i">{{ line(l) }}</li>
-          </ul>
-          <p v-else class="mt-1">Nothing else — they have nothing else on record.</p>
+      <div v-if="del.usage && !del.loading" class="mt-3 space-y-3 text-sm text-gray-900">
+        <div v-if="del.usage.blockers.length" class="text-red-800">
+          <p class="font-medium">They can't be deleted:</p>
+          <ul class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="(l, i) in del.usage.blockers" :key="i">{{ line(l) }}</li></ul>
         </div>
-        <div v-if="del.usage.changes.length">
-          <p class="font-medium text-gray-900">It also changes:</p>
-          <ul class="mt-1 list-disc space-y-0.5 pl-5">
-            <li v-for="(l, i) in del.usage.changes" :key="i">{{ line(l) }}</li>
-          </ul>
-        </div>
-        <div v-if="del.usage.blockers.length" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-red-700">
-          <p class="font-medium">Can't delete permanently:</p>
-          <ul class="mt-1 list-disc space-y-0.5 pl-5">
-            <li v-for="(l, i) in del.usage.blockers" :key="i">{{ line(l) }}</li>
-          </ul>
-          <p v-if="del.employee.is_active" class="mt-1">Deactivate them instead — that keeps everything.</p>
-        </div>
-        <div v-if="del.employee.is_active">
-          <p class="font-medium text-gray-900">If you deactivate instead:</p>
-          <ul v-if="del.usage.deactivate.notes.length" class="mt-1 list-disc space-y-0.5 pl-5">
-            <li v-for="(l, i) in del.usage.deactivate.notes" :key="i">{{ line(l) }}</li>
-          </ul>
-          <p v-else class="mt-1">Everything is kept, and you can reactivate them later.</p>
-          <template v-if="del.usage.deactivate.blockers.length">
-            <p class="mt-2 font-medium text-red-700">Can't deactivate yet:</p>
-            <ul class="mt-1 list-disc space-y-0.5 pl-5 text-red-700">
-              <li v-for="(l, i) in del.usage.deactivate.blockers" :key="i">{{ line(l) }}</li>
-            </ul>
-          </template>
+        <template v-else>
+          <div v-if="del.usage.erases.length">
+            <p class="font-medium">It erases:</p>
+            <ul class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="(l, i) in del.usage.erases" :key="i">{{ line(l) }}</li></ul>
+          </div>
+          <p v-else>Nothing else is on record for them.</p>
+          <div v-if="del.usage.changes.length">
+            <p class="font-medium">It changes:</p>
+            <ul class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="(l, i) in del.usage.changes" :key="i">{{ line(l) }}</li></ul>
+          </div>
+        </template>
+        <div v-if="del.employee.is_active" class="border-t border-gray-200 pt-3">
+          <p class="font-medium">Or deactivate them</p>
+          <p>Everything is kept, and you can reactivate them later.</p>
+          <ul v-if="del.usage.deactivate.notes.length" class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="(l, i) in del.usage.deactivate.notes" :key="i">{{ line(l) }}</li></ul>
+          <div v-if="del.usage.deactivate.blockers.length" class="mt-2 text-red-800">
+            <p class="font-medium">They can't be deactivated yet:</p>
+            <ul class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="(l, i) in del.usage.deactivate.blockers" :key="i">{{ line(l) }}</li></ul>
+          </div>
         </div>
       </div>
-      <p v-if="busyReason(del.employee.id)" class="mt-3 text-sm font-medium text-amber-800">
-        {{ busyReason(del.employee.id) }} — delete and deactivate wait until it's done.
-      </p>
+      <p v-if="busyReason(del.employee.id)" class="mt-3 text-sm font-medium text-orange-800">{{ busyReason(del.employee.id) }}</p>
     </UiConfirmDialog>
 
     <!-- Leave of absence -->
-    <TeamLeaveModal
-      v-if="leaveFor"
-      :employee="leaveFor"
-      :start-with-form="leaveStartForm"
-      @close="leaveFor = null"
-      @changed="onLeaveChanged"
-    />
-  </div>
+    <TeamLeaveModal v-if="leaveFor" :employee="leaveFor" :start-with-form="leaveStartForm" @close="leaveFor = null" @changed="onLeaveChanged" />
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -679,12 +382,12 @@ watch(employees, (list) => {
 const busyReason = (id: string): string => {
   const active = employees.value.find((e) => e.id === id)?.is_active !== false
   if (trainingSaves.pending(id)) {
-    if (trainingSaves.stateOf(id) !== 'error') return 'Still saving training…'
-    if (active) return "Training didn't save — Retry or Undo it first"
+    if (trainingSaves.stateOf(id) !== 'error') return 'Saving the training…'
+    if (active) return "Their training didn't save. Open them to try again or undo."
   }
   const shift = shiftBoxes.stateOf(id)
-  if (shift === 'saving') return 'Still saving the shift…'
-  if (shift === 'error' && active) return "The shift didn't save — Retry or Undo it first"
+  if (shift === 'saving') return 'Saving the shift…'
+  if (shift === 'error' && active) return "Their shift didn't save. Open them to try again or undo."
   return ''
 }
 
@@ -789,6 +492,13 @@ const offListShifts = computed(() => {
   return out
 })
 
+/** The shift a closed line shows: what's picked, even while it's saving. */
+const shiftName = (id: string) => {
+  const picked = shiftBoxes.draftOf(id)
+  if (!picked) return 'No shift'
+  return shifts.value.find((s) => s.id === picked && s.is_active)?.name ?? offListShifts.value[id]?.name ?? '…'
+}
+
 const onShiftChange = (id: string, e: Event) => {
   shiftBoxes.setDraft(id, (e.target as HTMLSelectElement).value)
   shiftBoxes.commit(id)
@@ -812,9 +522,8 @@ const isTrained = (employeeId: string, jf: any) => {
 
 const trainingOpen = (employeeId: string) => trainingReady.value && trainingSaves.loaded(employeeId)
 
-const onTrainingChange = (employeeId: string, jf: any, e: Event) => {
-  trainingSaves.toggle(employeeId, idsFor(jf), (e.target as HTMLInputElement).checked)
-}
+const onTrainingChange = (employeeId: string, jf: any, on: boolean) => trainingSaves.toggle(employeeId, idsFor(jf), on)
+const trainedCount = (employeeId: string) => gridJobs.value.filter((jf: any) => isTrained(employeeId, jf)).length
 
 // ── Search and the two lists ──────────────────────────────────────────────────
 
@@ -832,20 +541,41 @@ const matches = (e: any) => {
 }
 
 const WORKER_FILTERS = [
-  { key: '', label: 'All' },
+  { key: '', label: 'Everyone' },
   { key: 'employee', label: 'Employees' },
   { key: 'contractor', label: 'Contractors' },
-] as const
-const workerFilter = ref<(typeof WORKER_FILTERS)[number]['key']>('')
+]
+const workerFilter = ref('')
+const hasContractors = computed(() => !!workerFilter.value || employees.value.some((e) => e.is_contractor))
+
+// Who can do one job: with the ticks behind Change, they can't be read down the page.
+const jobFilter = ref('')
+const jobMatches = (e: any) => {
+  const jf = jobFilter.value && gridJobs.value.find((j: any) => j.id === jobFilter.value)
+  return !jf || isTrained(e.id, jf)
+}
 const workerMatches = (e: any) => !workerFilter.value || (workerFilter.value === 'contractor') === !!e.is_contractor
 
 // Someone with a save out or failed stays on screen whatever the search, so the
 // status and its Retry / Undo can't be filtered out of sight.
 const activeShown = computed(() =>
-  employees.value.filter((e) => e.is_active && ((matches(e) && workerMatches(e)) || !!busyReason(e.id)))
+  employees.value.filter((e) => e.is_active && ((matches(e) && workerMatches(e) && jobMatches(e)) || !!busyReason(e.id) || keptOpen(e.id)))
 )
-const inactiveShown = computed(() => employees.value.filter((e) => !e.is_active && matches(e) && workerMatches(e)))
-const noMatches = computed(() => !!query.value && !activeShown.value.length && !inactiveShown.value.length)
+const inactiveShown = computed(() => employees.value.filter((e) => !e.is_active && matches(e) && workerMatches(e) && jobMatches(e)))
+const filtering = computed(() => !!query.value || !!workerFilter.value || !!jobFilter.value)
+const activeCount = computed(() => employees.value.filter((e) => e.is_active).length)
+
+// ── Open lines ────────────────────────────────────────────────────────────────
+
+const opened = reactive(new Set<string>())
+const toggleOpen = (id: string) => { if (!opened.delete(id)) opened.add(id) }
+const allOpen = computed(() => activeShown.value.every((e) => opened.has(e.id)))
+const toggleAll = () => {
+  const close = allOpen.value
+  for (const e of activeShown.value) close ? opened.delete(e.id) : opened.add(e.id)
+}
+/** Unticking the very job the list is filtered by must not pull the line from under the finger. */
+const keptOpen = (id: string) => !!jobFilter.value && opened.has(id) && matches(employees.value.find((e) => e.id === id) ?? {})
 
 const inactiveOpen = ref(false)
 // A search that finds inactive people opens their section — a match hidden in a
@@ -858,14 +588,14 @@ watch(query, (q) => { if (q && inactiveShown.value.length) inactiveOpen.value = 
 const inactiveCount = computed(() => employees.value.filter((e) => !e.is_active).length)
 const inactiveCard = ref<HTMLElement | null>(null)
 const showInactive = async () => {
-  searchQuery.value = ''
+  searchQuery.value = jobFilter.value = workerFilter.value = ''
   inactiveOpen.value = true
   await nextTick()
   inactiveCard.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 const deactivatedMessage = (e: { first_name: string; last_name: string }) => {
   inactiveOpen.value = true
-  return `Deactivated ${fullName(e)}. They're under Inactive employees at the bottom of this page, where Reactivate brings them back.`
+  return `Deactivated ${fullName(e)}. They're under Inactive at the bottom of this page, where you can reactivate them.`
 }
 
 // ── Leave of absence ──────────────────────────────────────────────────────────
@@ -920,7 +650,7 @@ const reactivate = async (employee: any) => {
   const saved = await updateEmployee(employee.id, { is_active: true }, { refetch: false })
   reactivating.delete(employee.id)
   // Someone who left and came back keeps that history (server/utils/separations.ts).
-  if (saved) toast.success(`Reactivated ${fullName(saved)}${employee.left_on ? '. If they were rehired, set their new start date with Edit.' : ''}`)
+  if (saved) toast.success(`Reactivated ${fullName(saved)}${employee.left_on ? '. If they were hired again, set their new first day in Edit details.' : ''}`)
   else toast.error(`Couldn't reactivate ${fullName(employee)}: ${employeesError.value || 'unknown error'}`)
 }
 
@@ -935,7 +665,7 @@ const formOpen = ref(false)
 const editing = ref<any | null>(null)
 const form = reactive<EmployeeFields>(blankFields())
 /** The fields as the window opened with them: an edit sends only what differs. */
-const opened = ref<EmployeeFields>(blankFields())
+const before = ref<EmployeeFields>(blankFields())
 const formSaving = ref(false)
 const formError = ref('')
 const formUsage = reactive({ loading: false, notes: [] as string[], blockers: [] as string[], error: '' })
@@ -958,7 +688,7 @@ const openForm = (employee: any | null) => {
     : blankFields()
   editing.value = employee
   Object.assign(form, fields)
-  opened.value = { ...fields }
+  before.value = { ...fields }
   formError.value = ''
   formUsageSeq++
   Object.assign(formUsage, { loading: false, notes: [], blockers: [], error: '' })
@@ -974,9 +704,9 @@ const closeForm = () => {
 }
 
 /** Editing someone active, with the Active box now unticked. */
-const deactivating = computed(() => !!editing.value && opened.value.is_active && !form.is_active)
+const deactivating = computed(() => !!editing.value && before.value.is_active && !form.is_active)
 /** Editing a contractor, with the Contractor box now unticked. */
-const converting = computed(() => !!editing.value && opened.value.is_contractor && !form.is_contractor)
+const converting = computed(() => !!editing.value && before.value.is_contractor && !form.is_contractor)
 
 // Unticking Active shows what deactivating leaves behind before Save, not after.
 watch(deactivating, async (now) => {
@@ -1024,7 +754,7 @@ const submitForm = async () => {
   if (target) {
     // Only what changed in this window: an untouched Active box (or name) must not
     // overwrite a change someone else saved after it opened.
-    const was = opened.value
+    const was = before.value
     body = {}
     if (form.first_name !== was.first_name) body.first_name = first
     if (form.last_name !== was.last_name) body.last_name = last
