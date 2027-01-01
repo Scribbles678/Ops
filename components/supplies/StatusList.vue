@@ -52,7 +52,7 @@ const { outlook, settingsVersion, loadOutlook } = useSupplyData()
 const barWeeks = computed(() => outlook.value?.weeks_per_bar ?? DEFAULT_BAR_WEEKS)
 const weekDays = computed(() => outlook.value?.work_days.length ?? DEFAULT_WORK_DAYS.length)
 const help = computed(() => [
-  `Each bar is ${weeksText(barWeeks.value)} of stock (${barWeeks.value * weekDays.value} working days), so a full battery is ${weeksText(barWeeks.value * BATTERY_BARS)} or more. The supplies coordinator can change this in Settings.`,
+  `Each bar is ${weeksText(barWeeks.value)} of stock (${barWeeks.value * weekDays.value} working days), so a full battery is ${weeksText(barWeeks.value * BATTERY_BARS)} or more. A supervisor can change this in Settings.`,
   {
     lead: "The battery is what's on site now. An order counts once it's delivered.",
     items: [

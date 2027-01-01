@@ -4,7 +4,7 @@ import { teamToday } from '../../utils/teamTime'
 import { incomingMonth, isMonth } from '../../utils/supplyCalendar'
 
 /**
- * "What's coming in" for Team Leads and up on the Purchase requests page: one
+ * "What's coming in" for Team Leads (and Supervisors) on the Purchase requests page: one
  * month of deliveries due / overdue / received and purchase requests due or received, at
  * the site of the session's team. No counts, orders placed or prices. ?month=YYYY-MM.
  */

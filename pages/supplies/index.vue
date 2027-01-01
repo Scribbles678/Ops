@@ -37,9 +37,8 @@ import type { PageAction } from '~/components/ui/PageHeader.vue'
 
 /**
  * Supplies Management (docs/SUPPLIES.md) — one site's supplies, shared by every team at
- * the site. Open to the Supplies Coordinator and Super Admins
- * (requireSupplies); middleware/auth.global.ts keeps the coordinator here and sends other
- * leads to /purchase-requests. A View only
+ * the site. Open to the Supplies Coordinator, Supervisors and Super Admins
+ * (requireSupplies); the coordinator is kept here by middleware/auth.global.ts. A View only
  * account given this page sees all five tabs with nothing to press or type in (viewOnly).
  * Five tabs, ?tab=overview (the default) | count | orders | supplies | reports; a tab's
  * own views are ?view= (Orders: to-order | on-the-way | requests | history; Supplies:
@@ -56,7 +55,7 @@ const { requestsVersion } = useSupplyData()
 
 const actions = computed<PageAction[]>(() => [
   ...(state.value === 'ready' && !viewOnly.value ? [{ label: 'Settings', run: () => { settingsOpen.value = true } }] : []),
-  // A Super Admin asks the coordinator for things too; the coordinator doesn't ask themself.
+  // Supervisors ask the coordinator for things too; the coordinator doesn't ask themself.
   ...(state.value === 'ready' && canLead(user.value) ? [{ label: 'Request a purchase', run: () => { requestOpen.value = true } }] : []),
   ...(livesHere.value ? [{ label: 'My account', to: '/settings' }, { label: 'Log out', run: () => { loggingOut.value = true } }] : []),
 ])

@@ -54,8 +54,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo(homePath(user.value))
   }
 
-  // Supplies Management belongs to its coordinator. Anyone else who leads a team asks for what
-  // they need on Purchase requests, so an old bookmark goes there instead of to an error.
+  // Team Leads don't open Supplies Management: they ask for what they need on Purchase
+  // requests, so its address goes there instead of to an error.
   if (canLead(user.value) && viewPageAt(to.path) === 'supplies' && !canSeeSupplies(user.value)) {
     return navigateTo('/purchase-requests')
   }

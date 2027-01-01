@@ -1,6 +1,6 @@
 <!--
   The Supplies change log (docs/SUPPLIES.md), a view of the Reports tab: everything done in
-  Supplies at this site, newest first, by day, with who did it. Super Admins only. Read-only:
+  Supplies at this site, newest first, by day, with who did it. Supervisors and up. Read-only:
   nothing here can be edited or removed. GET /api/supply-log.
 -->
 <template>

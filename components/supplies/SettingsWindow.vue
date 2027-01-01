@@ -1,8 +1,8 @@
 <!--
   Supplies → Settings (docs/SUPPLIES.md): the site's weekly count day, the days it works and
-  the days it's closed, what one bar of the battery on Stock stands for, and the site's own
-  dropdown lists: units, categories and ways to order. Everything saves at once and goes into
-  the change log. Renaming a list entry renames it wherever it's used; one in
+  the days it's closed, and what one bar of the battery on Stock stands for (Supervisors and
+  up change them; the coordinator sees them), and the site's own dropdown lists: units, categories and ways to order. Everything saves at once
+  and goes into the change log. Renaming a list entry renames it wherever it's used; one in
   use can't be removed. Opened from the Supplies header, and from the supply and vendor
   windows (layer="top" there, so it sits above them).
 -->
@@ -10,40 +10,45 @@
   <UiModal title="Settings" size="lg" :layer="layer" :busy="!!busy" @close="emit('close')">
     <UiLoadState :state="state" :message="loadError" @retry="load" />
     <div v-if="state === 'ready' && settings" ref="body" class="space-y-5">
-      <div>
-        <label for="supply-count-day" class="field-label">Counts are due every</label>
-        <select id="supply-count-day" class="field sm:w-44" :value="site.draftOf('count_weekday')" @change="saveSite('count_weekday', ($event.target as HTMLSelectElement).value)">
-          <option v-for="i in WEEK" :key="i" :value="String(i)">{{ WEEKDAY_NAMES[i] }}</option>
-        </select>
-        <p class="mt-1 text-[13px] text-gray-600">The next count is due {{ dayLabel(settings.next_due_date) }}. One already started keeps its day.</p>
-        <UiSaveStatus v-if="site.stateOf('count_weekday') !== 'idle'" :state="site.stateOf('count_weekday')" :message="site.messageOf('count_weekday')" label="Count day" :retryable="site.retryableOf('count_weekday')" undoable @retry="site.retry('count_weekday')" @undo="site.undo('count_weekday')" />
-      </div>
-
-      <fieldset>
-        <legend class="field-label">The site works on</legend>
-        <div class="flex flex-wrap gap-1.5">
-          <label
-            v-for="i in WEEK"
-            :key="i"
-            class="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border px-2 text-sm font-medium focus-within:ring-2 focus-within:ring-blue-600 sm:min-h-[36px]"
-            :class="workDays.includes(i) ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-gray-400 bg-white text-gray-800'"
-          >
-            <input type="checkbox" class="h-4 w-4" :checked="workDays.includes(i)" @change="toggleWorkDay(i, $event.target as HTMLInputElement)" />
-            {{ WEEKDAY_NAMES[i]!.slice(0, 3) }}
-          </label>
+      <p v-if="!settings.can_edit" class="text-sm text-gray-700">
+        Counts are due every {{ settings.count_day }}, next on {{ dayLabel(settings.next_due_date) }}. The site works {{ workDayNames }}. Each battery bar on Stock is {{ weeksText(settings.weeks_per_bar) }} of stock. Only a supervisor can change these or the closed days.
+      </p>
+      <template v-else>
+        <div>
+          <label for="supply-count-day" class="field-label">Counts are due every</label>
+          <select id="supply-count-day" class="field sm:w-44" :value="site.draftOf('count_weekday')" @change="saveSite('count_weekday', ($event.target as HTMLSelectElement).value)">
+            <option v-for="i in WEEK" :key="i" :value="String(i)">{{ WEEKDAY_NAMES[i] }}</option>
+          </select>
+          <p class="mt-1 text-[13px] text-gray-600">The next count is due {{ dayLabel(settings.next_due_date) }}. One already started keeps its day.</p>
+          <UiSaveStatus v-if="site.stateOf('count_weekday') !== 'idle'" :state="site.stateOf('count_weekday')" :message="site.messageOf('count_weekday')" label="Count day" :retryable="site.retryableOf('count_weekday')" undoable @retry="site.retry('count_weekday')" @undo="site.undo('count_weekday')" />
         </div>
-        <p class="mt-1 text-[13px] text-gray-600">Supplies are only used on these days.</p>
-        <UiSaveStatus v-if="site.stateOf('work_days') !== 'idle'" :state="site.stateOf('work_days')" :message="site.messageOf('work_days')" label="Working days" :retryable="site.retryableOf('work_days')" undoable @retry="site.retry('work_days')" @undo="site.undo('work_days')" />
-      </fieldset>
 
-      <div>
-        <label for="supply-bar-weeks" class="field-label">Each battery bar on Stock is</label>
-        <select id="supply-bar-weeks" class="field sm:w-44" :value="site.draftOf('weeks_per_bar')" @change="saveSite('weeks_per_bar', ($event.target as HTMLSelectElement).value)">
-          <option v-for="n in BAR_WEEKS" :key="n" :value="String(n)">{{ capital(weeksText(n)) }}</option>
-        </select>
-        <p class="mt-1 text-[13px] text-gray-600">A full battery, {{ BATTERY_BARS }} bars, is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * BATTERY_BARS) }} of stock or more. Orange is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * LOW_BARS.orange) }} or less, red is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * LOW_BARS.red) }} or less.</p>
-        <UiSaveStatus v-if="site.stateOf('weeks_per_bar') !== 'idle'" :state="site.stateOf('weeks_per_bar')" :message="site.messageOf('weeks_per_bar')" label="Battery bar" :retryable="site.retryableOf('weeks_per_bar')" undoable @retry="site.retry('weeks_per_bar')" @undo="site.undo('weeks_per_bar')" />
-      </div>
+        <fieldset>
+          <legend class="field-label">The site works on</legend>
+          <div class="flex flex-wrap gap-1.5">
+            <label
+              v-for="i in WEEK"
+              :key="i"
+              class="flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border px-2 text-sm font-medium focus-within:ring-2 focus-within:ring-blue-600 sm:min-h-[36px]"
+              :class="workDays.includes(i) ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-gray-400 bg-white text-gray-800'"
+            >
+              <input type="checkbox" class="h-4 w-4" :checked="workDays.includes(i)" @change="toggleWorkDay(i, $event.target as HTMLInputElement)" />
+              {{ WEEKDAY_NAMES[i]!.slice(0, 3) }}
+            </label>
+          </div>
+          <p class="mt-1 text-[13px] text-gray-600">Supplies are only used on these days.</p>
+          <UiSaveStatus v-if="site.stateOf('work_days') !== 'idle'" :state="site.stateOf('work_days')" :message="site.messageOf('work_days')" label="Working days" :retryable="site.retryableOf('work_days')" undoable @retry="site.retry('work_days')" @undo="site.undo('work_days')" />
+        </fieldset>
+
+        <div>
+          <label for="supply-bar-weeks" class="field-label">Each battery bar on Stock is</label>
+          <select id="supply-bar-weeks" class="field sm:w-44" :value="site.draftOf('weeks_per_bar')" @change="saveSite('weeks_per_bar', ($event.target as HTMLSelectElement).value)">
+            <option v-for="n in BAR_WEEKS" :key="n" :value="String(n)">{{ capital(weeksText(n)) }}</option>
+          </select>
+          <p class="mt-1 text-[13px] text-gray-600">A full battery, {{ BATTERY_BARS }} bars, is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * BATTERY_BARS) }} of stock or more. Orange is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * LOW_BARS.orange) }} or less, red is {{ weeksText(Number(site.draftOf('weeks_per_bar')) * LOW_BARS.red) }} or less.</p>
+          <UiSaveStatus v-if="site.stateOf('weeks_per_bar') !== 'idle'" :state="site.stateOf('weeks_per_bar')" :message="site.messageOf('weeks_per_bar')" label="Battery bar" :retryable="site.retryableOf('weeks_per_bar')" undoable @retry="site.retry('weeks_per_bar')" @undo="site.undo('weeks_per_bar')" />
+        </div>
+      </template>
 
       <!-- The longer lists, one open at a time -->
       <div class="panel divide-y divide-gray-200 overflow-hidden">
@@ -59,11 +64,11 @@
             <ul v-if="settings.closed_days.length" class="mt-2 divide-y divide-gray-200">
               <li v-for="d in settings.closed_days" :key="d.day" class="flex items-center gap-3 py-1.5 text-sm">
                 <span class="min-w-0 flex-1 break-words text-gray-900">{{ closedLabel(d.day) }}<span class="block text-[13px] text-gray-600">{{ d.name }}</span></span>
-                <button type="button" class="link" :aria-label="`Remove ${d.name}, ${closedLabel(d.day)}`" @click="removeClosed(d)">{{ busy === d.day ? 'Removing…' : 'Remove' }}</button>
+                <button v-if="settings.can_edit" type="button" class="link" :aria-label="`Remove ${d.name}, ${closedLabel(d.day)}`" @click="removeClosed(d)">{{ busy === d.day ? 'Removing…' : 'Remove' }}</button>
               </li>
             </ul>
             <p v-else class="mt-2 text-sm text-gray-600">None yet.</p>
-            <form class="mt-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]" novalidate @submit.prevent="addClosed">
+            <form v-if="settings.can_edit" class="mt-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]" novalidate @submit.prevent="addClosed">
               <div><label for="closed-day" class="field-label">Day</label><input id="closed-day" v-model="closing.day" type="date" class="field" /></div>
               <div><label for="closed-name" class="field-label">Name</label><input id="closed-name" v-model="closing.name" type="text" maxlength="60" placeholder="Thanksgiving" class="field" /></div>
               <button type="submit" class="btn-line">{{ busy === 'add-closed' ? 'Adding…' : 'Add' }}</button>
@@ -133,7 +138,7 @@ const emit = defineEmits<{
 const { supplyOptions, settingsVersion, loadOptions, loadSupplies, loadVendors } = useSupplyData()
 
 interface ClosedDay { day: string; name: string }
-interface Settings { count_weekday: number; count_day: string; next_due_date: string; work_days: number[]; weeks_per_bar: number; closed_days: ClosedDay[] }
+interface Settings { count_weekday: number; count_day: string; next_due_date: string; work_days: number[]; weeks_per_bar: number; closed_days: ClosedDay[]; can_edit: boolean }
 const settings = ref<Settings | null>(null)
 
 // Fresh on every open: what uses each entry changes as supplies are saved.
@@ -183,6 +188,7 @@ const saveSite = (key: SiteBox, value: string) => {
   site.commit(key)
 }
 const workDays = computed(() => (site.draftOf('work_days') ?? '').split(',').map(Number))
+const workDayNames = computed(() => WEEK.filter((i) => settings.value?.work_days.includes(i)).map((i) => WEEKDAY_NAMES[i]).join(', '))
 const toggleWorkDay = (day: number, box: HTMLInputElement) => {
   const next = box.checked ? [...workDays.value, day] : workDays.value.filter((d) => d !== day)
   if (next.length) return saveSite('work_days', daysKey(next))
