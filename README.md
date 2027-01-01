@@ -218,7 +218,7 @@ Core tables:
 | `daily_targets` | Daily production targets |
 | `daily_targets_archive` | Frozen history from the removed cleanup feature |
 | `target_hours` | Default target hours per job function |
-| `performance_errors` | Picking-error log (admin-only; drives the Employee Overview trend) |
+| `performance_errors` | Picking errors, typed in or uploaded from Excel (docs/ERROR-LOG.md) |
 | `performance_notes` | Review notes with quick-add tags |
 | `attendance_points` | Half or full attendance points per employee per date |
 | `audit_log` | The change log: who changed what, when, with a plain summary and before/after snapshots (append-only) |

@@ -47,7 +47,7 @@ export const ROLE_POWERS: Record<Role, Powers[]> = {
     { lead: "Can't open", items: ['Supplies', 'Teams and sites'] },
   ],
   supervisor: [
-    { lead: 'Can change', items: ['Everything a Team Lead can', 'Time off over the limits: a blocked day, or no hours left', 'Request rules and blocked dates', 'Leaves of absence', "Their own team's accounts, except Super Admins'"] },
+    { lead: 'Can change', items: ['Everything a Team Lead can', 'Time off over the limits: a blocked day, or no hours left', 'Request rules and blocked dates', 'Leaves of absence', 'The pick-error log, uploaded from Excel', "Their own team's accounts, except Super Admins'"] },
     { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'What supplies are coming in', 'The change log', 'Who was late to the start of a shift'] },
     { lead: "Can't open", items: ['Supplies', 'Teams and sites'] },
   ],

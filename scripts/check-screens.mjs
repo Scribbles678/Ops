@@ -45,6 +45,33 @@ const PEOPLE = {
 const press = (name) => (p) => p.getByRole('button', { name }).locator('visible=true').first().click({ timeout: 5000 })
 const DATE = flag('date', new Date().toISOString().slice(0, 10))
 
+/** A made-up error log, as far as the check before saving: questions, a removal and all. */
+const errorLog = async (p) => {
+  const people = await (await p.request.get(`${BASE}/api/employees`)).json()
+  const user = (e) => `${e.last_name.slice(0, 5)}${e.first_name[0]}x1`.toLowerCase()
+  const [a, b] = people
+  await press(/^Upload errors$/)(p)
+  await p.locator('input[type=file]').setInputFiles({ name: 'log.csv', mimeType: 'text/csv', buffer: Buffer.from(`Name,Username,Date,Error Type,Operation\n${a.first_name} ${a.last_name},${user(a)},12/28/2026,Quantity Short,A job with quite a long name\n,${user(b)},12/29/2026,Other,\nSome Body,bodysx1,12/29/2026,Other,\n`) })
+  await p.getByText('Check before saving').waitFor()
+  await p.getByText('Who was matched to whom').click()
+}
+/** Somebody's overview with an error rate on it, whatever the mock site holds. */
+const errorRate = async (p) => {
+  const job = (job, hours, errors, rate, teamRate, verdict) => ({ jobId: job, job, hours, errors, rate, teamRate, verdict })
+  await p.route(/\/api\/employees\/[^/]+\/overview/, async (route) => {
+    const json = await (await route.fetch()).json()
+    json.performance.rate = {
+      hours: 388, errors: 17, rate: 4.4, teamRate: 3.3, through: '2026-12-31', notCounted: 2, months: [{ month: '2026-10', rate: 6.1 }, { month: '2026-11', rate: 4.7 }, { month: '2026-12', rate: 2.3 }],
+      jobs: [job('Locus', 280, 14, 5, 3.4, 'more'), job('Picking in the high bay', 96, 2, 2.1, 2.9, 'same'), job('RT-pick', 12, 1, null, null, null)],
+    }
+    json.performance.errors = [1, 2, 3, 4].map((id) => ({ id: String(id), error_date: `2026-12-0${id}`, error_count: 1, error_type: 'Quantity Short', notes: 'Not found in the correct HU x2', job_function_name: 'Locus', delivery_number: '8040000001' }))
+    await route.fulfill({ json })
+  })
+  const people = p.locator('select').first()
+  await people.selectOption({ index: 1 })
+  await p.getByText('errors per 100 hours').waitFor()
+}
+
 /** [name, who, address, what to press]. */
 const SCREENS = [
   ['supplies overview', 'coordinator', '/supplies'],
@@ -83,7 +110,9 @@ const SCREENS = [
   ['home', 'admin', '/'], ['sign in', null, '/login'],
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
-  ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['create schedule', 'admin', '/schedule/tomorrow'],
+  ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['employee overview, an error rate', 'manager', '/employee-overview', errorRate], ['upload errors', 'manager', '/employee-overview', press(/^Upload errors$/)],
+  ['upload errors, what the sheet needs', 'manager', '/employee-overview', async (p) => { await press(/^Upload errors$/)(p); await press(/^What the Excel sheet needs$/)(p) }], ['upload errors, the check', 'manager', '/employee-overview', errorLog],
+  ['create schedule', 'admin', '/schedule/tomorrow'],
   ['create schedule preview', 'admin', '/schedule/tomorrow', async (p) => { await p.getByRole('button', { name: 'Build schedule' }).click(); await p.getByText('Not saved yet').waitFor({ timeout: 15000 }); await p.getByRole('button', { name: 'Which jobs?' }).click({ timeout: 3000 }).catch(() => {}) }],
   ['targets', 'admin', '/schedule/tomorrow?tab=targets'], ['targets one job', 'admin', '/schedule/tomorrow?tab=targets', async (p) => { const job = p.locator('main button[aria-expanded], section button[aria-expanded]').first(); if (await job.isVisible()) await job.click() }],
   ['required assignments', 'admin', '/schedule/tomorrow?tab=required'], ['required assignments add', 'admin', '/schedule/tomorrow?tab=required', async (p) => { await press(/^Add$/)(p); await p.locator('#required-person').selectOption({ index: 1 }); await press(/^Use other times$/)(p) }],

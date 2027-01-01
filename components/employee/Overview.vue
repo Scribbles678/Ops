@@ -359,17 +359,11 @@
             <!-- ERRORS — full width -->
             <div class="border border-gray-200 rounded-lg p-4 mb-3">
               <div class="flex justify-between items-baseline mb-1">
-                <h3 class="font-semibold text-gray-900 text-sm">Errors logged</h3>
+                <h3 class="flex items-center gap-1 text-base font-semibold text-gray-900">Errors <UiHelpButton title="How the error rate is worked out" :how="ERROR_RATE_HELP" /></h3>
                 <button @click="showErrorForm = !showErrorForm" class="text-xs text-blue-600 hover:text-blue-800">
-                  {{ showErrorForm ? 'Cancel' : '+ Log an error' }}
+                  {{ showErrorForm ? 'Cancel' : 'Log an error' }}
                 </button>
               </div>
-              <p class="text-xs text-gray-500 mb-3">
-                Rolling {{ data.performance.windowDays }}-day count: each point is the errors logged in the
-                {{ data.performance.windowDays }} days up to it. Counts, not a rate — someone working more
-                hours will naturally show more.
-              </p>
-
               <!-- Add form -->
               <form v-if="showErrorForm" @submit.prevent="submitError" class="bg-gray-50 border border-gray-200 rounded-md p-3 mb-3 space-y-2">
                 <div class="grid grid-cols-2 gap-2">
@@ -414,103 +408,25 @@
                 </button>
               </form>
 
-              <div v-if="!data.performance.totalErrors" class="text-sm text-gray-500 py-6 text-center">
-                No errors logged in this period.
-              </div>
+              <EmployeeErrorRate :rate="data.performance.rate" />
 
-              <template v-else>
-                <div class="flex flex-wrap items-baseline gap-x-6 gap-y-2 mb-3">
-                  <div>
-                    <div class="text-2xl font-bold text-gray-900 leading-none">{{ data.performance.totalErrors }}</div>
-                    <div class="text-[11px] text-gray-500 mt-0.5">errors in this period</div>
-                  </div>
-                  <div class="text-xs text-gray-600">
-                    across {{ data.performance.errorEntries }} entr{{ data.performance.errorEntries === 1 ? 'y' : 'ies' }}
-                    <span v-if="data.performance.byFunction.length">
-                      · mostly {{ data.performance.byFunction[0].name }} ({{ data.performance.byFunction[0].count }})
-                    </span>
-                    <span v-if="data.performance.peak30">
-                      · peaked at <b class="text-gray-900">{{ data.performance.peak30 }}</b> in a 30-day window
-                    </span>
-                  </div>
-                </div>
-
-                <!-- Rolling 30-day trend. Single series, one colour, so no legend.
-                     Endpoint is labelled so the current figure reads without hovering. -->
-                <div class="relative" @pointerleave="onChartLeave">
-                  <!-- Every value is also in the list under the chart; this names the gist. -->
-                  <svg :viewBox="`0 0 ${CHART.w} ${CHART.h}`" preserveAspectRatio="none"
-                       class="w-full block" style="height:180px; overflow:visible"
-                       role="img" :aria-label="chartSummary">
-                    <!-- gridlines + y ticks -->
-                    <g>
-                      <template v-for="t in chartTicks" :key="t.v">
-                        <line :x1="CHART.padL" :y1="t.y" :x2="CHART.w - CHART.padR" :y2="t.y"
-                              stroke="#f3f4f6" stroke-width="1" />
-                        <text :x="CHART.padL - 8" :y="t.y + 3.5" text-anchor="end"
-                              font-size="10" fill="#9ca3af" font-family="system-ui">{{ t.v }}</text>
-                      </template>
-                    </g>
-                    <!-- x labels -->
-                    <text v-for="l in chartXLabels" :key="l.x" :x="l.x" :y="CHART.h - 8"
-                          text-anchor="middle" font-size="10" fill="#9ca3af" font-family="system-ui">{{ l.label }}</text>
-
-                    <defs>
-                      <linearGradient id="errFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#2563eb" stop-opacity="0.22" />
-                        <stop offset="100%" stop-color="#2563eb" stop-opacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path :d="chartArea" fill="url(#errFill)" />
-                    <path :d="chartLine" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" />
-
-                    <!-- crosshair -->
-                    <line v-if="hoverPoint" :x1="hoverPoint.x" :y1="CHART.padT" :x2="hoverPoint.x" :y2="CHART.h - CHART.padB"
-                          stroke="#9ca3af" stroke-width="1" />
-                    <circle v-if="hoverPoint" :cx="hoverPoint.x" :cy="hoverPoint.y" r="4"
-                            fill="#2563eb" stroke="#fff" stroke-width="2" />
-
-                    <!-- endpoint marker + direct label -->
-                    <circle v-if="chartPoints.length" :cx="chartPoints[chartPoints.length - 1].x"
-                            :cy="chartPoints[chartPoints.length - 1].y" r="3.5"
-                            fill="#2563eb" stroke="#fff" stroke-width="2" />
-                    <text v-if="chartPoints.length" :x="chartPoints[chartPoints.length - 1].x - 6"
-                          :y="chartPoints[chartPoints.length - 1].y - 9" text-anchor="end"
-                          font-size="11" font-weight="600" fill="#2563eb" font-family="system-ui">
-                      {{ data.performance.current30 }} in last {{ data.performance.windowDays }}d
-                    </text>
-
-                    <!-- hit columns: a wide target rather than a pinpoint on the line -->
-                    <rect v-for="(p, i) in chartPoints" :key="'hit' + i"
-                          :x="p.x - chartHitWidth / 2" :y="CHART.padT"
-                          :width="chartHitWidth" :height="CHART.h - CHART.padT - CHART.padB"
-                          fill="transparent" @pointerenter="hoverPoint = p" @pointerdown="hoverPoint = p" />
-                  </svg>
-                  <div v-if="hoverPoint"
-                       class="absolute pointer-events-none bg-gray-900 text-white text-[11px] rounded px-2 py-1 whitespace-nowrap"
-                       :style="tooltipStyle">
-                    {{ longDate(hoverPoint.date) }} — {{ hoverPoint.count }} in prior {{ data.performance.windowDays }} days
-                  </div>
-                </div>
-
-                <!-- Recent entries: every value stays readable without the chart -->
-                <div class="mt-3 pt-3 border-t border-gray-100 max-h-40 overflow-y-auto">
-                  <div
-                    v-for="e in data.performance.errors.slice(0, 12)"
-                    :key="e.id"
-                    class="flex items-start justify-between gap-2 py-1 text-xs border-b border-gray-50 last:border-b-0"
-                  >
-                    <div class="min-w-0">
-                      <span class="tabular-nums text-gray-700">{{ shortDate(e.error_date) }}</span>
-                      <span class="text-gray-900 ml-2">{{ e.job_function_name || 'Unspecified' }}</span>
-                      <span v-if="e.error_count > 1" class="ml-1 text-gray-500">×{{ e.error_count }}</span>
-                      <span v-if="e.error_type" class="ml-2 text-gray-500">{{ e.error_type }}</span>
-                      <div v-if="e.notes" class="text-gray-400 truncate">{{ e.notes }}</div>
+              <div class="mt-3 border-t border-gray-200 pt-3">
+                <h4 class="text-sm font-semibold text-gray-900">Latest errors</h4>
+                <p v-if="!data.performance.errors.length" class="mt-1 text-sm text-gray-600">No errors logged in this period.</p>
+                <ul v-else class="divide-y divide-gray-100">
+                  <li v-for="e in showAllErrors ? data.performance.errors : data.performance.errors.slice(0, FIRST_ERRORS)" :key="e.id" class="flex items-start justify-between gap-2 py-2 text-sm">
+                    <div class="flex min-w-0 flex-wrap gap-x-4 gap-y-0.5">
+                      <span class="w-24 tabular-nums text-gray-600">{{ dayLabel(e.error_date) }}</span>
+                      <b class="text-gray-900">{{ e.job_function_name || e.log_operation || 'No job' }}<template v-if="e.error_count > 1"> ×{{ e.error_count }}</template></b>
+                      <span v-if="e.error_type" class="text-gray-900">{{ e.error_type }}</span>
+                      <span v-if="e.notes" class="min-w-0 break-words text-gray-600">{{ e.notes }}</span>
+                      <span v-if="e.delivery_number" class="text-gray-600">Delivery {{ e.delivery_number }}</span>
                     </div>
-                    <button type="button" @click="deleteError(e)" class="flex-none inline-flex h-7 w-7 items-center justify-center rounded text-base text-gray-400 hover:bg-red-50 hover:text-red-600" :aria-label="`Delete the error logged on ${longDate(e.error_date)}`" title="Delete"><span aria-hidden="true">&times;</span></button>
-                  </div>
-                </div>
-              </template>
+                    <button type="button" @click="deleteError(e)" class="flex-none inline-flex h-7 w-7 items-center justify-center rounded text-base text-gray-500 hover:bg-red-50 hover:text-red-600" :aria-label="`Delete the error logged on ${longDate(e.error_date)}`" title="Delete"><span aria-hidden="true">&times;</span></button>
+                  </li>
+                </ul>
+                <button v-if="data.performance.errors.length > FIRST_ERRORS" type="button" class="link text-sm" @click="showAllErrors = !showAllErrors">{{ showAllErrors ? 'Show fewer' : `Show all ${data.performance.errors.length}` }}</button>
+              </div>
             </div>
 
             <!-- NOTES — full width -->
@@ -631,34 +547,34 @@
             <div v-if="!data.activity.length" class="text-sm text-gray-500 py-4 text-center">
               No requests or time off in this period.
             </div>
-            <div v-else class="overflow-x-auto">
-              <table class="min-w-full text-sm">
-                <thead class="bg-gray-50">
+            <div v-else>
+              <table class="table-std">
+                <thead>
                   <tr>
-                    <th class="px-3 py-2 text-left font-medium text-gray-500">Date</th>
-                    <th class="px-3 py-2 text-left font-medium text-gray-500">Type</th>
-                    <th class="px-3 py-2 text-left font-medium text-gray-500">Time</th>
-                    <th class="px-3 py-2 text-left font-medium text-gray-500">Status</th>
-                    <th class="px-3 py-2 text-left font-medium text-gray-500">Notes / reason</th>
+                    <th class="w-[16%]">Date</th>
+                    <th class="w-[24%]">Type</th>
+                    <th class="w-[19%]">Time</th>
+                    <th class="w-[14%]">Status</th>
+                    <th class="w-[27%]">Notes / reason</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100">
+                <tbody>
                   <tr v-for="row in activityPage" :key="row.id">
-                    <td class="px-3 py-2 whitespace-nowrap">{{ longDate(row.date) }}</td>
-                    <td class="px-3 py-2">
+                    <td>{{ longDate(row.date) }}</td>
+                    <td>
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="whitespace-nowrap">{{ activityType(row) }}</span>
                         <span v-if="row.unplanned" class="whitespace-nowrap rounded-full border border-orange-200 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800">Unplanned</span>
                         <span v-if="row.sick" class="whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2 text-[11px] font-semibold text-blue-800">Protected sick time</span>
                       </div>
                     </td>
-                    <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ activityTime(row) || '—' }}</td>
-                    <td class="px-3 py-2">
+                    <td>{{ activityTime(row) }}</td>
+                    <td class="fold-side">
                       <span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="statusClass(row.status)">
                         {{ statusLabel(row.status) }}
                       </span>
                     </td>
-                    <td class="px-3 py-2 text-gray-500 max-w-[280px] truncate" :title="row.notes || ''">{{ row.notes || '—' }}</td>
+                    <td class="fold-main">{{ row.notes }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -786,6 +702,8 @@ import { formatTimeOfDay, ptoTimeLabel, ptoTypeLabel } from '~/utils/ptoDisplay'
 import { LATE_GRACE_MINUTES, siteMinutes } from '~/utils/attendance'
 import { requestTimeLabel, requestTypeLabel } from '~/utils/requestDisplay'
 import { downloadCsv } from '~/utils/csv'
+import { MIN_HOURS } from '~/utils/errorRate'
+import { dayLabel } from '~/utils/supplyMath'
 import { countOf, fmtPct } from '~/utils/siteMetricsDisplay'
 import { personRateHelp } from '~/utils/siteMetricsHelp'
 import { separationReasonLabel } from '~/utils/separations'
@@ -859,6 +777,8 @@ const load = async () => {
 }
 
 watch([employeeId, period], load)
+// The page reloads this after an error log upload.
+defineExpose({ reload: load })
 
 const absenceCount = computed(() =>
   (data.value?.attendance?.planned?.count ?? 0) + (data.value?.attendance?.unplanned?.count ?? 0)
@@ -948,7 +868,7 @@ const activityRange = computed(() => {
   return { from, to: Math.min(from + ACTIVITY_PAGE_SIZE - 1, total) }
 })
 // A new employee or period is a new list: back to the first page.
-watch(data, () => { activityPageIndex.value = 0 })
+watch(data, () => { activityPageIndex.value = 0; showAllErrors.value = false })
 
 // --- labels -------------------------------------------------------------------
 // The shared helpers (utils/requestDisplay.ts, utils/ptoDisplay.ts): a request row and
@@ -987,6 +907,15 @@ const ERROR_TYPES = ['wrong item', 'wrong quantity', 'wrong location', 'damaged'
 const todayStr = () => toStr(new Date())
 
 const showErrorForm = ref(false)
+const FIRST_ERRORS = 3
+const showAllErrors = ref(false)
+const ERROR_RATE_HELP = [
+  'Errors on a job ÷ the hours they were scheduled on that job × 100. Scheduled hours, so a move the schedule never got counts for the wrong job.',
+  'The team number is what the team’s own rates would give somebody with the same hours on the same jobs, so working a harder job doesn’t count against anyone.',
+  `Under ${MIN_HOURS} hours on a job there is no rate: one error would say too much.`,
+  'More or Fewer errors means at least one error, and a fifth, away from the team. Anything closer is About the same.',
+  'Only days the uploaded error log covers are counted, hours and errors alike.',
+]
 const savingError = ref(false)
 const errorFormError = ref('')
 const errorForm = ref({
@@ -1127,93 +1056,6 @@ const deletePoint = (p: any) => {
     run: () => $fetch(`/api/attendance-points/${p.id}`, { method: 'DELETE' }),
   }
 }
-
-// --- Rolling 30-day trend chart -----------------------------------------------
-// Plotted in a fixed viewBox and stretched to the card width, so the geometry
-// below is in chart units, not pixels.
-const CHART = { w: 900, h: 180, padL: 32, padR: 16, padT: 14, padB: 26 }
-
-const hoverPoint = ref<any>(null)
-// A finger "leaves" the moment it lifts, so a tapped value would vanish at once: only a
-// mouse or pen leaving clears it; a tap's value stays until the next tap.
-const onChartLeave = (e: PointerEvent) => { if (e.pointerType !== 'touch') hoverPoint.value = null }
-
-const chartMax = computed(() => {
-  const t = data.value?.performance?.trend ?? []
-  return Math.max(...t.map((p: any) => p.count), 1)
-})
-
-const chartPoints = computed(() => {
-  const t = data.value?.performance?.trend ?? []
-  if (!t.length) return []
-  const max = chartMax.value
-  const plotW = CHART.w - CHART.padL - CHART.padR
-  const plotH = CHART.h - CHART.padT - CHART.padB
-  return t.map((p: any, i: number) => ({
-    ...p,
-    x: CHART.padL + (t.length === 1 ? plotW / 2 : (i / (t.length - 1)) * plotW),
-    y: CHART.h - CHART.padB - (p.count / max) * plotH,
-  }))
-})
-
-const chartLine = computed(() =>
-  chartPoints.value.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('')
-)
-
-const chartArea = computed(() => {
-  const pts = chartPoints.value
-  if (!pts.length) return ''
-  const base = CHART.h - CHART.padB
-  return `${chartLine.value}L${pts[pts.length - 1].x.toFixed(1)},${base}L${pts[0].x.toFixed(1)},${base}Z`
-})
-
-// Integer ticks only — a count of 2.5 errors is meaningless.
-const chartTicks = computed(() => {
-  const max = chartMax.value
-  const step = Math.max(1, Math.ceil(max / 4))
-  const plotH = CHART.h - CHART.padT - CHART.padB
-  const out = []
-  for (let v = 0; v <= max; v += step) {
-    out.push({ v, y: CHART.h - CHART.padB - (v / max) * plotH })
-  }
-  return out
-})
-
-const chartXLabels = computed(() => {
-  const pts = chartPoints.value
-  if (!pts.length) return []
-  const every = Math.max(1, Math.ceil(pts.length / 6))
-  return pts
-    .filter((_, i) => i % every === 0 || i === pts.length - 1)
-    .map((p) => {
-      const [y, m, d] = p.date.split('-').map(Number)
-      return { x: p.x, label: new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short' }) }
-    })
-})
-
-/** What the chart says, for a screen reader (the list under it has every value). */
-const chartSummary = computed(() => {
-  const p = data.value?.performance
-  if (!p) return ''
-  return `Errors logged, rolling ${p.windowDays}-day count: ${p.current30} in the last ${p.windowDays} days, at most ${p.peak30}.`
-})
-
-/** The hover box, pinned to the near side close to either edge so it stays on the card. */
-const EDGE_SHARE = 0.2
-const tooltipStyle = computed(() => {
-  const p = hoverPoint.value
-  if (!p) return {}
-  const share = p.x / CHART.w
-  if (share < EDGE_SHARE) return { left: `${share * 100}%`, top: '-4px' }
-  if (share > 1 - EDGE_SHARE) return { right: `${(1 - share) * 100}%`, top: '-4px' }
-  return { left: `${share * 100}%`, top: '-4px', transform: 'translateX(-50%)' }
-})
-
-const chartHitWidth = computed(() => {
-  const n = chartPoints.value.length
-  if (n < 2) return 40
-  return (CHART.w - CHART.padL - CHART.padR) / (n - 1)
-})
 
 // --- performance: notes --------------------------------------------------------
 const showNoteForm = ref(false)
@@ -1419,10 +1261,16 @@ const exportCsv = () => {
     } else rows.push(['(none)'])
   }
   if (d.performance) {
-    rows.push([], ['ERRORS LOGGED'], ['Date', 'Function', 'Count', 'Type', 'Notes', 'Logged by'])
+    const r = d.performance.rate
+    if (r) {
+      rows.push([], ['ERROR RATE', `per 100 scheduled hours, counted through ${r.through}`], ['Job', 'Errors', 'Hours', 'Rate', 'Team rate'])
+      for (const j of r.jobs) rows.push([j.job, j.errors, j.hours, j.rate ?? 'too few hours', j.teamRate ?? ''])
+      rows.push(['All of these jobs', r.errors, r.hours, r.rate ?? 'too few hours', r.teamRate ?? ''])
+    }
+    rows.push([], ['ERRORS LOGGED'], ['Date', 'Function', 'Count', 'Type', 'Notes', 'Delivery', 'Logged by'])
     if (d.performance.errors.length) {
       for (const e of d.performance.errors) {
-        rows.push([e.error_date, e.job_function_name || 'Unspecified', e.error_count, e.error_type || '', e.notes || '', e.logged_by || ''])
+        rows.push([e.error_date, e.job_function_name || e.log_operation || 'Unspecified', e.error_count, e.error_type || '', e.notes || '', e.delivery_number || '', e.logged_by || ''])
       }
     } else rows.push(['(none)'])
     rows.push([], ['PERFORMANCE NOTES'], ['Date', 'Category', 'Note', 'Author'])

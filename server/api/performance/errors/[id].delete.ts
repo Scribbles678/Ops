@@ -20,6 +20,10 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, message: 'Error record not found' })
     }
     await client.query('DELETE FROM performance_errors WHERE id = $1', [id])
+    // It's still in the Excel log: remembered, or the next upload would bring it back.
+    if (row.log_key) {
+      await client.query('INSERT INTO error_log_ignored (team_id, employee_id, log_key) VALUES ($1, $2, $3)', [row.team_id, row.employee_id, row.log_key])
+    }
 
     const who = await employeeDisplayName(client, row.employee_id)
     await logChange(client, {

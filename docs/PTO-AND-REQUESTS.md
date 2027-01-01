@@ -657,12 +657,13 @@ Fixed Oct 2026 (review):
   the CSV goes through `utils/csv.ts`, and the attendance-point and delete windows are
   the shared `UiModal` / `UiConfirmDialog`.
 
-**Performance tracking** (migrations 015, 016) is admin-only and entry is
-one-at-a-time; there is no importer yet for the historical Excel error sheet.
+**Performance tracking** (migrations 015, 016) is for Team Leads and above. Errors are typed in
+one at a time or uploaded from the Excel error log; that, and the error rate, is
+[ERROR-LOG.md](./ERROR-LOG.md).
 
 | Table | Contents |
 |---|---|
-| `performance_errors` | one row per logged picking error (raw counts, not rates) |
+| `performance_errors` | one row per logged picking error |
 | `performance_notes` | free-text review notes, plus `tag` (migration 016) for the quick-add buttons |
 | `attendance_points` | one row per attendance point — **half or full only** (CHECK), on a date, optional note (migration 019) |
 
@@ -677,9 +678,7 @@ like everything else; entries can be deleted through the same confirmation dialo
 as errors and notes, and they appear in the CSV export.
 
 Deleting a logged error requires a confirmation modal — these are review inputs and
-must not be lost to a stray click. The error chart is a **rolling line chart** (not
-a bar chart) so trends are visible, and weekends are hidden so weekday cells can be
-larger.
+must not be lost to a stray click.
 
 ---
 

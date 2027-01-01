@@ -427,7 +427,7 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 | **team_settings** | team_id, setting_key, setting_value (per-team request-rule limits) |
 | **team_blocked_dates** | team_id, blocked_date, reason (auto-rejects requests on that date) |
 | **business_rules** | job_function_name, time_slot_start/end, min/max_staff, priority, fan_out (legacy) |
-| **performance_errors** | employee_id, error_date, count/detail — raw picking-error log (admin-only; drives the Employee Overview trend chart) |
+| **performance_errors** | employee_id, error_date, count/detail — picking errors, typed in or uploaded (Team Leads and above; the Employee Overview's errors and rate, [ERROR-LOG.md](./ERROR-LOG.md)) |
 | **performance_notes** | employee_id, note text, **tag** (migration 016, powers the quick-add buttons), for reviews |
 | **audit_log** | the change log (migration 022): actor id + **name snapshot**, action, entity_type, entity_id, employee id + name snapshot, `summary` sentence, `before`/`after` jsonb, created_at. Append-only via the API; read by Supervisors on the PTO calendar and Employee Overview |
 | **attendance_points** | employee_id, point_date, **points** (0.5 or 1.0 only), notes, created_by (migration 019) — admin-only; the Attendance points KPI on the Employee Overview is the period sum |
@@ -685,6 +685,7 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 047-view-only-role | `user_profiles.is_viewer` (NOT NULL DEFAULT false) and `user_view_access (user_id, team_id, page)`, empty — the View only role ([ROLES.md](./ROLES.md)). Nobody's access changes on deploy; deleting a team or an account removes its rows. Additive; multi-team safe. |
 | 048-attrition-over | `sites.attrition_over` (text NOT NULL DEFAULT `last_12_months`, CHECK, or `year_to_date`) — what Site Metrics' attrition rate covers ([SITE-METRICS.md](./SITE-METRICS.md)). Every site starts on the last 12 months. Additive; multi-team safe. |
 | 049-attendance-checks | `attendance_checks` and `attendance_marks` (who was at each shift's stand-up or a roll call, and when), `schedule_saves` (who saved a day last), and `attendance_mark` in the change log's allowed kinds — [SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md). Three new empty tables; nothing existing changes |
+| 050-error-log-uploads | Uploading the Excel pick-error log ([ERROR-LOG.md](./ERROR-LOG.md)): `error_uploads`, `error_log_people`, `error_log_jobs`, `error_log_ignored`, all empty, and `upload_id`, `log_key`, `log_operation`, `delivery_number` on `performance_errors` (NULL on every existing row). Needs Postgres 14 or later (`datemultirange`). Additive; multi-team safe. |
 
 ---
 

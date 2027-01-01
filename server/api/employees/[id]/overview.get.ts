@@ -7,6 +7,7 @@ import { attendanceHistory } from '../../../utils/attendance'
 import { teamToday, teamTimeZone, dateOnly } from '../../../utils/teamTime'
 import { LEAVE_COLUMNS } from '../../../utils/leave'
 import { getPersonAbsenceRates } from '../../../utils/siteMetrics'
+import { personErrorRate } from '../../../utils/errorLog'
 import type { PricedAbsenceRow } from '../../../utils/ptoUsage'
 
 /**
@@ -28,11 +29,6 @@ import type { PricedAbsenceRow } from '../../../utils/ptoUsage'
  * Team Lead and above. The kiosk (the only role below that) could otherwise read any
  * teammate's absence notes, call-ins and rejection reasons; it never opens this page.
  */
-
-/** Trailing window the error trend reports on. */
-const WINDOW_DAYS = 30
-/** Most sample points to plot, so a wide range stays readable. */
-const MAX_POINTS = 60
 
 const ASSIGNMENTS_UNION = `
   SELECT employee_id, job_function_id, schedule_date, start_time, end_time, team_id
@@ -295,28 +291,18 @@ export default defineEventHandler(async (event) => {
       total: Math.round(entries.reduce((s: number, r: any) => s + r.points, 0) * 10) / 10,
       entries,
     }
-    // The trend reports a trailing 30-day count, so it needs 30 days of history
-    // BEFORE the visible range — otherwise a short period (7d) would compute a
-    // "30-day" figure from only 7 days of data and badly undercount.
-    // Totals and the entries list are filtered back to [from, to] below.
-    const lookbackFrom = (() => {
-      const [y, m, d] = from.split('-').map(Number)
-      const dt = new Date(y, m - 1, d)
-      dt.setDate(dt.getDate() - WINDOW_DAYS)
-      return fmtDate(dt)
-    })()
-
-    const [errorRows, noteRows] = await Promise.all([
+    const [errorRows, noteRows, rate] = await Promise.all([
       query<any>(
         `SELECT pe.id, pe.error_date::text AS error_date, pe.error_count, pe.error_type,
                 pe.notes, pe.job_function_id, jf.name AS job_function_name,
+                pe.log_operation, pe.delivery_number,
                 COALESCE(u.full_name, u.username) AS logged_by
          FROM performance_errors pe
          LEFT JOIN job_functions jf ON jf.id = pe.job_function_id
          LEFT JOIN user_profiles u ON u.id = pe.created_by
          WHERE pe.employee_id = $1 AND pe.error_date BETWEEN $2 AND $3
          ORDER BY pe.error_date DESC, pe.created_at DESC`,
-        [employeeId, lookbackFrom, to]
+        [employeeId, from, to]
       ),
       query<any>(
         `SELECT pn.id, pn.note_date::text AS note_date, pn.category, pn.body, pn.tag,
@@ -328,89 +314,8 @@ export default defineEventHandler(async (event) => {
          ORDER BY pn.note_date DESC, pn.created_at DESC`,
         [employeeId, from, to]
       ),
+      personErrorRate({ query }, { teamId: viewerTeam, employeeId, from, to, today: todayStr, assignments: ASSIGNMENTS_UNION }),
     ])
-
-    // perDay spans the lookback so the rolling window is correct; the visible
-    // totals and entries list use only rows inside [from, to].
-    const perDay: Record<string, number> = {}
-    for (const r of errorRows.rows) {
-      perDay[r.error_date] = (perDay[r.error_date] ?? 0) + (Number(r.error_count) || 0)
-    }
-
-    const visibleErrors = errorRows.rows.filter((r: any) => r.error_date >= from && r.error_date <= to)
-
-    let totalErrors = 0
-    const byFunction: Record<string, { name: string; count: number }> = {}
-    for (const r of visibleErrors) {
-      const n = Number(r.error_count) || 0
-      totalErrors += n
-      const key = r.job_function_id || 'none'
-      const bucket = (byFunction[key] ??= { name: r.job_function_name || 'Unspecified', count: 0 })
-      bucket.count += n
-    }
-
-    // Rolling 30-day count.
-    //
-    // One person logs maybe 1–3 errors a month, so raw per-day counts are mostly
-    // zeros with the occasional 1 — noise, not a trend. A trailing 30-day window
-    // turns those sparse events into a curve with a readable direction.
-    const dates = Object.keys(perDay).sort()
-    const trend: { date: string; count: number }[] = []
-
-    if (dates.length) {
-      const parse = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
-      const DAY_MS = 86400000
-
-      // End at today, or the range end if that's earlier; never before the last error.
-      const rangeEnd = parse(to)
-      const lastError = parse(dates[dates.length - 1])
-      let end = today < rangeEnd ? new Date(today) : rangeEnd
-      if (end < lastError) end = lastError
-
-      // The plotted span follows the SELECTED PERIOD: ask for 90d and you see 90
-      // days, including any flat stretch with no errors — that emptiness is itself
-      // information, and trimming it would make recent activity look like the whole
-      // story. The exception is the unbounded "All" preset (sent as 2000-01-01),
-      // where we anchor to the data instead of plotting decades of nothing.
-      const UNBOUNDED_DAYS = 3 * 365
-      const rangeStart = parse(from)
-      const firstError = parse(dates[0])
-      const naturalStart = new Date(firstError)
-      naturalStart.setDate(naturalStart.getDate() - WINDOW_DAYS)
-
-      const requestedSpan = Math.round((end.getTime() - rangeStart.getTime()) / DAY_MS)
-      let start = requestedSpan > UNBOUNDED_DAYS ? naturalStart : rangeStart
-      if (start > end) start = new Date(end)
-
-      // Never plot more than MAX_POINTS worth; clamp the left edge if needed.
-      const spanDays = Math.round((end.getTime() - start.getTime()) / DAY_MS)
-      const stepDays = Math.max(1, Math.ceil((spanDays + 1) / MAX_POINTS))
-      if (spanDays / stepDays > MAX_POINTS) {
-        start = new Date(end)
-        start.setDate(start.getDate() - (MAX_POINTS - 1) * stepDays)
-      }
-
-      const sampleAt = (day: Date) => {
-        const windowStart = new Date(day)
-        windowStart.setDate(windowStart.getDate() - (WINDOW_DAYS - 1))
-        let count = 0
-        for (const [d, n] of Object.entries(perDay)) {
-          const dd = parse(d)
-          if (dd >= windowStart && dd <= day) count += n
-        }
-        trend.push({ date: fmtDate(day), count })
-      }
-
-      for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + stepDays)) {
-        sampleAt(cursor)
-      }
-
-      // The walk can stop short of `end`, which would drop the most recent errors
-      // and make the endpoint label ("N in last 30d") wrong. Always finish on `end`.
-      if (!trend.length || trend[trend.length - 1].date !== fmtDate(end)) {
-        sampleAt(end)
-      }
-    }
 
     // Tally quick-add tags so repeat incidents are countable, which free text isn't.
     const tagCounts: Record<string, number> = {}
@@ -419,16 +324,9 @@ export default defineEventHandler(async (event) => {
     }
 
     performance = {
-      totalErrors,
-      // Only rows inside [from, to]. The extra lookback rows exist purely to make
-      // the rolling window correct and must not appear in the period's own list.
-      errorEntries: visibleErrors.length,
-      windowDays: WINDOW_DAYS,
-      trend,
-      current30: trend.length ? trend[trend.length - 1].count : 0,
-      peak30: trend.reduce((m, p) => Math.max(m, p.count), 0),
-      byFunction: Object.values(byFunction).sort((a, b) => b.count - a.count),
-      errors: visibleErrors,
+      // Per 100 scheduled hours, beside the team's; null until an error log is uploaded.
+      rate,
+      errors: errorRows.rows,
       notes: noteRows.rows,
       tagCounts: Object.entries(tagCounts)
         .map(([tag, count]) => ({ tag, count }))

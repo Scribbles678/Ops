@@ -603,9 +603,53 @@ const newSchedulePage = async () => {
   say('new schedule: another day stays on By job', true)
 }
 
+/** A supervisor drops the error log in, answers what's asked, saves, sees it on the person, and takes it back. */
+const uploadTheErrorLog = async () => {
+  const { page, context } = await signIn(null, 'manager@lakeside.mock.example.com')
+  const people = (await (await context.request.get(`${BASE}/api/employees`)).json()).filter((e) => e.is_active)
+  const user = (e, n) => `${e.last_name.slice(0, 5)}${e.first_name[0]}x${n}`.toLowerCase()
+  const [a, b] = people
+  await context.request.post(`${BASE}/api/job-functions`, { data: { name: 'Locus', color_code: '#2563eb' } })
+  const name = `${a.last_name}, ${a.first_name}`
+  const row = (who, username, date, operation, note) => `${who},${username},${date},Quantity Short,${operation},80400,${note}`
+  const text = ['Name,Username,Date,Error Type,Operation,Delivery Number,Comments', row(`${a.first_name} ${a.last_name}`, user(a, 1), '12/28/2026', 'Locus', 'Underpick x2'),
+    row('', user(b, 7), '12/29/2026', 'High Bay', 'Overpick x1'), row('Else Where', 'whereex1', '12/29/2026', 'Locus', '')].join('\n')
+  const drop = async (content, file) => {
+    const data = await page.evaluateHandle(([c, f]) => { const d = new DataTransfer(); d.items.add(new File([c], f)); return d }, [content, file])
+    await page.getByText('Drag the Excel file here').dispatchEvent('drop', { dataTransfer: data })
+    await settle(page, 1500)
+  }
+  await page.goto(`${BASE}/employee-overview?employee=${a.id}`, { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Upload errors' }).click()
+  await drop('Name,Date,Error Type,Operation\nx,1/2/2026,y,z', 'renamed.csv')
+  say('error log: a missing column is named, and nothing saved', await page.getByText('This has no "Username" column').isVisible())
+  await page.getByRole('button', { name: 'What the Excel sheet needs' }).click()
+  say('error log: the i says what the sheet needs', await page.getByRole('rowheader', { name: 'Username' }).isVisible() && await page.getByText('Underpick x2').isVisible())
+  await page.getByRole('dialog', { name: 'What the Excel sheet needs' }).getByRole('button', { name: 'Close' }).click()
+  await drop(text, 'log.csv')
+  say('error log: dropped, it counts and asks once', await page.getByRole('button', { name: 'Save 1 error', exact: true }).isEnabled() && await page.getByText(`Is ${user(b, 7)}`).isVisible())
+  await page.getByRole('button', { name: 'Yes', exact: true }).click()
+  await settle(page, 1200)
+  await page.getByLabel(/What job is/).selectOption({ label: 'Locus' })
+  await settle(page, 1200)
+  await page.getByRole('button', { name: 'Save 2 errors' }).click()
+  await page.getByText('2 errors saved').waitFor({ timeout: 8000 })
+  await page.getByRole('button', { name: 'Done' }).click()
+  await settle(page)
+  say('error log: it is on the person at once', await page.getByText('Underpick x2').isVisible() && await page.getByText('Counted through Tue, Dec 29').isVisible(), name)
+  await page.getByRole('button', { name: 'Upload errors' }).click()
+  await drop(text, 'log.csv')
+  say('error log: the same one again adds nothing and asks nothing', await page.getByText('already saved, left alone').isVisible() && await page.getByRole('button', { name: 'Save', exact: true }).isVisible() && !(await page.getByText(/quick question/i).count()))
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: 'Undo it' }).click()
+  await page.getByRole('dialog', { name: 'Undo this upload?' }).getByRole('button', { name: 'Undo it' }).click()
+  await settle(page, 1500)
+  say('error log: undone, it is gone', !(await page.getByText('Underpick x2').count()) && !(await page.getByText('Last upload').count()))
+}
+
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-const flows = [newSchedulePage, createASchedule, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting]
+const flows = [newSchedulePage, createASchedule, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {
