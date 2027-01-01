@@ -80,6 +80,10 @@ export const daysBetween = (from: string, to: string): number =>
 export const dayLabel = (iso: string): string =>
   toDay(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
+/** "Monday, Jan 4": the same day written out, for a heading. */
+export const dayLabelLong = (iso: string): string =>
+  toDay(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
+
 /** Is this a day the site works? */
 export const isSupplyWorkingDay = (iso: string, days: SiteDays = DEFAULT_SITE_DAYS): boolean =>
   days.weekdays.includes(weekday(iso)) && !days.closed.includes(iso)
@@ -137,6 +141,15 @@ export const nextWeekdayAfter = (iso: string, day: number): string =>
  */
 export const countDueDate = (today: string, day: number = COUNT_WEEKDAY, from: string | null = null): string =>
   from && today < from ? from : addDaysISO(today, -((weekday(today) - day + 7) % 7))
+
+/**
+ * Has the week of a count moved on? Once the next count day is here this week's count takes
+ * its place, finished or not (Michael, Jan 2027). `due` is countDueDate for `today`. When the
+ * count day was changed while a count was under way, `due` is still ahead: that one goes on
+ * until then.
+ */
+export const isCountOver = (c: { due_date: string; finished_on: string | null }, due: string, today: string): boolean =>
+  c.due_date < due && (!!c.finished_on || due <= today)
 
 /**
  * The last day a count due on `due` is still on time: that day, or — when the site is

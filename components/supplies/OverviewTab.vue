@@ -42,7 +42,8 @@ import { countText, errorText } from '~/utils/supplyFormat'
 const { outlook, loadOutlook, settingsVersion, requestsVersion } = useSupplyData()
 const toast = useToast()
 
-interface CountList { today: string; due_date: string; counts: SupplyCountSummary[] }
+/** count_id is this week's count; null while nobody has entered a number. */
+interface CountList { today: string; due_date: string; count_id: string | null; counts: SupplyCountSummary[] }
 const cal = ref<CalendarMonth | null>(null)
 const counts = ref<CountList | null>(null)
 const requests = ref<PurchaseRequest[]>([])
@@ -100,16 +101,16 @@ const dayWord = (iso: string) => {
   return iso === today ? 'today' : iso === addDaysISO(today, 1) ? 'tomorrow' : dayLabel(iso)
 }
 const countTile = computed(() => {
-  const { today, due_date: due, counts: list } = counts.value!
-  const latest = list[0]
-  if (latest && !latest.finished_at) {
-    const late = today > latest.on_time_until
-    return { value: `${latest.counted} of ${latest.lines}`, sub: `due ${dayWord(latest.due_date)}${late ? ', late' : ''}`, late }
+  const { today, due_date: due, count_id: id, counts: list } = counts.value!
+  const mine = list.find((c) => c.id === id)
+  if (mine && !mine.finished_on) {
+    const late = today > mine.on_time_until
+    return { value: `${mine.counted} of ${mine.lines}`, sub: `due ${dayWord(mine.due_date)}${late ? ', late' : ''}`, late }
   }
-  if (!latest || latest.due_date < due) {
+  if (!mine) {
     return { value: due < today ? 'Not started' : 'Due', sub: due === today ? 'today' : `${due < today ? 'was due ' : ''}${dayLabel(due)}`, late: due < today }
   }
-  return { value: 'Done', sub: `${dayLabel(latest.finished_on!)}, next ${dayLabel(cal.value!.next_due_date)}`, late: false }
+  return { value: 'Done', sub: `${dayLabel(mine.finished_on!)}, next ${dayLabel(cal.value!.next_due_date)}`, late: false }
 })
 /** What someone has to act on now. A supply its order covers, or one that reaches min next week, isn't. */
 const attention = computed(() => (outlook.value?.supplies ?? []).filter((s) => s.status === 'critical' || s.status === 'order_now'))

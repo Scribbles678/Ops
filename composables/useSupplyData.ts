@@ -70,6 +70,7 @@ export interface SupplyCountSummary {
   started_at: string
   finished_by_name: string | null
   finished_at: string | null
+  /** The day every supply was counted; null = under way, or its week ended with some never counted. */
   finished_on: string | null
   late_reason: string | null
   /** The last day it was still on time (the due day, or the next working day when the site was closed). */
@@ -80,12 +81,15 @@ export interface SupplyCountSummary {
 }
 
 export interface SupplyCountLine {
-  id: string
+  /** null until this week's first number starts the count. */
+  id: string | null
   supply_id: string
   supply_name: string
   uom: string
   vendor_id: string
   vendor_name: string
+  order_method: string | null
+  price: number | null
   min_qty: number
   max_qty: number
   case_pack: number | null
@@ -107,7 +111,8 @@ export interface SupplyCountLine {
   to_order_qty: number | null
 }
 
-export type SupplyCount = Omit<SupplyCountSummary, 'lines' | 'counted' | 'off'> & { lines: SupplyCountLine[] }
+/** One count with its lines. id is null for this week's while nobody has entered a number. */
+export type SupplyCount = Omit<SupplyCountSummary, 'id' | 'lines' | 'counted' | 'off'> & { id: string | null; lines: SupplyCountLine[] }
 
 /** An order (server/utils/supplyOrders.ts listOrders). */
 export interface SupplyOrder {

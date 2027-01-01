@@ -218,6 +218,8 @@ export function useBoxSave<T>(opts: BoxSaveOptions<T>) {
       setState(key, 'error', message, false)
     },
     waiting,
+    /** With `keep`: every key with a value on this device the server hasn't confirmed, on screen or not. */
+    keptKeys: () => { const where = keptAt(); return where ? Object.keys(readKept(where)) : [] },
     retryAll,
     /** What this box was for has gone (its row was closed or removed). */
     forget: (key: string) => {

@@ -18,8 +18,8 @@ const matches = (pattern) => (text) => (text.match(pattern) ?? []).length
 
 const RULES = [
   { what: 'buttons', use: 'btn-main, btn-line, btn-danger or link', most: 56, count: without('button', /\b(btn-(main|line|danger)|link)\b/) },
-  { what: 'drop-downs', use: 'field', most: 1, count: without('select', /\bfield\b/) },
-  { what: 'boxes to type in or tick', use: 'field, UiCheck or UiNumberBox', most: 12, count: without('input|textarea', /\bfield\b|type="(hidden|color|file)"/) },
+  { what: 'drop-downs', use: 'field', most: 0, count: without('select', /\bfield\b/) },
+  { what: 'boxes to type in or tick', use: 'field, UiCheck or UiNumberBox', most: 11, count: without('input|textarea', /\bfield\b|type="(hidden|color|file)"/) },
   { what: 'tables', use: 'table-std', most: 3, count: without('table', /\btable-std\b/) },
   { what: 'windows', use: 'UiModal or UiConfirmDialog', most: 3, count: matches(/class="[^"]*\bfixed inset-0\b/g) },
   { what: "the browser's own windows", use: 'UiConfirmDialog, or a toast', most: 2, count: matches(/(?<![\w.])(?:window\.)?(?:confirm|alert|prompt)\(/g) },
