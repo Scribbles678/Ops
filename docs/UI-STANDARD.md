@@ -95,3 +95,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Staffing Outlook | Dec 26, 2026 |
 | Site Metrics | Dec 26, 2026 |
 | Create Schedule: all three tabs and the preview | Jan 1, 2027 |
+| Employee Overview: all four tabs and its windows | Jan 1, 2027 |

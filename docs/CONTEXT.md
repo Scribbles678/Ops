@@ -52,8 +52,8 @@ scheduling-app-v2/
 │   │                          #   View only accounts get the same page with nothing to press
 │   ├── staffing-outlook.vue   # Staffing Outlook: the days ahead that can't meet the Staffing
 │   │                          #   Targets, and who's off (STAFFING-OUTLOOK.md)
-│   ├── employee-overview.vue  # Employee Overview page (home card, Sep 2026). Employee and
-│   │                          #   period live in ?employee=&period= so a view is linkable
+│   ├── employee-overview.vue  # Employee Overview: the read, four numbers, four tabs. Person,
+│   │                          #   period and tab live in ?employee=&period=&tab=
 │   ├── supplies/
 │   │   ├── index.vue          # Supplies Management (Oct 2026, docs/SUPPLIES.md) — one SITE's
 │   │   │                      #   supplies: tabs ?tab=calendar (default) | supplies | count |
@@ -132,12 +132,12 @@ scheduling-app-v2/
 │   │   ├── IncomingCalendar.vue      #   Team Leads' read-only "What's coming in" (purchase-requests)
 │   │   └── LogTab.vue                #   the Supplies change log (Supervisors and Super Admins)
 │   ├── employee/
-│   │   ├── OverviewHeader.vue        # Its person header: employee/contractor, start + tenure,
-│   │   │                             #   leaving date/reason/note, on-leave badge (Oct 2026)
-│   │   └── Overview.vue              # Employee Overview dashboard (hours/function, PTO,
-│   │                                 #   rolling error chart, performance notes). Rendered
-│   │                                 #   inline by pages/employee-overview.vue; was a modal
-│   │                                 #   until Sep 2026 — every old button now links there
+│   │   │                             # Employee Overview (PTO-AND-REQUESTS.md)
+│   │   ├── OverviewHeader.vue        #   who they are; EmployeePicker finds the next one
+│   │   ├── SummaryTab, AttendanceTab, WorkTab, NotesTab
+│   │   ├── AttendanceCalendar, TimeOffTaken, RequestList, JobsWorked, ErrorRate, NoteList
+│   │   ├── PointWindow, CallInWindow, ErrorWindow, UploadErrors (the Excel error log)
+│   │   └── QuickNotes.vue            #   one-press notes, hidden (SHOW_QUICK_ADD in NotesTab)
 │   ├── schedule/
 │   │   ├── AssignmentModal.vue       # Create/edit assignment with validation
 │   │   ├── HorizontalSchedule.vue    # Horizontal timeline view

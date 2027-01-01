@@ -110,7 +110,8 @@ only ever covers the supervisor's own team.
   a lead who starts late makes nobody late. 5 minutes 59 is still 5; "over 5" starts at 6.
 - An approved late arrival is due when it says. A day off or a call-in recorded that day takes
   the mark out of the history.
-- It shows on the Employee Overview under **Start of shift**. A supervisor can remove a wrong
+- It shows on the Employee Overview's **Attendance** tab, day by day and beside the team
+  ([PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md#employee-overview)). A supervisor can remove a wrong
   mark (change log). No attendance point is ever given by the app.
 - **Without Wi-Fi** (`composables/useAttendance.ts`) marks stay on the device and are sent again
   until saved. They carry how long ago they were pressed, not a time: a tablet's clock can be

@@ -7,7 +7,7 @@ A web-based scheduling application for distribution center operations. Built wit
 - **Daily Schedule Management** - Visual grid editor for employee assignments with 15-minute granularity
 - **Automated Schedule Builder** - Generates the day from staffing targets, training, shifts, required assignments, approved PTO and shift swaps. Deterministic (no LLM, no solver): 96 x 15-minute slots, a cost function over every candidate, pre-flight feasibility, per-gap explanations, then a pass over the finished day that splits each full day between two jobs, changing at a break or lunch. Targets are a minimum, so surplus labour is deployed (with per-function caps and overflow sinks) rather than parked. It asks before replacing a day that already has a schedule, and names any required assignment it could not place
 - **Training Matrix** - Team Setup tab: how many people trained on each job are on shift each hour, against a per-job training target (hours below it show red)
-- **Employee Overview** - Per-employee page: hours by function, PTO usage, attendance points (half or full, per date), rolling picking-error trend, and performance notes for reviews
+- **Employee Overview** - Per-employee page: attendance day by day, absence rates and attendance points beside the team's, picking errors, jobs worked, and performance notes for reviews
 - **Change Log** - Read-only audit of every manual change to a person's record (request approvals/rejections/deletions, hand-entered time off, attendance points, notes, errors) with who did it — for Supervisors, on the PTO Calendar and the Employee Overview
 - **Staffing Targets** - Set target headcount per job function per hour in a grid UI
 - **Employees & Training** - Track which employees are trained for which job functions, with auto-save
@@ -93,7 +93,7 @@ npm run dev
 | `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a target), job functions, shifts, target hours (`?tab=`) |
 | `/training` | Redirects to `/details?tab=employees` |
 | `/pto-calendar` | PTO calendar (week/month) + request approval workflow |
-| `/employee-overview` | One employee's hours, skills, attendance, review notes (`?employee=&period=`) |
+| `/employee-overview` | One employee's attendance, work, errors and review notes (`?employee=&period=&tab=`) |
 | `/display` | TV display mode (read-only, auto-refresh every 2 min) |
 | `/settings` | User settings, password, and team settings |
 | `/admin/business-rules` | Redirects to `/schedule/tomorrow?tab=targets` |
@@ -104,7 +104,7 @@ npm run dev
 scheduling-app-v2/
 ├── components/
 │   ├── audit/                # ChangeLogModal — the read-only change log
-│   ├── employee/             # Overview — the Employee Overview dashboard
+│   ├── employee/             # The Employee Overview's tabs and windows
 │   ├── schedule/             # Schedule grid, shift groups, assignment cards
 │   ├── schedule-requests/    # Request form modal (new request / check my requests) + result banner
 │   └── team/                 # EmployeesTraining and TrainingMatrix — two Team Setup tabs

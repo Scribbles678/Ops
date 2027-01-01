@@ -32,7 +32,7 @@ const ROOT = tidy(fileURLToPath(new URL('..', import.meta.url)))
 // Under the real node_modules (it may be a link): the build resolves packages from its folder.
 const WORK = `${tidy(realpathSync(`${ROOT}/node_modules`))}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
 /** The errors vue-tsc already reports. Lower it when you fix some; never raise it. */
-const TYPE_ERRORS = 168
+const TYPE_ERRORS = 161
 const SCREENS = !process.argv.includes('--skip-screens')
 
 const run = (cmd, args, env = {}) => new Promise((resolve) => {

@@ -6,11 +6,7 @@
   <div class="space-y-3 text-sm text-gray-900">
     <p v-if="!rate" class="text-gray-600">The error rate shows here once a Supervisor uploads the error log.</p>
     <template v-else>
-      <div v-if="rate.rate !== null" class="flex flex-wrap items-end gap-x-8 gap-y-2">
-        <p><b class="block text-4xl leading-none tabular-nums">{{ rate.rate.toFixed(1) }}</b><span class="mt-1 block text-[13px]">errors per 100 hours</span></p>
-        <p class="text-gray-600"><b class="block text-2xl leading-none tabular-nums">{{ rate.teamRate!.toFixed(1) }}</b><span class="mt-1 block text-[13px]">team, doing the same jobs</span></p>
-        <p class="text-gray-600">{{ countOf(rate.errors, 'error') }} in {{ countOf(rate.hours, 'hour') }}</p>
-      </div>
+      <p v-if="rate.rate !== null" class="text-gray-600">{{ countOf(rate.errors, 'error') }} in {{ countOf(rate.hours, 'hour') }}: {{ rate.rate.toFixed(1) }} per 100 hours. The team, doing the same jobs: {{ rate.teamRate!.toFixed(1) }}.</p>
       <p v-else class="text-gray-600">No rate for this period: {{ countOf(rate.hours, 'scheduled hour') }} on jobs in the error log, and it takes {{ MIN_HOURS }} to be fair.</p>
 
       <ul v-if="rate.jobs.length" class="divide-y divide-gray-200 border-y border-gray-200">

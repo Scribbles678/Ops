@@ -607,55 +607,55 @@ place rather than making you switch to week view to find the rest.
 
 ## Employee Overview
 
-`pages/employee-overview.vue`, rendering `components/employee/Overview.vue`, served
-by `GET /api/employees/[id]/overview`. A home-screen card since Sep 2026 (it was a
-modal before); the PTO Calendar header and Team Setup → Employees & Training link
-to it, and the per-row "Overview" button lands preselected via `?employee=`. The
-period preset is `?period=` (7d / 30d / 90d / 12mo / all). Shows hours per
-function, PTO usage, a rolling picking-error line chart, and performance notes.
+`pages/employee-overview.vue` with the tabs and windows in `components/employee/`, served by one read,
+`GET /api/employees/[id]/overview` (Team Lead and up). Rebuilt in January 2027 from the mock-ups Michael
+picked ("i like your layout proposal, you can proceed with A"):
+<https://claude.ai/artifact/C3XwN8AskVuZtusPU1XJPT>. Who, which period and which tab live in the address
+(`?employee=&period=&tab=`); Team Setup's per-row Overview button links here. What the page works out from
+the answer is `utils/employeeOverview.ts` (pure, tested in `tests/employee-overview.test.mjs`).
 
-**In step with Site Metrics** (Oct 25 2026, from the mockups Michael approved):
-- **Person header** (`components/employee/OverviewHeader.vue`): initials, name, an
-  Employee / Contractor badge, "Started <date> · <how long> · <shift> shift · <team>"
-  (`tenureLabel` in `utils/separations.ts`), "Contractor until <date>" for someone hired
-  on, an on-leave badge while a leave runs, and for someone who left: "Left the team",
-  "Left <last day> after <how long> · <reason>" and the leaving note with who recorded it.
-  "No start date entered" when Team Setup has none.
-- **Planned absence % and Unplanned absence %** tiles replace the Call-ins tile:
-  `getPersonAbsenceRates()` in `server/utils/siteMetrics.ts` — the Site Metrics rule
-  itself (scheduled hours = working days on the books, not on leave, from the team's first
-  record, through today), for the person and for their team over the same days ("Team:
-  3.1%"), with the site's unplanned goal (amber past it). Each tile has an ⓘ
-  (`UiHelpButton`, text from `personRateHelp` in `utils/siteMetricsHelp.ts`) with the
-  period's sums, including any time off that isn't in the rate (on a leave day, a closed
-  weekend, before the team's first record).
-- **Time off taken** is split into **Planned** and **Unplanned** (`isUnplannedAbsence()`),
-  each by kind, with "of which protected sick time". It lists everything taken in the
-  period; the rate counts only time off on scheduled days, so the two can differ — the ⓘ
-  says by how much.
-- **Unplanned absences by weekday** bars are Site Metrics' orange.
-- **Activity log** tags: *Unplanned* (call-ins, time off entered by hand marked
-  unplanned, and approved time-off requests made on the day or after) and *Protected
-  sick time* (requests and hand entries flagged PST).
-- The **CSV** adds worker type, start date, team, the leaving record, the planned /
-  unplanned split, the two rates with the team's and the goal, and the two tags.
-- "Days scheduled" still counts days the person was on the schedule; the rates' scheduled
-  hours are working days on the books (Site Metrics' measure), so the two can differ.
+- **The person** (`OverviewHeader.vue`): employee or contractor, start and how long, shift, team, leaves of
+  absence, and for somebody who left the day, reason, note and who recorded it. Beside it Previous, Next
+  and a box that finds anyone by any part of the name (`EmployeePicker.vue`); people who left come last.
+- **Periods** of 7, 30 and 90 days count today, so 7 days is 7 (it was 8). All runs into the future so a
+  published schedule shows; time off still to come is "booked ahead", never taken.
+- **Four numbers**: on time at the start, unplanned absence, attendance points, errors per 100 hours, each
+  with its team beside it where there is one. A Team Lead sees planned absence instead of on time: late
+  history is for Supervisors and up (`standUps` is null for a lead). Orange is over the site's goal, or 5
+  points under the team on time. On a phone they show on the first tab only.
+- **Summary**: To look at, the two latest notes, time off, jobs.
+- **Attendance**: every start of shift as a calendar, then one list of late and missed starts, call-ins and
+  points, then time off and, on request, every request.
+- **Work and errors**: the error rate by job ([ERROR-LOG.md](./ERROR-LOG.md)), the errors, hours per job.
+- **Notes**: the notes and the form for a new one.
 
-Fixed Oct 2026 (review):
-- **Time off taken** counts only days up to today (the site's). "All" runs into the
-  future so a published schedule shows, and booked vacation used to be counted as taken;
-  it's shown apart now, as "booked ahead".
-- **Unplanned absences by weekday** (and its Mon/Fri "Pattern") counts unplanned
-  absences only — `isUnplannedAbsence()` in `server/utils/ptoUsage.ts`, Site Metrics'
-  rule — so a Friday booked off weeks ahead isn't flagged.
-- **Avg notice given** dates each request by the site's clock, not the server's UTC one
-  (an evening request was a day short).
-- Picking a second person before the first one's overview arrived showed the first
-  person's numbers; only the newest load lands now.
-- The activity log labels rows with the shared helpers (`requestDisplay`, `ptoDisplay`),
-  the CSV goes through `utils/csv.ts`, and the attendance-point and delete windows are
-  the shared `UiModal` / `UiConfirmDialog`.
+The absence rates are Site Metrics' own (`getPersonAbsenceRates()` in `server/utils/siteMetrics.ts`), so
+they compare directly; the ⓘ has the sums, and says what time off isn't in the rate (on a leave day, a
+closed weekend, before the team's first record). Planned or unplanned is `isUnplannedAbsence()`. "Days" under
+the jobs counts days on a schedule; the rates count working days on the books, so the two can differ. Notice
+given is dated by the site's clock.
+
+**Attendance day by day** (`attendanceHistory()` in `server/utils/attendance.ts`; what a mark means is in
+[SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md)):
+- One answer per working day, from the team's first stand-up (or the person's start) to today (or their last
+  day): on time, minutes late, Not here, call-in, day off, leave, holiday, or no attendance taken. Weekends
+  only where the team is open or somebody was marked. Six weeks show on a phone, thirteen on a desk.
+- **To look at** always covers the last 14 days, whatever period is picked: over 5 minutes late with no point
+  that day, and Not here with nothing recorded for the day. The second matters: until a call-in is recorded
+  that absence is in no rate. Nothing is given or recorded by itself; a button opens the window filled in.
+- **Give a point** starts at a half for late and a whole one otherwise. It isn't offered for 5 minutes or
+  less, for a day that has one, or for a call-in on protected sick time.
+- **Record a call-in** does what the Schedule page does: the call-in, then the person is taken off that day's
+  schedule.
+- A sentence names a weekday only when there are at least 4 events and over half fell on it. "Pattern: 100%"
+  used to show after a single absence.
+
+**Notes being written** are kept per person and per account while the app is open (`note-drafts`). Before,
+looking somebody else up carried the half-written note over and saved it on them. Every window saves on the
+person it was opened for.
+
+**Download** (`utils/employeeOverviewCsv.ts`) has everything the page was sent and no more: start of shift for
+Supervisors, and for a lead how many supervisor notes aren't shown.
 
 **Performance tracking** (migrations 015, 016) is for Team Leads and above. Errors are typed in
 one at a time or uploaded from the Excel error log; that, and the error rate, is
@@ -676,18 +676,8 @@ list leaves the notes out, and changing or removing one answers 404. The rule is
 from before that go by the writer's role now; if the account is gone, the note is hidden. The notes typed
 on an attendance point and on somebody leaving are not covered: leads read those.
 
-**Start of shift** (Dec 2026, Supervisors and up): how often they were late to or missing from the
-stand-up, from Take attendance. The rules: [SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md).
-
-**Attendance points** (Sep 2026) are the last KPI tile and a list under Attendance
-& requests, both admin-only like the rest of the review material. "+ Add attendance
-point" opens a modal: the ½ / 1 choice first and large, then date (default today)
-and an optional note. The tile is the period sum, so it follows the period toggle
-like everything else; entries can be deleted through the same confirmation dialog
-as errors and notes, and they appear in the CSV export.
-
-Deleting a logged error requires a confirmation modal — these are review inputs and
-must not be lost to a stray click.
+**Attendance points** are half or whole, on a date, with an optional note. Points, errors, notes and marks are
+removed only through a window that names the exact record.
 
 ---
 
