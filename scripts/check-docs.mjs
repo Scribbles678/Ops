@@ -33,6 +33,7 @@ const AREAS = [
   ['Site Metrics', /site-?metrics|separations/i, ['docs/SITE-METRICS.md']],
   ['the Staffing Outlook', /staffing-?(outlook|gaps)|trainingMatrix|closedDays/i, ['docs/STAFFING-OUTLOOK.md']],
   ['the Schedule page', /^(pages\/schedule\/\[date\]|components\/(schedule|print)\/|server\/api\/(attendance|schedule)\/|(server\/)?utils\/(attendance|dayHeadcount|paidHours|scheduleSaves)|composables\/useAttendance)/, ['docs/SCHEDULE-PAGE.md']],
+  ['the error log', /error-?(log|rate|upload)|UploadErrors|performance\/(errors|uploads)/i, ['docs/ERROR-LOG.md']],
   ['time off, requests and the Employee Overview', /pto|leave|timeOff|request|attendance|performance|employee-overview|components\/employee|overview|blocked-?dates|team-settings/i, ['docs/PTO-AND-REQUESTS.md']],
   ['the shared screen pieces', /^(components\/ui\/|assets\/)/, ['docs/UI-STANDARD.md', 'docs/UI-CLEANUP.md']],
   ['the checks', /^(tests|scripts|\.githooks)\//, ['docs/TESTING.md']],

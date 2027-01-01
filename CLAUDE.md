@@ -18,6 +18,7 @@ A self-hosted, multi-tenant **distribution-center workforce scheduling app** (in
 | `docs/CONTEXT.md` | Architecture, directory map, data model, triggers, migrations ledger, env vars |
 | `docs/SCHEDULE-BUILDER.md` | **Anything touching the schedule builder.** The pipeline, the cost function, the smoothing pass, required assignments, how to validate a change |
 | `docs/PTO-AND-REQUESTS.md` | **Anything touching PTO, requests, availability or the Employee Overview.** The hours model and the shared modules |
+| `docs/ERROR-LOG.md` | **Anything touching picking errors, uploading the Excel error log, or the error rate.** What the sheet needs, what an upload does, how the rate is worked out |
 | `docs/SCHEDULE-PAGE.md` | **Anything touching the Schedule page (`schedule/[date].vue`), attendance or printing.** Who counts as here, what late means, two leads saving one day |
 | `docs/ROLES.md` | **Anything touching roles, access or accounts.** Who may do what, the View only role and its pages, team isolation |
 | `docs/SUPPLIES.md` | **Anything touching Supplies Management, sites or the Supplies Coordinator role.** Decisions, access, the plan, the projection rules |

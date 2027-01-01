@@ -9,17 +9,20 @@
             Scheduled work, skills and attendance drawn from schedule history.
           </p>
         </div>
-        <NuxtLink to="/" class="btn-secondary flex-none">
-          ← Back to Home
-        </NuxtLink>
+        <div class="flex flex-none flex-col items-stretch gap-2 sm:flex-row-reverse">
+          <button v-if="canManageTeam(user)" type="button" class="btn-main" @click="openUpload">Upload errors</button>
+          <NuxtLink to="/" class="btn-line">← Back to Home</NuxtLink>
+        </div>
       </div>
 
-      <EmployeeOverview v-model:employee-id="employeeId" v-model:period="period" />
+      <EmployeeOverview ref="overview" v-model:employee-id="employeeId" v-model:period="period" />
+      <EmployeeUploadErrors v-if="uploading" :team="teamName" :people="employees" :job-functions="jobFunctions" @changed="overview?.reload()" @close="uploading = false" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { canManageTeam } from '~/utils/roles'
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '~/components/employee/Overview.vue'
 
 // The chosen employee and period live in the URL (?employee=…&period=…), so an
@@ -27,6 +30,18 @@ import { OVERVIEW_PERIODS, type OverviewPeriod } from '~/components/employee/Ove
 // "Overview" button lands here preselected — and Back/Forward step through
 // what was viewed rather than leaving the page.
 const route = useRoute()
+const { user, myTeams } = useAuth()
+const { employees, fetchEmployees } = useEmployees()
+const { jobFunctions, fetchJobFunctions } = useJobFunctions()
+
+// The Excel error log (docs/ERROR-LOG.md): the whole team's, so it's the page's button.
+const overview = ref<{ reload: () => void } | null>(null)
+const uploading = ref(false)
+const teamName = computed(() => myTeams.value.find((t) => t.id === user.value?.team_id)?.name ?? 'your team')
+const openUpload = async () => {
+  await Promise.all([fetchEmployees(false), fetchJobFunctions()])
+  uploading.value = true
+}
 const router = useRouter()
 
 const periodFromQuery = (): OverviewPeriod => {
