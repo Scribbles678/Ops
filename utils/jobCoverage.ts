@@ -25,8 +25,12 @@ export interface JobRow {
   name: string
   color: string
   hours: JobHour[]
-  /** "10 AM to 12 PM", for each stretch of short hours. */
+  /** "4:30 to 6 PM", to the quarter hour. One stretch runs on through a break that isn't judged. */
   shortAt: string[]
+  /** The same as blocks: a new one where the numbers change. */
+  gaps: { from: number; to: number; on: number; need: number }[]
+  /** Every 15 minutes of the day. `need` 0: nobody asks for anyone. `judged` false: some shift is on a break or lunch. */
+  slots: { on: number; need: number; judged: boolean }[]
   people: JobStretch[]
   /** Meter 1, Meter 2…: who is on each, all day. Empty for every other job. */
   stations: { name: string; blocks: StationBlock[] }[]
@@ -71,6 +75,8 @@ export function jobCoverage(day: {
   /** The grid: employee → "HH:MM" → { assignment }. */
   slots: Record<string, any>
   timeOff: Record<string, any[]>
+  /** Someone's breaks and lunch, in slots: a block drawn over one doesn't put them on the job then. */
+  pausesOf?: (employeeId: string) => { from: number; to: number }[]
   /** Job id → its daily Target Hours. A job with some has a row even with nobody on it. */
   targetHours?: Record<string, number>
 }): JobCoverage {
@@ -96,10 +102,10 @@ export function jobCoverage(day: {
   for (const e of day.employees) {
     const grid = day.slots[e.id]
     if (!grid) continue
-    const away = absencesOf(day.timeOff[e.id])
+    const away = absencesOf(day.timeOff[e.id]), pauses = day.pausesOf?.(e.id) ?? []
     const jobAt = Array.from({ length: SLOTS_PER_DAY }, (_, s) => {
       const from = s * SLOT_MIN
-      return away.some((d) => from + SLOT_MIN > d.startMin && from < d.endMin) ? '' : grid[slotToTime(s)]?.assignment || ''
+      return away.some((d) => from + SLOT_MIN > d.startMin && from < d.endMin) || pauses.some((p) => p.from <= s && s < p.to) ? '' : grid[slotToTime(s)]?.assignment || ''
     })
     for (const name of new Set(jobAt.filter(Boolean))) {
       const job = byName.get(name)
@@ -124,6 +130,21 @@ export function jobCoverage(day: {
       const at = Math.min(...(counted.length ? counted : asked).map(on)), wants = need(asked[0]!)
       hours.push({ on: at, need: wants, short: counted.length > 0 && at < wants })
     }
+    const slots = Array.from({ length: SLOTS_PER_DAY }, (_, s) => ({ on: on(s), need: need(s), judged: counts?.[s] === 1 }))
+    const short = stretches(SLOTS_PER_DAY, (s) => slots[s]!.judged && slots[s]!.on < slots[s]!.need)
+    /** Nothing between the two but time nobody is judged on. */
+    const runsOn = (a: number, b: number) => slots.slice(a, b).every((x) => !x.judged && x.need > 0)
+    const gaps: JobRow['gaps'] = [], shortAt: [number, number][] = []
+    for (const [from, to] of short) {
+      const before = shortAt[shortAt.length - 1]
+      if (before && runsOn(before[1], from)) before[1] = to
+      else shortAt.push([from, to])
+      for (let s = from; s < to; s++) {
+        const last = gaps[gaps.length - 1], x = slots[s]!
+        if (last && last.on === x.on && last.need === x.need && runsOn(last.to, s)) last.to = s + 1
+        else gaps.push({ from: s, to: s + 1, on: x.on, need: x.need })
+      }
+    }
     if (mine.length || job.is_active !== false) jobs.push({ id: job.id, name, color })
     if (!mine.length && hours.every((h) => h.need === null) && !day.targetHours?.[job.id]) continue
     const numbered = [...new Set(mine.map((p) => p.job))].filter((n) => n !== job.name)
@@ -134,7 +155,7 @@ export function jobCoverage(day: {
     rows.push({
       id: job.id, name, color, hours, people: mine,
       stations: stationNames.map((n) => ({ name: n, blocks: stationBlocks(mine.filter((p) => p.job === n)) })),
-      shortAt: stretches(hours.length, (i) => hours[i]!.short).map(([a, b]) => span((firstHour + a) * SLOTS_PER_HOUR, (firstHour + b) * SLOTS_PER_HOUR)),
+      shortAt: shortAt.map(([a, b]) => span(a, b)), gaps, slots,
       doubled: numbered.flatMap((n) => stretches(SLOTS_PER_DAY, (s) => mine.filter((p) => p.job === n && p.from <= s && s < p.to).length > 1).map(([a, b]) => `${n}, ${span(a, b)}`)),
     })
   }

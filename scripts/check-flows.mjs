@@ -621,6 +621,12 @@ const newSchedulePage = async () => {
   await pick.click()
   const line = page.locator('.panel > div').filter({ hasText: 'Able, Ann' })
   say('new schedule: one job shows who is on it, when, and their lunch', await comesTrue(async () => (await line.innerText()).includes('8 to 10 AM')) && await line.getByText('Lunch, 12 to 12:30 PM').count() === 1, await line.innerText())
+  const bar = page.getByRole('slider', { name: 'People on it, by time of day' }), box = await bar.boundingBox()
+  const over = async (hour) => { await page.mouse.move(box.x + (box.width * (hour - 8)) / 9, box.y + 60); return (await bar.innerText()).replace(/\s+/g, ' ') }
+  const nine = await over(9.3), eight = await over(8.1)
+  say('new schedule: the mouse over a quarter hour says how many are on it then', /9:15 AM 1 of 2$/.test(nine) && /8 AM 1 person$/.test(eight), `${nine} | ${eight}`)
+  await page.mouse.move(5, 5)
+  say('new schedule: and off it, only where it is short', (await bar.innerText()).trim() === '1 of 2', await bar.innerText())
   say('new schedule: and nobody who is on another job', !(await page.getByText('Baker, Bo').count()))
   await press(/^The day after$/)
   await page.waitForURL(`**/schedule/${NEXT}?view=jobs&job=j1`, { timeout: 10000 })

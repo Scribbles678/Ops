@@ -15,8 +15,8 @@ const grid = (...stretches) => {
   for (const [assignment, from, to] of stretches) for (let m = min(from); m < min(to); m += 15) out[`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`] = { assignment }
   return out
 }
-const look = (slots, { jobs = [job('pick', 'Pick')], targets = [], timeOff = {}, shifts = [day], targetHours } = {}) => jobCoverage({
-  employees: Object.keys(slots).map(person), jobFunctions: jobs, shifts, staffingTargets: targets, slots, timeOff, targetHours,
+const look = (slots, { jobs = [job('pick', 'Pick')], targets = [], timeOff = {}, shifts = [day], targetHours, pausesOf } = {}) => jobCoverage({
+  employees: Object.keys(slots).map(person), jobFunctions: jobs, shifts, staffingTargets: targets, slots, timeOff, targetHours, pausesOf,
 })
 const row = (c, id) => c.rows.find((r) => r.id === id)
 const on = (r) => r.hours.map((h) => h.on)
@@ -27,7 +27,17 @@ test('each hour counts at its thinnest moment, and says when it is short', () =>
   const r = row(c, 'pick')
   assert.deepEqual(on(r), [2, 1, 1, 1])
   assert.deepEqual(r.hours.map((h) => h.short), [false, true, false, true]) // nobody asked for anyone at 10
-  assert.deepEqual(r.shortAt, ['9 to 10 AM', '11 AM to 12 PM'])
+  assert.deepEqual(r.shortAt, ['9:45 to 10 AM', '11 AM to 12 PM']) // to the quarter hour
+  assert.deepEqual(r.gaps, [{ from: 39, to: 40, on: 1, need: 2 }, { from: 44, to: 48, on: 1, need: 2 }])
+  assert.deepEqual([r.slots[38], r.slots[39], r.slots[42]], [{ on: 2, need: 2, judged: true }, { on: 1, need: 2, judged: true }, { on: 1, need: 0, judged: true }])
+})
+
+test('short on both sides of a break is one stretch, and a block drawn over a break is not work', () => {
+  const slots = { a: grid(['Pick', '08:00', '12:00']) }, targets = [9, 10].map((h) => target('pick', h, 2))
+  const r = row(look(slots, { targets, pausesOf: () => [{ from: 40, to: 41 }] }), 'pick')
+  assert.deepEqual(r.shortAt, ['9 to 11 AM'])
+  assert.deepEqual(r.gaps, [{ from: 36, to: 44, on: 1, need: 2 }])
+  assert.deepEqual(r.slots[40], { on: 0, need: 2, judged: false })
 })
 
 test('a break nobody works through is not short', () => {

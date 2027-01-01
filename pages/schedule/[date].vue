@@ -1309,7 +1309,7 @@ const kpiHelp = computed(() => [
   'Unassigned: people working that day with no job yet.',
   'Shifts: the ones with somebody on them. One kept only for shift swaps is not counted.',
   newLook
-    ? `By job: how many people are on each job, hour by hour. Pick a job to see who, and when.${viewOnly.value ? '' : ' Orange is fewer than your staffing targets ask for at some point in that hour; breaks and lunch don\'t count as short.'} Hours are what this day's schedule gives the job. Breaks are usually not in them, so they add up to less than Labor hours. "32 of 40" is against the Target Hours set in Team Setup.`
+    ? `By job: how many people are on each job, hour by hour. Pick a job to see who, and when; move over it for the number at any 15 minutes.${viewOnly.value ? '' : ' Orange is fewer than your staffing targets ask for at some point in that hour; breaks and lunch don\'t count as short.'} Hours are what this day's schedule gives the job. Breaks are usually not in them, so they add up to less than Labor hours. "32 of 40" is against the Target Hours set in Team Setup.`
     : 'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the usual hours set for it in Team Setup.',
 ])
 
@@ -1323,7 +1323,7 @@ const showJob = (id: string) => navigateTo({ path: route.path, query: { view: 'j
 const coverage = computed(() => jobCoverage({
   employees: employees.value, jobFunctions: jobFunctions.value, shifts: scheduleData.value,
   staffingTargets: staffingTargets.value, slots: scheduleAssignmentsData.value, timeOff: ptoByEmployeeId.value,
-  targetHours: targetsByRow.value,
+  targetHours: targetsByRow.value, pausesOf,
 }))
 /** jobFunctionHours adds every meter up under a made-up id; By job has them under the Meter job. */
 const meterRowId = computed(() => jobFunctions.value.find((j: any) => j.name === 'Meter')?.id ?? 'meter-group')

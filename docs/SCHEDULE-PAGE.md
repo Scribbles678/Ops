@@ -29,6 +29,14 @@ deleting the old drawing. He tried bright job colors beside soft ones and kept b
   when, and their breaks and lunch in gray. "Meter 1", "Meter 2" are one Meter job with a line for each
   meter and who is on it; two people on one meter is red. It is drawn in % of the day, so it
   never scrolls sideways; below 1024 px the times are words beside the name.
+- **How many at 4:30?** (Michael, Jan 2027) In one job, the mouse over the chart lights up that 15 minutes
+  all the way down and says the time and the number on it in the **People on it** row ("4:30 PM 2 of 3");
+  the names not on it then turn gray. Otherwise that row shows only where the job is short. A tap does the
+  same, so do the arrow keys, and the row stays in view as you scroll. The number is who is working in
+  that quarter hour: someone on break or lunch isn't. In a quarter hour when some shift is on a
+  break, fewer than asked is said as "break time" and isn't orange.
+- **Short is to the quarter hour** in one job and in "Short 4:30 to 6 PM". The All jobs table is by the
+  hour, at the thinnest moment in it, so its 4 PM box can be orange for 4:30.
 - **Beside Save**: what isn't saved yet, when it saved, or why it didn't. No window to close.
 - **View only** accounts see both views with nothing to press that saves, and nothing about Staffing Targets.
 

@@ -32,33 +32,50 @@
 
     <!-- One job -->
     <template v-if="job">
-      <div v-if="shown?.people.length" class="panel overflow-hidden">
+      <!-- overflow-clip, not hidden: hidden would stop the hours and the number staying in view as you scroll. -->
+      <div v-if="shown?.people.length" class="panel overflow-clip">
         <div class="flex flex-wrap items-baseline gap-x-3 px-3 py-2.5 sm:px-4">
           <h2 class="flex items-center gap-2 text-base font-semibold text-gray-900"><span class="h-3 w-3 flex-none rounded-sm border border-black/25" :style="{ backgroundColor: shown.color }" />{{ shown.name }}</h2>
           <span class="text-sm text-gray-600">{{ onIt }} {{ onIt === 1 ? 'person' : 'people' }} · {{ hoursOf(shown) }} hours</span>
           <span v-if="shown.shortAt.length" class="text-sm font-semibold text-orange-900">Short {{ shown.shortAt.join('; ') }}</span>
           <span v-if="shown.doubled.length" class="text-sm font-semibold text-red-800">Two people on one: {{ shown.doubled.join('; ') }}</span>
         </div>
-        <div class="px-3 pb-1 sm:px-4 lg:pl-[184px]" aria-hidden="true">
-          <div class="relative h-4 text-xs leading-4 text-gray-600">
-            <span v-for="(h, i) in coverage.hours" :key="h" class="absolute whitespace-nowrap" :style="{ left: pct(i * HOUR) }">{{ h.split(' ')[0] }}<span class="max-lg:hidden">&nbsp;{{ h.split(' ')[1] }}</span></span>
+        <div class="relative" @pointermove="look" @pointerdown="look" @pointerleave="leave">
+        <div class="sticky top-0 z-20 bg-white">
+          <div class="px-3 pb-1 sm:px-4 lg:pl-[184px]" aria-hidden="true">
+            <div class="relative h-4 text-xs leading-4 text-gray-600">
+              <span v-for="(h, i) in coverage.hours" :key="h" class="absolute whitespace-nowrap" :style="{ left: pct(i * HOUR) }">{{ h.split(' ')[0] }}<span class="max-lg:hidden">&nbsp;{{ h.split(' ')[1] }}</span></span>
+            </div>
+          </div>
+          <div class="border-y border-gray-200 px-3 py-1 sm:px-4 lg:flex lg:items-center">
+            <span class="w-[168px] flex-none pr-3 text-sm text-gray-600 max-lg:hidden">People on it</span>
+            <!-- Empty but for where the job is short, until the mouse (or a tap, or the arrow keys) picks 15 minutes. -->
+            <div
+              ref="track"
+              class="relative h-7 min-w-0 flex-1 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              role="slider"
+              tabindex="0"
+              aria-label="People on it, by time of day"
+              :aria-valuemin="0"
+              :aria-valuemax="steps - 1"
+              :aria-valuenow="at === null ? 0 : at - coverage.start"
+              :aria-valuetext="at === null ? 'Arrow keys pick a time' : `${clockText(at * SLOT_MIN)}, ${said}`"
+              @keydown="keys"
+              @blur="byKeys && (at = null)"
+            >
+              <span v-for="g in shown.gaps" :key="g.from" class="absolute inset-y-0 flex items-center justify-center overflow-hidden whitespace-nowrap rounded-md bg-orange-100 text-[13px] font-semibold tabular-nums text-orange-900" :style="place(g)"><span :class="g.to - g.from < 2 ? 'hidden' : g.to - g.from < 2 * HOUR ? 'max-lg:hidden' : ''">{{ g.on }} of {{ g.need }}</span></span>
+              <span v-if="!shown.gaps.length && at === null" class="absolute inset-0 flex items-center text-[13px] text-gray-600 max-lg:hidden">Move over the schedule for the number at any time</span>
+              <span v-if="at !== null" class="pointer-events-none absolute inset-y-0 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-[13px] tabular-nums text-white shadow" :class="isShort ? 'bg-orange-800' : 'bg-gray-900'" :style="{ left: `clamp(${CHIP_HALF}px, ${pct(at - coverage.start + 0.5)}, calc(100% - ${CHIP_HALF}px))` }"><span>{{ clockText(at * SLOT_MIN) }}</span><strong>{{ said }}</strong></span>
+            </div>
           </div>
         </div>
-        <div class="hidden border-t border-gray-200 px-4 py-1 lg:flex lg:items-center">
-          <span class="w-[168px] flex-none pr-3 text-sm text-gray-600">People on it</span>
-          <div class="relative h-7 min-w-0 flex-1">
-            <span
-              v-for="(h, i) in shown.hours"
-              :key="i"
-              class="absolute inset-y-0 flex items-center justify-center rounded-md text-[13px] tabular-nums"
-              :class="h.short ? 'bg-orange-100 font-semibold text-orange-900' : 'text-gray-900'"
-              :style="{ left: pct(i * HOUR), width: `calc(${pct(HOUR)} - 2px)` }"
-            >{{ h.short ? `${h.on} of ${h.need}` : h.on || '' }}</span>
-          </div>
+        <!-- The 15 minutes picked, all the way down. -->
+        <div v-if="at !== null" class="pointer-events-none absolute inset-y-0 left-3 right-3 z-10 sm:left-4 sm:right-4 lg:left-[184px]" aria-hidden="true">
+          <div class="absolute inset-y-0 border-x border-blue-700/50 bg-blue-600/15" :style="{ left: pct(at - coverage.start), width: pct(1) }" />
         </div>
-        <div v-for="l in lines" :key="l.key" class="border-t border-gray-200 px-3 pb-2 sm:px-4 lg:flex lg:items-center lg:py-1">
+        <div v-for="(l, i) in lines" :key="l.key" class="border-gray-200 px-3 pb-2 sm:px-4 lg:flex lg:items-center lg:py-1" :class="i ? 'border-t' : ''">
           <div class="min-w-0 py-1.5 text-sm lg:w-[168px] lg:flex-none lg:py-0 lg:pr-3">
-            <span class="font-semibold text-gray-900 lg:block lg:truncate">{{ l.name }}</span>
+            <span class="font-semibold lg:block lg:truncate" :class="at !== null && !on(l) ? 'text-gray-500' : 'text-gray-900'">{{ l.name }}</span>
             <!-- The blocks are too narrow for words on a phone. -->
             <span class="ml-2 text-gray-600 lg:hidden">{{ l.when }}</span>
           </div>
@@ -69,9 +86,10 @@
               class="absolute inset-y-0 flex items-center overflow-hidden whitespace-nowrap rounded-md border px-1 text-xs font-semibold sm:px-2 sm:text-[13px]"
               :style="{ ...place(b), ...paint(b.bad) }"
               :title="b.bad || l.station ? `${b.label}, ${span(b)}` : b.label"
-            ><span class="truncate max-lg:hidden" :class="b.to - b.from < HOUR ? 'lg:sr-only' : ''">{{ b.label }}<span v-if="l.station" class="sr-only">, {{ span(b) }}</span></span></span>
+            ><span class="truncate max-lg:hidden" :class="b.to - b.from < HOUR ? 'lg:sr-only' : ''">{{ l.station ? b.label : timesIn(b) }}<span v-if="l.station" class="sr-only">, {{ span(b) }}</span></span></span>
             <span v-for="p in l.pauses" :key="`p${p.from}`" class="absolute inset-y-0 rounded bg-gray-300" :style="place(p)" :title="`${p.label || 'Break'}, ${span(p)}`"><span class="sr-only">{{ p.label || 'Break' }}, {{ span(p) }}</span></span>
           </div>
+        </div>
         </div>
       </div>
       <p v-else class="panel px-4 py-8 text-center text-sm text-gray-600">
@@ -118,7 +136,7 @@
 
 <script setup lang="ts">
 import type { JobCoverage, JobRow } from '~/utils/jobCoverage'
-import { clockRange } from '~/utils/clockText'
+import { clockRange, clockText } from '~/utils/clockText'
 import { textColorOn } from '~/utils/textColor'
 
 /** 15-minute slots of the day, [from, to). */
@@ -173,9 +191,51 @@ const joined = <T extends Span & { label: string }>(blocks: T[]): T[] => blocks.
   return out
 }, [])
 
+// ---- One 15 minutes, all the way down ------------------------------------------------------------
+const at = ref<number | null>(null)
+/** Picked with the arrow keys: leaving the row puts it away. A tap moves the focus too, after it has picked. */
+let byKeys = false
+const track = ref<HTMLElement | null>(null)
+const steps = computed(() => props.coverage.hours.length * HOUR)
+/** Half the widest number ("12:45 PM 10 of 12, break time"), so it stays inside at both ends. */
+const CHIP_HALF = 90
+/** A mouse picks where it is; a finger where it taps, and dragging it still scrolls the page. */
+const look = (e: PointerEvent) => {
+  if (e.type === 'pointermove' && e.pointerType !== 'mouse') return
+  const box = track.value?.getBoundingClientRect()
+  if (!box) return
+  const step = Math.floor(((e.clientX - box.left) / box.width) * steps.value)
+  byKeys = false
+  const slot = step < 0 || step >= steps.value ? null : props.coverage.start + step
+  // A second tap in the same place puts it away.
+  at.value = e.pointerType !== 'mouse' && slot === at.value ? null : slot
+}
+const leave = (e: PointerEvent) => { if (e.pointerType === 'mouse') at.value = null }
+const keys = (e: KeyboardEvent) => {
+  const first = props.coverage.start, last = first + steps.value - 1, now = at.value
+  const to = { ArrowRight: now === null ? first : Math.min(last, now + 1), ArrowLeft: now === null ? last : Math.max(first, now - 1), Home: first, End: last, Escape: null }[e.key]
+  if (to === undefined) return
+  e.preventDefault()
+  byKeys = true
+  at.value = to
+}
+watch(() => props.job, () => { at.value = null })
+const slot = computed(() => (at.value === null ? null : shown.value?.slots[at.value] ?? null))
+const isShort = computed(() => !!slot.value?.judged && slot.value.on < slot.value.need)
+const said = computed(() => {
+  const x = slot.value
+  if (!x) return ''
+  if (!x.need) return `${x.on} ${x.on === 1 ? 'person' : 'people'}`
+  return `${x.on} of ${x.need}${!x.judged && x.on < x.need ? ', break time' : ''}`
+})
+/** Working on it in the 15 minutes picked. */
+const on = (l: { blocks: Span[] }) => l.blocks.some((b) => b.from <= at.value! && at.value! < b.to)
+
 const pct = (slots: number) => `${(slots / (props.coverage.hours.length * HOUR)) * 100}%`
 /** 2 px short of its room, so two blocks side by side don't touch. */
 const place = (x: Span) => ({ left: pct(x.from - props.coverage.start), width: `calc(${pct(x.to - x.from)} - 2px)` })
+/** Up to an hour and a quarter there's no room for AM and PM; the hours above say which. */
+const timesIn = (x: Span) => (x.to - x.from <= HOUR + 1 ? span(x).replace(/ [AP]M/g, '') : span(x))
 /** Two people on one meter is red, as on the old page. */
 const paint = (bad: boolean) => {
   const color = bad ? '#DC2626' : shown.value!.color
