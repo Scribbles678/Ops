@@ -81,6 +81,9 @@ the app's name. A page, its card on Home and its tab are called the same.
 **Dates** read "Mon, Dec 21" (`dayLabel`). **Money** is `money()` for totals and `unitPrice()`
 for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 
+`npm run check` counts what is made by hand where a piece exists, and fails when it goes up
+(`scripts/check-ui.mjs`).
+
 ## Before a page is done
 
 - [ ] 320, 390, 768, 1024 and 1440 px looked at with lifelike data; nothing scrolls sideways
@@ -106,3 +109,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | PTO Calendar | Jan 1, 2027 |
 | Settings: all four tabs | Jan 1, 2027 |
 | Team Setup: all five tabs | Jan 1, 2027 |
+| Display board | Jan 1, 2027 |

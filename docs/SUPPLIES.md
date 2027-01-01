@@ -261,7 +261,7 @@ offers **Deactivate instead**; a vendor with supplies can't be deleted (move its
 first) but can be deactivated. Inactive supplies and vendors stay listed, greyed, with
 Reactivate; an inactive vendor isn't offered for new supplies.
 
-**Master list download.** **Download CSV** on the Supplies tab saves every supply —
+**Master list download.** **Download** on the Supplies tab saves every supply —
 inactive ones too, whatever the filters show — with all its fields and its vendor's
 details (lead time, how to order, contact, phone, email, website, account #, notes, active) on the same
 row, plus the date it last changed: `supplies-<site>-<date>.csv`. Numbers are plain

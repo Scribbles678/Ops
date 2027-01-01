@@ -175,7 +175,7 @@ removes it.
 ## The page
 
 Built from the shared pieces of [UI-STANDARD.md](./UI-STANDARD.md) (Dec 2026). Header: Back,
-Download CSV and (Super Admin) Settings, in one Menu on a phone. Then three menus: **Site**
+Download and (Super Admin) Settings, in one Menu on a phone. Then three menus: **Site**
 (any site; opens on your own), **Team** (whole site or one team) and **Period**: a month (the
 last twelve; opens on this month so far), year to date, or chosen dates (at most 400 days).
 The bar at the top still says where you work: changing it there opens this page on that site. Site and team stay in the address (`?site=&team=`); an old
@@ -206,7 +206,7 @@ team's and the site's compare directly. Its ⓘ windows reuse the rule sentences
 (`personRateHelp` in `utils/siteMetricsHelp.ts`). See
 [PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md#employee-overview).
 
-**CSV** (Download CSV): one row per team and a Site total for the period on screen —
+**CSV** (Download): one row per team and a Site total for the period on screen —
 people, the mix, target, on leave, scheduled / planned / unplanned / protected-sick hours
 and rates, unplanned absences, call-ins, leavers counted / not counted / within 90 days,
 the attrition rate, the day it covers from and how many left in it. Pick a month for monthly reporting.

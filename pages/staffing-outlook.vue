@@ -7,18 +7,17 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <NuxtLink v-if="homeLink(user)" to="/" class="link text-sm">← Home</NuxtLink>
-      <div class="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div class="min-w-0">
-          <h1 class="flex flex-wrap items-center gap-x-2 text-xl font-bold text-gray-900 sm:text-2xl">
-            Staffing Outlook <UiHelpButton title="How this is worked out" :how="OUTLOOK_HELP" /> <UiBadge v-if="viewOnly">View only</UiBadge>
-          </h1>
-          <p v-if="o && !o.problems.length" class="text-sm text-gray-700">
+      <UiPageHeader title="Staffing Outlook" :badge="viewOnly ? 'View only' : ''" :back="homeLink(user)" class="!mb-1">
+        <template #title><UiHelpButton title="How this is worked out" :how="OUTLOOK_HELP" /></template>
+      </UiPageHeader>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p class="text-sm text-gray-700">
+          <template v-if="o && !o.problems.length">
             <template v-if="!workDays.length">No working days in these weeks.</template>
             <template v-else-if="shortDays">Short on <strong class="text-gray-900">{{ shortDays }} of {{ workDays.length }}</strong> working days</template>
             <template v-else>The staffing targets are met on all {{ workDays.length }} working days</template>
-          </p>
-        </div>
+          </template>
+        </p>
         <div v-if="o" class="flex items-center gap-2">
           <button type="button" class="btn-line w-11 px-0 sm:w-9" aria-label="Earlier weeks" :disabled="!o.earlier || loading" @click="go(o.earlier)">←</button>
           <span class="text-center text-sm font-medium text-gray-900" aria-live="polite">{{ outlookMonthDay(o.from) }} to {{ outlookMonthDay(lastShown) }}</span>

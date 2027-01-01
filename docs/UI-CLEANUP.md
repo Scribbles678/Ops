@@ -29,10 +29,10 @@ never an app-wide restyle.
 | PTO Calendar | Jan 1, 2027 | Scrolled sideways on the smallest phones, where a month's names were cut to two letters. A week is now a list on a phone, and a month says how many are off and opens that week. The view and date stay in the address; stepping a month from Jan 31 no longer skips February; Delete says what goes with it, in the app's own window |
 | Settings | Jan 1, 2027 | The Users and Teams tables scrolled sideways below 1024 px, hiding Edit and Delete. One table, one kind of button, tick boxes big enough for a finger. The rules' paragraphs went behind three ⓘ. The ⓘ comparing roles sat in a table heading, which a phone doesn't show; it's beside the title now. A role is a word, not one of seven colors |
 | Team Setup | Jan 1, 2027 | Employees & Training was a 17-column grid of ticks that scrolled both ways. Now a line per person, opened to change them; "Trained on" finds who can do a job, which the grid was also used for. The Training Matrix scrolled sideways below 1280 px and doesn't at any width. Three things were called a target: now **trained goal**, **daily hours goal** and **staffing targets**. Delete for good and Deactivate are told apart in words |
+| Display board | Jan 1, 2027 | On a phone the top line and the jobs ran off the side: they wrap, two jobs to a line. The faint gray words are readable from across the floor |
 
-**Next**, in this order: the display board on the smallest phones, Site Metrics' team table on a phone (a site with two
-teams or more). They are the `NOT_YET` list in
-`scripts/check-screens.mjs`; a page comes off it when it passes.
+**Next**: nothing waiting. Only the hidden old Schedule look still scrolls sideways (`NOT_YET` in
+`scripts/check-screens.mjs`).
 
 Each page gets its ⓘ (`UiHelpButton`) as it's cleaned up, in place of its hover tooltips and
 paragraphs. Done: Supplies, Site Metrics, Employee Overview, Staffing Outlook, Settings › Users

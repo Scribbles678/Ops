@@ -1,19 +1,17 @@
 <template>
   <div class="display-page min-h-screen text-white" style="background: linear-gradient(135deg, #1a1f4e 0%, #182078 50%, #1a1f4e 100%)">
     <!-- Header bar -->
-    <div class="sticky top-0 z-30 px-4 py-2 flex items-center justify-between" style="background: rgba(15, 18, 60, 0.9); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255,255,255,0.08)">
-      <div class="flex items-center gap-3">
+    <div class="sticky top-0 z-30 px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1" style="background: rgba(15, 18, 60, 0.9); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255,255,255,0.08)">
+      <div class="flex flex-wrap items-baseline gap-x-3">
         <h1 class="text-xl font-bold tracking-wide text-white">Today's Schedule</h1>
-        <span class="text-base text-white/60">{{ formattedDate }}</span>
+        <span class="text-base text-white/75">{{ formattedDate }}</span>
       </div>
-      <div class="flex items-center gap-3">
-        <span class="text-xs text-white/50 uppercase tracking-widest">{{ lastUpdated ? `Updated ${lastUpdated}` : '' }}</span>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="text-xs text-white/70">{{ lastUpdated ? `Updated ${lastUpdated}` : '' }}</span>
         <button
+          type="button"
+          class="min-h-[44px] rounded-lg border border-white/30 bg-white/10 px-4 text-sm font-medium text-white hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
           @click="showRequestModal = true"
-          class="px-4 py-2 rounded-md text-sm text-white font-medium tracking-wide transition-colors"
-          style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.15)"
-          onmouseover="this.style.background='rgba(255,255,255,0.2)'"
-          onmouseout="this.style.background='rgba(255,255,255,0.12)'"
         >
           Time Off / Schedule Change
         </button>
@@ -29,12 +27,12 @@
     <div class="max-w-[1500px] mx-auto px-4 py-3 space-y-3">
       <!-- Loading (initial load only) -->
       <div v-if="!initialLoadDone" class="flex items-center justify-center h-[60vh]">
-        <div class="flex flex-col items-center gap-3 text-white/60">
+        <div class="flex flex-col items-center gap-3 text-white/75">
           <svg class="animate-spin h-6 w-6 text-blue-300" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
           </svg>
-          <p class="text-sm">Loading schedule...</p>
+          <p class="text-sm">Loading…</p>
         </div>
       </div>
 
@@ -53,10 +51,10 @@
               <h2 class="text-lg font-bold tracking-wide text-white uppercase">{{ shift.name }}</h2>
             </div>
             <div class="flex items-center gap-3">
-              <span class="text-xs text-white/60 uppercase tracking-widest">
+              <span class="text-xs text-white/75 uppercase tracking-widest">
                 {{ getAssignedCount(shift) }} assigned
               </span>
-              <span class="text-xs text-white/40 uppercase tracking-widest">
+              <span class="text-xs text-white/75 uppercase tracking-widest">
                 {{ shift.employees?.length || 0 }} total
               </span>
             </div>
@@ -67,16 +65,16 @@
             <article
               v-for="employee in getAssignedEmployees(shift)"
               :key="employee.id"
-              class="flex items-center gap-4 px-4 py-1"
+              class="flex items-center gap-4 px-4 py-1 max-sm:flex-col max-sm:items-stretch max-sm:gap-1 max-sm:py-2"
             >
-              <div class="w-48 flex-shrink-0 text-base font-semibold uppercase tracking-wider text-white/95">
+              <div class="sm:w-48 flex-shrink-0 text-base font-semibold uppercase tracking-wider text-white/95">
                 {{ employee.last_name }}, {{ employee.first_name }}
               </div>
-              <div class="flex flex-wrap gap-1.5 flex-1">
+              <div class="flex flex-wrap gap-1.5 flex-1 max-sm:grid max-sm:grid-cols-2">
                 <div
                   v-for="item in getEmployeeScheduleItems(employee)"
                   :key="item.id"
-                  class="flex items-center gap-2 px-3 py-1.5 rounded-md min-w-[10rem]"
+                  class="flex items-center gap-2 px-3 py-1.5 rounded-md sm:min-w-[10rem]"
                   :style="{
                     backgroundColor: item.assignment.job_function.color_code,
                     color: textColorOn(item.assignment.job_function.color_code),
@@ -95,26 +93,26 @@
           <!-- Unassigned employees (collapsed) -->
           <div v-if="getUnassignedEmployees(shift).length > 0" class="px-4 py-1.5" style="background: rgba(255,255,255,0.02); border-top: 1px solid rgba(255,255,255,0.04)">
             <div class="flex flex-wrap gap-x-4 gap-y-0.5">
-              <span class="text-xs text-white/45 uppercase tracking-wider font-medium mr-1">Unassigned:</span>
+              <span class="text-xs text-white/75 uppercase tracking-wider font-medium mr-1">Unassigned:</span>
               <span
                 v-for="emp in getUnassignedEmployees(shift)"
                 :key="emp.id"
-                class="text-xs text-white/55"
+                class="text-xs text-white/75"
               >
                 {{ emp.last_name }}, {{ emp.first_name }}
               </span>
             </div>
           </div>
 
-          <div v-if="!shift.employees || shift.employees.length === 0" class="px-4 py-3 text-sm text-white/50 text-center">
+          <div v-if="!shift.employees || shift.employees.length === 0" class="px-4 py-3 text-sm text-white/75 text-center">
             No team members assigned to this shift
           </div>
         </section>
 
-        <div v-if="shiftsWithAssignments.length === 0" class="text-center py-16 text-white/40">
+        <div v-if="shiftsWithAssignments.length === 0" class="text-center py-16 text-white/75">
           <p class="text-sm">No schedule available for today</p>
           <NuxtLink to="/" class="inline-flex items-center text-blue-300 hover:text-blue-200 text-xs mt-2 underline decoration-dotted">
-            Open Operations Console
+            Home
           </NuxtLink>
         </div>
       </div>
@@ -190,7 +188,6 @@ const formattedDate = computed(() => {
 })
 
 const shiftsWithAssignments = computed(() => {
-  console.log('Computing shiftsWithAssignments...')
   // Get all assignments and consolidate them first
   const allAssignments = consolidateAssignments(assignments.value)
   
