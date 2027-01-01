@@ -16,7 +16,7 @@ Supplies ([SUPPLIES.md](./SUPPLIES.md)).
 | Question | Decision |
 |---|---|
 | Who sees it | **Supervisors, Site Managers and Super Admins**, for the site of the team they're working in. Team Leads, kiosks and the Supplies Coordinator don't. Since Dec 2026 a **View only** account given the page does, for its own site ([ROLES.md](./ROLES.md)) |
-| Site Manager | A **new role** (migration 035) with exactly a Supervisor's rights for now; only a Super Admin makes someone one, or changes their role |
+| Site Manager | A **new role** (migration 035) with a Supervisor's rights, plus making Supervisors since Jan 2027 ([ROLES.md](./ROLES.md)); only a Super Admin makes someone one, or changes their role |
 | Layout | Mockup "A" (everything on one page) with mockup C's clickable team rows at the bottom; plain home card. Mockups: https://claude.ai/artifact/4ot54E9AnqgCACUVfiCAyp (row 4 = the picks) |
 | Contractor or employee | A **Contractor** box on Team Setup → Edit. No agency tracked |
 | Who counts toward attrition | **The Super Admin chooses** per site: employees, contractors or both (default employees) |

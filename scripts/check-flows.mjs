@@ -331,6 +331,7 @@ const viewOnlyFromScratch = async () => {
   await boss.locator('#new-user-email').fill(email)
   await boss.locator('#new-user-password').fill('testpass123')
   await boss.locator('#new-user-name').fill('Lou Looker')
+  say('users: a supervisor can pick a Team Lead, coordinator or kiosk, not a Supervisor', (await boss.locator('#new-user-role option:not([disabled])').evaluateAll((all) => all.map((o) => o.value))).join() === 'team_lead,supplies_coordinator,viewer,kiosk')
   await boss.locator('#new-user-role').selectOption('viewer')
   const create = boss.getByRole('button', { name: 'Create user', exact: true })
   say('view only: no page ticked, no account', await create.isDisabled())

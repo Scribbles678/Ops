@@ -68,7 +68,7 @@ export const ROLES: { key: Role; label: string; description: string }[] = [
   {
     key: 'supervisor',
     label: 'Supervisor',
-    description: "Runs the team: schedules, approvals, review notes, request rules, blocked dates, the team's user accounts and Site Metrics.",
+    description: "Runs the team: schedules, approvals, review notes, request rules, blocked dates, the team's user accounts and Site Metrics. Only a Site Manager or Super Admin makes someone a Supervisor.",
   },
   {
     key: 'team_lead',
@@ -137,8 +137,8 @@ export const roleBadgeClass = (role: Role | null): string =>
 
 /**
  * Supervisor or above: request rules, blocked dates, the team's user accounts. A Site
- * Manager has exactly a Supervisor's rights for now (Oct 2026), so it passes every
- * check a Supervisor does.
+ * Manager passes every check a Supervisor does; the one thing more is making Supervisors
+ * (canGiveRole).
  */
 export const canManageTeam = (u: RoleFlags | null | undefined): boolean => {
   const r = roleOf(u)
@@ -169,8 +169,24 @@ export const canSeeSupplies = (u: Viewer | null | undefined): boolean => canUseS
  */
 export const canViewSiteMetrics = (u: Viewer | null | undefined): boolean => canManageTeam(u) || canView(u, 'site_metrics')
 
-/** Roles only a Super Admin may give an account, or take away from one. */
-export const SUPER_ADMIN_ASSIGNED_ROLES: readonly Role[] = ['super_admin', 'site_manager']
+/** Who gives a role to an account, or takes it away: the lowest role that may (Michael, Jan 2027). */
+const GIVEN_BY: Record<Role, 'super_admin' | 'site_manager' | 'supervisor'> = {
+  super_admin: 'super_admin',
+  site_manager: 'super_admin',
+  supervisor: 'site_manager',
+  team_lead: 'supervisor',
+  supplies_coordinator: 'supervisor',
+  viewer: 'supervisor',
+  kiosk: 'supervisor',
+}
+/** May this person make someone a `role`, or change the role of someone who is one? */
+export const canGiveRole = (u: RoleFlags | null | undefined, role: Role): boolean => {
+  const r = roleOf(u)
+  return r === 'super_admin' || (r === 'site_manager' && GIVEN_BY[role] !== 'super_admin') || (r === 'supervisor' && GIVEN_BY[role] === 'supervisor')
+}
+/** "a Super Admin": who to ask for a role this person can't give. */
+export const giversOf = (role: Role): string =>
+  GIVEN_BY[role] === 'super_admin' ? 'a Super Admin' : GIVEN_BY[role] === 'site_manager' ? 'a Site Manager or Super Admin' : 'a Supervisor or above'
 
 /**
  * Roles that may work in more than one team (migration 027): a Super Admin gives

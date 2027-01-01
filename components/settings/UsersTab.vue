@@ -192,7 +192,7 @@
               editingSelf
                 ? "You can't change your own role or deactivate yourself — ask another administrator."
                 : editRoleLocked
-                  ? `Only a Super Admin changes a ${roleLabel(roleOf(editing))}'s role.`
+                  ? `Only ${giversOf(roleOf(editing)!)} changes a ${roleLabel(roleOf(editing))}'s role.`
                   : roleDescription(editForm.role)
             }}
           </p>
@@ -287,7 +287,7 @@
 </template>
 
 <script setup lang="ts">
-import { ROLES, roleOf, roleLabel, roleBadgeClass, roleHoldsExtraTeams, SUPER_ADMIN_ASSIGNED_ROLES, type Role, type ViewAccess } from '~/utils/roles'
+import { ROLES, roleOf, roleLabel, roleBadgeClass, roleHoldsExtraTeams, canGiveRole, giversOf, type Role, type ViewAccess } from '~/utils/roles'
 
 const props = defineProps<{
   users: any[]
@@ -306,12 +306,10 @@ const isSuperAdmin = computed(() => !!user.value?.is_super_admin)
 const ownTeamName = computed(() => props.teams.find((t) => t.id === user.value?.team_id)?.name ?? null)
 const errorText = (err: any, fallback: string) => err?.data?.message || err?.message || fallback
 
-// A supervisor manages their own team's accounts, other than Super Admins, and can't
-// make anyone a Super Admin or a Site Manager. The server enforces the same
-// (assertAccountManageable, the user endpoints).
-const assignableRoles = computed(() =>
-  isSuperAdmin.value ? ROLES : ROLES.filter((r) => !SUPER_ADMIN_ASSIGNED_ROLES.includes(r.key))
-)
+// A supervisor manages their own team's accounts, other than Super Admins, and gives only
+// the roles they may (canGiveRole). The server enforces the same (assertAccountManageable,
+// the user endpoints).
+const assignableRoles = computed(() => ROLES.filter((r) => canGiveRole(user.value, r.key)))
 const roleDescription = (role: Role | '') => ROLES.find((r) => r.key === role)?.description ?? ''
 // An account with extra teams is changed by a Super Admin, or a supervisor who works
 // in every one of its teams — the same rule as the server (assertAccountManageable).
@@ -419,10 +417,10 @@ const seenElsewhere = computed(() =>
   isSuperAdmin.value ? [] : (editing.value?.view_access ?? []).filter((a: any) => a.team_id !== user.value?.team_id)
 )
 const editingSelf = computed(() => !!editing.value && editing.value.id === user.value?.id)
-/** A Site Manager's role, opened by someone who isn't a Super Admin: shown, not changeable. */
+/** A role this person may not give, such as a Supervisor's opened by a supervisor: shown, not changeable. */
 const editRoleLocked = computed(() => {
   const role = editing.value ? roleOf(editing.value) : null
-  return !isSuperAdmin.value && !!role && SUPER_ADMIN_ASSIGNED_ROLES.includes(role)
+  return !!role && !canGiveRole(user.value, role)
 })
 /** What the edit window's Role box lists: always including the account's current role, so it shows. */
 const editRoleOptions = computed(() =>

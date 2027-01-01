@@ -7,8 +7,8 @@ change, then say in your report which tiers you ran and which you skipped.
 **`npm run check` runs every automatic check below in one command** (needs Docker and
 `playwright-core`): the stock math, the headcount (in halves), the people on each job (`tests/job-coverage.test.mjs`) and the Staffing Outlook's counting
 (`tests/staffing-gaps.test.mjs`), types, the build, every migration twice from an empty
-database, Supplies' rules, everyday saves, attendance, who can read what, who may go over the
-time-off limits and the Staffing Outlook's gaps,
+database, Supplies' rules, everyday saves, attendance, who can read what, who may make
+someone which role (`tests/access.test.mjs`), who may go over the time-off limits and the Staffing Outlook's gaps,
 shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, and every
 screen at eight widths, then the Supplies jobs a mistake would hurt most in a browser
 (`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
@@ -374,7 +374,8 @@ Any change to a **write** endpoint, the roles, or account management should also
 5. The kiosk gets 403 on everything except the board's reads, submitting a request
    and the UPI lookup, and the employee list it reads has no `upi`.
 6. `siteb.admin` (a Supervisor) sees only Site B's accounts in Settings → Users, and
-   is refused when creating a Super Admin, adding an account to Default Team, or
+   is refused when creating a Super Admin, a Site Manager or a Supervisor, making someone
+   one, or changing a Supervisor's role, and when adding an account to Default Team, or
    editing or resetting an account on another team or a Super Admin's. Nobody can
    deactivate themselves or change their own role.
 7. "Today" follows the team's time zone. Give Site B a zone whose date differs from
