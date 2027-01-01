@@ -40,7 +40,7 @@
               type="button"
               class="absolute inset-y-0 rounded-md border border-dashed border-gray-300 bg-white hover:border-blue-600 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               :style="place(g, s)"
-              :aria-label="`${r.person.first_name} ${r.person.last_name}: no job ${clock(s.start + g.from * 15)} to ${clock(s.start + g.to * 15)}. Add one`"
+              :aria-label="`${r.person.first_name} ${r.person.last_name}: no job ${clockRange(s.start + g.from * 15, s.start + g.to * 15)}. Add one`"
               @click="addAt($event, r, g, s)"
             />
             <button
@@ -50,7 +50,7 @@
               class="absolute inset-y-0 overflow-hidden whitespace-nowrap rounded-md border px-1 text-left text-xs font-semibold hover:brightness-95 focus:outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 sm:px-2 sm:text-[13px]"
               :class="colors === 'soft' ? 'border-l-4 text-gray-900' : ''"
               :style="{ ...place(b, s), ...paint(b.label) }"
-              :aria-label="`${r.person.first_name} ${r.person.last_name}: ${b.label}, ${clock(s.start + b.from * 15)} to ${clock(s.start + b.to * 15)}. Change it`"
+              :aria-label="`${r.person.first_name} ${r.person.last_name}: ${b.label}, ${clockRange(s.start + b.from * 15, s.start + b.to * 15)}. Change it`"
               @click="emit('assign', r.person, s.shift, b.from, b.to, true)"
             >{{ b.label }}</button>
             <!-- Over the jobs and see-through: a job that clashes with their time off still shows, and can still be pressed. -->
@@ -84,7 +84,8 @@
 </template>
 
 <script setup lang="ts">
-import { clock } from '~/utils/jobCoverage'
+import { clockRange } from '~/utils/clockText'
+import { textColorOn } from '~/utils/textColor'
 
 /** A stretch of the shift in 15-minute steps from its start, [from, to). */
 export interface Stretch { from: number; to: number }
@@ -103,7 +104,7 @@ export interface TimelineSection {
   rows: TimelineRow[]
 }
 
-const props = defineProps<{ sections: TimelineSection[]; colors: 'bright' | 'soft'; colorOf: (job: string) => string; inkOn: (hex: string) => string; canTakeAttendance?: boolean }>()
+const props = defineProps<{ sections: TimelineSection[]; colors: 'bright' | 'soft'; colorOf: (job: string) => string; canTakeAttendance?: boolean }>()
 const emit = defineEmits<{
   toggle: [shift: any]
   takeAttendance: [shift: any]
@@ -118,7 +119,7 @@ const emit = defineEmits<{
 const pct = (step: number, s: TimelineSection) => `${(step / s.steps) * 100}%`
 /** 2 px short of its room, so two blocks side by side don't touch. */
 const place = (x: Stretch, s: TimelineSection) => ({ left: pct(x.from, s), width: `calc(${pct(x.to - x.from, s)} - 2px)` })
-const hoursText = (s: TimelineSection) => `${clock(s.start)} to ${clock(s.end)}`
+const hoursText = (s: TimelineSection) => clockRange(s.start, s.end)
 
 /** Each channel mixed towards white (255) or black (0). */
 const mix = (hex: string, towards: number, part: number) => {
@@ -129,7 +130,7 @@ const paint = (job: string) => {
   const color = props.colorOf(job)
   return props.colors === 'soft'
     ? { backgroundColor: mix(color, 255, 0.8), borderColor: mix(color, 255, 0.55), borderLeftColor: mix(color, 0, 0.2) }
-    : { backgroundColor: color, color: props.inkOn(color), borderColor: 'rgba(0, 0, 0, 0.15)' }
+    : { backgroundColor: color, color: textColorOn(color), borderColor: 'rgba(0, 0, 0, 0.15)' }
 }
 
 const AN_HOUR = 4

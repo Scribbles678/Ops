@@ -36,7 +36,7 @@
         <section v-if="o.always.length" class="panel px-4 py-3">
           <div class="flex flex-wrap items-baseline justify-between gap-x-4">
             <h2 class="text-base font-semibold text-gray-900">Short every day, even with everyone in</h2>
-            <NuxtLink v-if="!viewOnly" to="/admin/business-rules" class="link text-sm">Staffing Targets</NuxtLink>
+            <NuxtLink v-if="!viewOnly" to="/schedule/tomorrow?tab=targets" class="link text-sm">Staffing Targets</NuxtLink>
           </div>
           <ul class="mt-1 space-y-1 text-sm text-gray-700">
             <li v-for="g in o.always" :key="g.from">

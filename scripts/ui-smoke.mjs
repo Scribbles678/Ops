@@ -106,6 +106,8 @@ try {
     ['pto calendar', '/pto-calendar'],
     ['employee overview', '/employee-overview'],
     ['create schedule', '/schedule/tomorrow'],
+    ['create schedule - targets', '/schedule/tomorrow?tab=targets'],
+    ['create schedule - required assignments', '/schedule/tomorrow?tab=required'],
     ['schedule day', '/schedule/' + DATE],
     ['display board', '/display'],
   ]) {
@@ -118,19 +120,18 @@ try {
 
   // ---- optionally run a real build (WRITES to the database) ----
   if (BUILD) {
-    await page.goto(BASE + '/schedule/tomorrow', { waitUntil: 'networkidle' })
-    await page.fill('#schedule-date', DATE)
-    await page.waitForTimeout(2000)
-    await page.getByText('Automated Schedule Builder', { exact: false }).first().click()
-    // A date that already has a schedule asks before replacing it; --build means yes.
-    const prompt = page.getByText('Replace the existing schedule?')
-    const result = page.locator('h3', { hasText: /Schedule saved|Schedule not built/ })
-    await prompt.or(result).first().waitFor({ timeout: 180000 })
-    if (await prompt.isVisible()) await page.getByRole('button', { name: 'Replace' }).click()
-    await result.waitFor({ timeout: 180000 })
-    await page.waitForTimeout(1500)
-    const failed = (await result.innerText()).includes('not built')
-    check('build succeeded', !failed, failed ? '"Schedule not built" shown' : '"Schedule saved" shown')
+    await page.goto(BASE + '/schedule/tomorrow?date=' + DATE, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Build schedule' }).click()
+    const preview = page.getByText('Not saved yet')
+    await preview.or(page.getByText('Nothing was built or saved.')).first().waitFor({ timeout: 180000 })
+    const built = await preview.isVisible()
+    check('build succeeded', built, built ? 'preview shown' : '"Nothing was built or saved" shown')
+    await shot('build-preview')
+    if (built) {
+      await page.getByRole('button', { name: /^(Save|Replace) schedule$/ }).click()
+      await page.waitForURL(/\/schedule\/\d{4}/, { timeout: 60000 })
+      await page.waitForTimeout(1500)
+    }
     await shot('build-result')
   }
 } catch (e) {

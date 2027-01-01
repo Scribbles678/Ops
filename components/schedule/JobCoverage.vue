@@ -58,7 +58,8 @@
 </template>
 
 <script setup lang="ts">
-import { clock, type JobCoverage, type JobRow } from '~/utils/jobCoverage'
+import type { JobCoverage, JobRow } from '~/utils/jobCoverage'
+import { clockRange } from '~/utils/clockText'
 
 const props = defineProps<{
   coverage: JobCoverage
@@ -79,7 +80,7 @@ const people = computed(() => {
   const out = new Map<string, { id: string; name: string; times: string[] }>()
   for (const p of shown.value?.people ?? []) {
     if (!out.has(p.id)) out.set(p.id, { id: p.id, name: p.name, times: [] })
-    out.get(p.id)!.times.push(`${p.job === shown.value!.name ? '' : `${p.job}, `}${clock(p.from * SLOT_MIN)} to ${clock(p.to * SLOT_MIN)}`)
+    out.get(p.id)!.times.push(`${p.job === shown.value!.name ? '' : `${p.job}, `}${clockRange(p.from * SLOT_MIN, p.to * SLOT_MIN)}`)
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
 })

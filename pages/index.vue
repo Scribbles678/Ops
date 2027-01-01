@@ -102,7 +102,7 @@
             </div>
             <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Create Schedule</h2>
             <p class="text-xs text-gray-600 text-center px-2 leading-tight">
-              Create next day's schedule from scratch or copy
+              Build or copy a day, targets and required assignments
             </p>
           </div>
         </NuxtLink>

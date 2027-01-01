@@ -87,7 +87,7 @@ npm run dev
 |-------|-------------|
 | `/` | Home - navigation to all features |
 | `/login` | Login page |
-| `/schedule/tomorrow` | Create schedule (Copy, Automated Builder, or Manual) |
+| `/schedule/tomorrow` | Create Schedule: build or copy a day and see it before saving; staffing targets and required assignments are tabs (`?tab=`) |
 | `/schedule/[date]` | View/edit schedule for a specific date |
 | `/schedule-new/[date]` | The same schedule in its new look, on trial |
 | `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a target), job functions, shifts, target hours (`?tab=`) |
@@ -96,7 +96,7 @@ npm run dev
 | `/employee-overview` | One employee's hours, skills, attendance, review notes (`?employee=&period=`) |
 | `/display` | TV display mode (read-only, auto-refresh every 2 min) |
 | `/settings` | User settings, password, and team settings |
-| `/admin/business-rules` | Staffing targets grid (headcount per function per hour) |
+| `/admin/business-rules` | Redirects to `/schedule/tomorrow?tab=targets` |
 
 ## Project Structure
 
@@ -114,8 +114,7 @@ scheduling-app-v2/
 │   ├── useEmployees.ts           # Employee CRUD + training
 │   ├── useJobFunctions.ts        # Job function CRUD
 │   ├── useSchedule.ts            # Schedule assignments CRUD
-│   ├── useStaffingTargets.ts     # Staffing targets CRUD
-│   ├── useBusinessRules.ts       # Legacy business rules
+│   ├── useStaffingTargets.ts     # Loads the staffing targets
 │   ├── usePreferredAssignments.ts # Required/preferred assignments
 │   ├── usePTO.ts                 # PTO management
 │   ├── useScheduleRequests.ts    # Unified PTO/leave-early/shift-swap requests
@@ -173,6 +172,7 @@ scheduling-app-v2/
 │   ├── seed-pto-mock.mjs     # Mock PTO data for the calendar (local dev; --clear removes it)
 │   ├── seed-supplies-mock.mjs # A mock Supplies site with 26 weeks of work (local only)
 │   ├── check.mjs             # npm run check: every automatic check, in one command
+│   ├── take-turns.mjs        # One full check at a time on a PC; the next one waits
 │   ├── check-screens.mjs     # Every screen at eight widths: nothing scrolls sideways
 │   └── ui-smoke.mjs          # Browser smoke test (screenshots + JS-error check)
 ├── docker-compose.yml        # Local development stack
@@ -230,8 +230,8 @@ One deterministic pipeline (not an LLM, no solver) —
 [utils/scheduleEngineV2/](utils/scheduleEngineV2/), driven by
 [composables/useScheduleBuilderV2.ts](composables/useScheduleBuilderV2.ts):
 96 x 15-minute slots, cost-function placement, per-gap explanations, and a pass that
-splits full days between two jobs at a break, launched from the Automated Schedule Builder card on the
-Create Schedule page.
+splits full days between two jobs at a break, started with Build schedule on the
+Create Schedule page. You see the day first; nothing is saved until you press Save.
 
 > Two earlier engines are gone: "V1" (deleted Aug 2026) and a "period engine", the
 > "Builder V2" card (removed Sep 2026). The `V2` still in the file names is history,

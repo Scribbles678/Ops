@@ -14,8 +14,16 @@ screen at eight widths, then the Supplies jobs a mistake would hurt most in a br
 (`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
 that agrees with it, and that the stock battery's color is what's on site, orders or not). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
-closer. Its browser jobs (`scripts/check-flows.mjs`) also cover typing staffing targets and
-required assignments, picking a date on Create Schedule and editing on the new Schedule page, on made-up answers, so they save nothing.
+closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
+a date to Save: the preview, Fix it, targets, required assignments, copying and two leads saving
+at once, on made-up answers, so they save nothing. That what the preview calls short is what the
+builder left short is `tests/short-times.test.mjs`. And through editing a day on the new Schedule
+page (`newSchedulePage`), on made-up answers too.
+
+**One at a time on a PC.** A second `npm run check` says which folder's check it's waiting for and
+starts when that one ends, however it ends (`scripts/take-turns.mjs`). Run it in the background and
+let it wait. Side by side they fill the processor: on Jan 1, 2027 three at once took over twice as
+long each and failed at random.
 
 **Documents go in the same commit as the code.** `scripts/check-docs.mjs` knows which document
 covers which part of the app. Git runs it before every commit (`.githooks/commit-msg`), for a
@@ -142,12 +150,12 @@ it, never against the engine's own notion of training — that cannot catch a
 training bug by construction.
 
 **"things to fix"** echoes the `actions` from `prepare()` and the engine — the same
-items the build-result window leads with. Each `FIX:` line ends with `[where]`, the
-page the window links to for it. A non-zero count means a person must change
+items Create Schedule's preview leads with. Each `FIX:` line ends with `[where]`, the
+place its Fix it opens. A non-zero count means a person must change
 something in the app (missing training, an unassigned shift, a stale target cell),
 not that the engine misbehaved.
 
-To see a state of the build-result window that real data does not produce (a failed
+To see a state of the preview that real data does not produce (a failed
 load, missing targets, a skipped required assignment), intercept the request in
 Playwright — `page.route('**/api/pto/**', (r) => r.abort())`, or `route.fulfill` with
 edited JSON — instead of breaking the database.

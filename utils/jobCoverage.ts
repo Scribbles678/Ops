@@ -8,7 +8,7 @@
  * Someone off then isn't on the job, whatever the grid still holds under their time off.
  */
 import { absencesOf, personName } from './dayHeadcount'
-import { formatTimeOfDay } from './ptoDisplay'
+import { clockRange, clockText } from './clockText'
 import { prepare } from './scheduleEngineV2/prepare'
 import { slotToTime } from './scheduleEngineV2/slots'
 import { SLOTS_PER_DAY } from './scheduleEngineV2/types'
@@ -28,14 +28,12 @@ export interface JobRow {
   /** "10 AM to 12 PM", for each stretch of short hours. */
   shortAt: string[]
   people: JobStretch[]
-  /** "Meter 3, 9 AM to 10 AM": one numbered station with two people on it. */
+  /** "Meter 3, 9 to 10 AM": one numbered station with two people on it. */
   doubled: string[]
 }
 export interface JobCoverage { hours: string[]; rows: JobRow[] }
 
-/** "8 AM", "8:45 AM". */
-export const clock = (min: number): string => formatTimeOfDay(min).replace(':00', '')
-const span = (fromSlot: number, toSlot: number) => `${clock(fromSlot * SLOT_MIN)} to ${clock(toSlot * SLOT_MIN)}`
+const span = (fromSlot: number, toSlot: number) => clockRange(fromSlot * SLOT_MIN, toSlot * SLOT_MIN)
 
 /** The stretches where `is` holds, as [from, to). */
 function stretches(length: number, is: (i: number) => boolean): [number, number][] {
@@ -115,5 +113,5 @@ export function jobCoverage(day: {
       doubled: numbered.flatMap((name) => stretches(SLOTS_PER_DAY, (s) => mine.filter((p) => p.job === name && p.from <= s && s < p.to).length > 1).map(([a, b]) => `${name}, ${span(a, b)}`)),
     })
   }
-  return { hours: Array.from({ length: lastHour - firstHour }, (_, i) => clock((firstHour + i) * 60)), rows }
+  return { hours: Array.from({ length: lastHour - firstHour }, (_, i) => clockText((firstHour + i) * 60)), rows }
 }

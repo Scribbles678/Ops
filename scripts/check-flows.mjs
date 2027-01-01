@@ -33,6 +33,8 @@ const signIn = async (phone, email = 'supplies@mock.dc.example.com') => {
   return { page, context }
 }
 const settle = (page, ms = 900) => page.waitForTimeout(ms)
+/** Is it on the page, given a moment to get there. */
+const seen = (locator) => locator.first().waitFor({ timeout: 5000 }).then(() => true, () => false)
 /** Waits for it to come true, 10 seconds at most: on a busy computer one save can take four. */
 const comesTrue = async (is) => {
   for (const end = Date.now() + 10_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (await is()) return true
@@ -112,15 +114,18 @@ const orderingWhatIsOnScreen = async () => {
 
 const tabsAgree = async () => {
   const { page } = await signIn()
-  const toOrder = async () => Number(/(\d+)/.exec(await page.getByRole('button', { name: /^To order/ }).first().innerText())?.[1])
+  // This vendor's lines, not the tab's total: the jobs beside this one change other vendors.
+  const toOrder = () => page.locator('section[aria-label^="To order from Summit"] li').count()
   await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
   const before = await toOrder()
   await page.getByRole('button', { name: 'Count', exact: true }).click()
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: /Summit Industrial/ }).click()
   await settle(page, 300)
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/lines/'), { timeout: 15000 })
   await type(box(page, 0), '0')
-  await settle(page)
+  await saved
+  await settle(page, 300)
   await page.getByRole('button', { name: 'Orders', exact: true }).click()
   await comesTrue(async () => (await toOrder()) === before + 1)
   const after = await toOrder()
@@ -378,83 +383,156 @@ const supervisorsAskForSupplies = async () => {
   say('supervisor: nothing was refused', !refused.length, refused.slice(0, 3).join(' '))
 }
 
-/** Staffing Targets, Required Assignments and Create Schedule, on made-up answers: nothing is saved. */
-const targetsAreNeverLost = async () => {
+/** Create Schedule from the first look to Save, on made-up answers: nothing real is saved. */
+const createASchedule = async () => {
   const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
-  const people = [['p1', 'Ann', 'Able'], ['p2', 'Bo', 'Baker']].map(([id, first_name, last_name]) => ({ id, first_name, last_name, shift_id: 's1', is_active: true }))
-  const jobs = [['j1', 'Pick'], ['j2', 'Pack']].map(([id, name]) => ({ id, name, is_active: true }))
+  const DAY = '2031-01-07' // a Tuesday
+  const people = [['p1', 'Ann', 'Able'], ['p2', 'Bo', 'Baker'], ['p3', 'Cy', 'Cole']].map(([id, first_name, last_name]) => ({ id, first_name, last_name, shift_id: 's1', is_active: true }))
+  const jobs = [['j1', 'Pick'], ['j2', 'Pack']].map(([id, name]) => ({ id, name, is_active: true, color_code: '#225588' }))
   const answers = {
     '/api/employees': people, '/api/job-functions': jobs,
-    '/api/shifts': [{ id: 's1', name: 'Day', start_time: '08:00:00', end_time: '16:00:00', is_active: true }],
-    '/api/staffing-targets': [{ job_function_id: 'j1', hour_start: '08:00:00', headcount: 5 }],
-    '/api/employees/training': [{ employee_id: 'p1', job_function_id: 'j1' }, { employee_id: 'p2', job_function_id: 'j1' }],
-    '/api/preferred-assignments': [{ id: 'r1', employee_id: 'p1', employee: people[0], job_function_id: 'j1', blocks: [{ start_time: '08:00:00', end_time: '12:00:00', job_function_id: 'j1' }] }],
+    '/api/shifts': [{ id: 's1', name: 'Day', start_time: '08:00:00', end_time: '16:30:00', lunch_start: '12:00:00', lunch_end: '12:30:00', is_active: true }],
+    '/api/staffing-targets': Array.from({ length: 8 }, (_, i) => ({ job_function_id: 'j1', hour_start: `${String(i + 8).padStart(2, '0')}:00:00`, headcount: 5 })),
+    '/api/employees/training': [['p1', 'j1'], ['p1', 'j2'], ['p2', 'j1'], ['p3', 'j1']].map(([employee_id, job_function_id]) => ({ employee_id, job_function_id })),
+    '/api/preferred-assignments': [{ id: 'r1', employee_id: 'p1', employee: people[0], job_function_id: 'j1', is_required: true, blocks: [{ start_time: '17:00:00', end_time: '18:00:00', job_function_id: 'j1' }] }],
+    '/api/schedule/calendar': { today: '2031-01-06', next: DAY, closed_days: [], open_weekend: [] },
+    [`/api/schedule/${DAY}`]: [{ id: 'old1' }, { id: 'old2' }],
+    '/api/schedule/copy': { source_empty: true, rows: [], swapped: [] },
   }
-  let down = true
-  const sent = []
-  await page.route((url) => url.pathname in answers || url.pathname.startsWith('/api/preferred-assignments/') || /^\/api\/schedule\//.test(url.pathname), (route) => {
-    const { pathname } = new URL(route.request().url())
-    if (route.request().method() !== 'GET') { sent.push(`${route.request().method()} ${pathname}`); return route.fulfill({ json: [] }) }
-    if (down && pathname === '/api/staffing-targets') return route.fulfill({ status: 500, json: { message: 'no database' } })
+  let targetsDown = true, savesDown = false, someoneElse = false
+  const sent = [], copied = []
+  await page.route((url) => url.pathname in answers || /^\/api\/(schedule|pto|shift-swaps|preferred-assignments)\//.test(url.pathname), (route) => {
+    const request = route.request(), { pathname } = new URL(request.url())
+    if (request.method() !== 'GET') {
+      if (savesDown) return route.fulfill({ status: 500, json: { message: 'no database' } })
+      if (someoneElse) { someoneElse = false; return route.fulfill({ status: 409, json: { statusCode: 409, message: 'changed', data: { saved_by: 'Dana Lee', saved_at: null } } }) }
+      sent.push({ what: `${request.method()} ${pathname}`, body: JSON.parse(request.postData() ?? 'null') })
+      if (pathname.endsWith('/r1')) answers['/api/preferred-assignments'][0].blocks = sent.at(-1).body.blocks
+      return route.fulfill({ json: [] })
+    }
+    if (pathname === '/api/schedule/copy') copied.push(new URL(request.url()).searchParams.get('from'))
+    if (targetsDown && pathname === '/api/staffing-targets') return route.fulfill({ status: 500, json: { message: 'no database' } })
     return route.fulfill({ json: answers[pathname] ?? [] })
   })
-  const open = (path) => page.goto(BASE + path, { waitUntil: 'networkidle' })
-  await open('/admin/business-rules')
-  // Before answering properly: a page still starting up would otherwise never see the failure.
-  await page.getByText("Couldn't load staffing targets").waitFor({ timeout: 15000 }).catch(() => {})
-  say('targets: not loaded, it says so instead of showing zeros', await page.getByText("Couldn't load staffing targets").isVisible() && !(await page.locator('td input').count()))
-  down = false
-  await page.getByRole('button', { name: 'Try again' }).click()
-  const pick = page.locator('tbody tr', { hasText: 'Pick' }).locator('input').first()
-  await pick.waitFor()
-  await pick.click()
-  await page.mouse.wheel(0, 300)
-  await settle(page, 300)
-  say('targets: the mouse wheel changes nothing', (await pick.inputValue()) === '5')
-  await pick.fill('7')
-  await page.getByRole('link', { name: /Back to Home/ }).click()
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  say('targets: leaving asks first, and staying keeps what was typed', /business-rules/.test(page.url()) && (await pick.inputValue()) === '7')
-  await page.getByRole('link', { name: /Back to Home/ }).click()
-  await page.getByRole('button', { name: 'Save and leave' }).click()
-  await page.waitForURL(`${BASE}/`)
-  say('targets: Save and leave saves', sent.join() === 'POST /api/staffing-targets', sent.join())
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.goto(`${BASE}/schedule/tomorrow`, { waitUntil: 'networkidle' })
+  say('create: opens on the next working day, and says it has a schedule', await seen(page.getByRole('heading', { name: 'Tue, Jan 7' })) && await seen(page.getByText('Already scheduled')))
+  say('create: no Start empty for a day that has one', !(await page.getByRole('link', { name: 'Start empty' }).count()))
 
-  sent.length = 0
-  await open('/admin/business-rules?open=required')
-  await page.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
-  say('required: Delete asks first', !sent.length)
-  await page.getByRole('button', { name: 'Add Required Assignment' }).click()
-  const form = page.locator('form')
-  const person = form.locator('select').first()
-  say('required: nobody can be picked twice', await person.locator('option', { hasText: 'Ann Able' }).isDisabled())
-  await person.selectOption({ label: 'Bo Baker' })
-  const job = form.locator('select').nth(1)
-  say('required: only jobs they can do', (await job.locator('option').allInnerTexts()).slice(1).join() === 'Pick')
-  const times = form.locator('input[type=time]')
-  await times.nth(0).fill('08:00')
-  await times.nth(1).fill('12:00')
-  await job.selectOption({ label: 'Pick' })
-  await form.getByRole('button', { name: '+ Add block' }).click()
-  await times.nth(2).fill('13:00')
-  await times.nth(3).fill('16:00')
-  await form.getByRole('button', { name: 'Create' }).click()
-  say('required: a block with no job is said, not dropped', await form.getByText('needs a start, an end and a job').isVisible() && !sent.length)
-
-  await open('/schedule/tomorrow')
+  // Dates that can't be scheduled.
   const date = page.locator('#schedule-date')
-  const builder = page.locator('.card', { hasText: 'Automated Schedule Builder' })
-  for (const [value, words] of [['', 'Pick a date first.'], ['2020-01-06', 'That day has passed.']]) {
-    await date.fill(value)
-    await builder.click()
-    await page.locator('.card', { hasText: "Copy Today's Schedule" }).click()
-    say(`create schedule: ${value || 'no date'} is refused, with the reason`, await page.getByText(words).isVisible() && !sent.length && !(await page.getByText('Schedule saved').count()))
-  }
+  await date.fill('2020-01-06')
+  await date.blur()
+  say('create: a day that has passed is refused, with the reason', await seen(page.getByText('That day has passed.')) && await button('Build schedule').isDisabled())
   await date.fill('')
-  await page.locator('.card', { hasText: 'Manual Schedule' }).click()
-  await settle(page, 300)
-  say('create schedule: no date, Manual Schedule stays put', new URL(page.url()).pathname === '/schedule/tomorrow')
+  await date.blur()
+  say('create: and so is no day at all', await seen(page.getByText('Pick a day first.')) && await button('Copy another day').isDisabled())
+  await date.fill('2031-01-11')
+  await date.blur()
+  say('create: a closed Saturday says so', await seen(page.getByText('Not a working day')))
+  await date.fill(DAY)
+  await date.blur()
+
+  // Something didn't load: nothing is built.
+  await button('Build schedule').click()
+  say('create: something not loaded stops it, by name', await seen(page.getByText("Couldn't load staffing targets")))
+  targetsDown = false
+  await button('Copy another day').click()
+  say('create: copying an empty day says so', await seen(page.getByText("There's no schedule on Mon, Jan 6 to copy")))
+  // A date typed digit by digit passes through the years 2, 20 and 203.
+  answers['/api/schedule/copy'] = { source_empty: false, rows: [{ employee_id: 'p2', job_function_id: 'j1', shift_id: 's1', start_time: '08:00:00', end_time: '12:00:00' }], swapped: [], excluded: [], adjusted: [], inactive: [] }
+  await page.locator('[role=alert] input[type=date]').click({ position: { x: 20, y: 15 } })
+  await page.keyboard.type('01032031', { delay: 60 })
+  await page.getByText('Not saved yet').waitFor()
+  say('copy: a typed date is read when the typing stops, and shown before it is saved', (await page.locator('input[type=date]').inputValue()) === '2031-01-03' && copied.join() === '2031-01-06,2031-01-03' && !sent.length, copied.join())
+  await button("Don't save").click()
+
+  await button('Build schedule').click()
+  await page.getByText('Not saved yet').waitFor()
+  say('preview: one line on what is short', await seen(page.getByText('Up to 2 people short at 8 AM')))
+  say('preview: everybody is on it, and nothing is saved', (await page.locator('li', { hasText: /Ann Able|Bo Baker|Cy Cole/ }).count()) >= 3 && !sent.length)
+  await page.goBack()
+  say('preview: the Back button goes to the day', await seen(button('Build schedule')))
+  await button('Build schedule').click()
+  await page.getByText('Not saved yet').waitFor()
+
+  // Fix what it reported, in place, and come back to a day built again.
+  say('preview: says what to fix, in plain times', await seen(page.getByText("Ann Able's required Pick, 5 to 6 PM, is outside their shift")))
+  await button('Fix it').click()
+  await page.getByText('Works 8 AM to 4:30 PM.').waitFor()
+  const from = page.locator('input[type=time]').first(), to = page.locator('input[type=time]').nth(1)
+  await button('Save').click()
+  say('required: hours outside the shift are refused, with the shift', await seen(page.getByText('is outside Ann Able’s shift')) && !sent.length)
+  await from.fill('08:00')
+  await to.fill('12:00')
+  await button('Add another time').click()
+  await page.locator('input[type=time]').nth(2).fill('12:30')
+  await page.locator('input[type=time]').nth(3).fill('16:30')
+  await button('Save').click()
+  say('required: a block with no job is said, not dropped', await seen(page.getByText('needs a start, an end and a job')) && !sent.length)
+  await page.locator('fieldset select').nth(1).selectOption({ label: 'Pack' })
+  await button('Save').click()
+  await page.getByText('Not saved yet').waitFor()
+  await settle(page, 1500)
+  say('preview: built again after the fix, and it is gone', !(await page.getByText('To fix:').count()) && sent.length === 1 && sent[0].body.blocks.length === 2)
+
+  // Targets, each box on its own.
+  await page.goto(`${BASE}/schedule/tomorrow?tab=targets`, { waitUntil: 'networkidle' })
+  const box = page.locator('#target-j1-8')
+  await box.click()
+  await page.mouse.wheel(0, 300)
+  await settle(page, 200)
+  say('targets: the mouse wheel changes nothing', (await box.inputValue()) === '5')
+  await box.fill('7')
+  await box.press('Enter')
+  await settle(page, 400)
+  say('targets: Enter saves that box alone and moves on', sent.at(-1).what === 'POST /api/staffing-targets' && sent.at(-1).body.items.length === 1 && sent.at(-1).body.items[0].headcount === 7 && await page.locator('#target-j1-9').evaluate((e) => e === document.activeElement))
+  await page.locator('#target-j1-9').fill('-3')
+  await page.locator('#target-j1-9').press('Enter')
+  say('targets: -3 is refused, with the box named', await seen(page.getByText('Pick at 9 AM: “-3” isn’t a whole number')))
+  await button('Undo').click()
+  savesDown = true
+  await box.fill('8')
+  await box.press('Enter')
+  await settle(page, 400)
+  let asked = ''
+  page.once('dialog', (d) => { asked = d.message(); d.dismiss() })
+  await page.getByRole('link', { name: '← Home' }).click()
+  await settle(page, 400)
+  say('targets: one not saved says so, and leaving asks first', await seen(page.getByText('Pick at 8 AM: no database')) && /haven't saved/.test(asked) && /tab=targets/.test(page.url()))
+  savesDown = false
+  await button('Try again').click()
+  await settle(page, 400)
+
+  // Required assignments.
+  await page.getByRole('button', { name: 'Required assignments' }).click()
+  await button('Add').click()
+  const person = page.locator('#required-person')
+  say('required: nobody can be picked twice', await person.locator('option', { hasText: 'Ann Able' }).evaluate((o) => o.disabled))
+  await person.selectOption({ label: 'Bo Baker' })
+  say('required: before and after lunch, and only jobs they can do', (await page.locator('#required-part-0 option').allInnerTexts()).join() === 'Builder decides,Pick' && await seen(page.getByText('After lunch, 12:30 to 4:30 PM')))
+  await button('Cancel').click()
+  const before = sent.length
+  await page.getByRole('button', { name: 'Edit Ann Able' }).click()
+  await button('Remove').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  say('required: Remove asks first', sent.length === before)
+
+  // Save: exactly what was shown, and never over somebody else's newer save unasked.
+  await page.getByRole('navigation', { name: 'Create Schedule' }).getByRole('button', { name: 'Schedule', exact: true }).click()
+  await button('Build schedule').click()
+  await page.getByText('Not saved yet').waitFor()
+  someoneElse = true
+  await button('Replace schedule').click()
+  say('save: somebody else saved first, it asks', await seen(page.getByRole('dialog').getByText('Dana Lee saved it, while you were looking at yours')) && sent.length === before)
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await button('Replace schedule').click()
+  await page.waitForURL(new RegExp(`/schedule/${DAY}`))
+  const saved = sent.at(-1)
+  say('save: sends the day and what it replaces, then opens it', saved.what === 'POST /api/schedule/replace' && saved.body.date === DAY && saved.body.assignments.length > 3 && saved.body.seen_ids.join() === 'old1,old2')
+
+  await page.goto(`${BASE}/admin/business-rules?open=required`, { waitUntil: 'networkidle' })
+  say('the old address opens the right tab', /\/schedule\/tomorrow\?tab=required/.test(page.url()))
 }
 
 /** The new Schedule page (docs/SCHEDULE-PAGE.md), on made-up answers: what is pressed is what is sent. */
@@ -498,18 +576,18 @@ const newSchedulePage = async () => {
   say('new schedule: a job made shorter is saved shorter', day() === 'p1 j1 08:00-10:00, p1 j1 12:30-16:30', day())
   say('new schedule: and says when it saved', await page.getByText(/^Saved at /).first().isVisible())
 
-  await press(/^Bo Baker: no job 12:30 PM/)
+  await press(/^Bo Baker: no job 12:30 to/)
   await page.getByRole('dialog').getByRole('button', { name: 'Pack' }).click()
   await page.getByLabel('From', { exact: true }).fill('13:00')
   await page.getByLabel('To', { exact: true }).fill('15:00')
   await windowButton('Done')
   down = true
   await save()
-  say("new schedule: a save that didn't work says so and keeps the change", await page.getByText('Your changes are still here').isVisible() && await page.getByRole('button', { name: /^Bo Baker: Pack, 1 PM to 3 PM/ }).isVisible())
+  say("new schedule: a save that didn't work says so and keeps the change", await page.getByText('Your changes are still here').isVisible() && await page.getByRole('button', { name: /^Bo Baker: Pack, 1 to 3 PM/ }).isVisible())
   down = false
   await save()
   say('new schedule: Try again saves it', day() === 'p1 j1 08:00-10:00, p1 j1 12:30-16:30, p2 j2 13:00-15:00', day())
-  await press(/^Ann Able: Pick, 12:30 PM/)
+  await press(/^Ann Able: Pick, 12:30 to/)
   await windowButton('Remove this job')
   await save()
   say('new schedule: Remove takes the one that was pressed', day() === 'p1 j1 08:00-10:00, p2 j2 13:00-15:00', day())
@@ -527,7 +605,7 @@ const newSchedulePage = async () => {
 
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-const flows = [targetsAreNeverLost, newSchedulePage, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting]
+const flows = [newSchedulePage, createASchedule, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

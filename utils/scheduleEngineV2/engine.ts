@@ -29,7 +29,8 @@ import {
   type EngineWeights,
   type FeasibilityIssue,
 } from './types'
-import { longestFreeRun, runsWhere, slotToTime, slotsToMinutesLength } from './slots'
+import { clockRange } from '../clockText'
+import { longestFreeRun, runsWhere, slotToMinutes, slotToTime, slotsToMinutesLength } from './slots'
 import { smoothAssignments } from './smooth'
 
 export interface EngineInput {
@@ -122,8 +123,8 @@ export function applyRequiredPins(
   const fnById = new Map(functions.map((f) => [f.id, f]))
   const empById = new Map(employees.map((e) => [e.id, e]))
   // One line per problem, however many blocks share it.
-  const report = (message: string, fix: EngineAction['fix']): void => {
-    if (!actions.some((a) => a.message === message)) actions.push({ message, fix })
+  const report = (message: string, fix: EngineAction['fix'], employeeId?: string): void => {
+    if (!actions.some((a) => a.message === message)) actions.push({ message, fix, employeeId })
   }
   for (const pin of pins) {
     const emp = empById.get(pin.employeeId)
@@ -145,12 +146,13 @@ export function applyRequiredPins(
     // Nothing of this block could be placed. prepare() already explained a block
     // outside the shift, inside a break or during time off, so what is left is a
     // remainder too short to place, or another required assignment already there.
-    const when = `${slotToTime(pin.startSlot)}–${slotToTime(pin.endSlot)}`
+    const when = clockRange(slotToMinutes(pin.startSlot), slotToMinutes(pin.endSlot))
     report(
       runs.length
-        ? `${emp.displayName}'s required ${fn.name} ${when} is under ${ENGINE_MIN_BLOCK_MINUTES} minutes once breaks and time off are taken out, so it was skipped.`
-        : `${emp.displayName} has two required assignments that overlap at ${when}, so only one was used.`,
-      'required-assignments'
+        ? `${emp.displayName}'s required ${fn.name} from ${when} is under ${ENGINE_MIN_BLOCK_MINUTES} minutes once breaks and time off are taken out, so it was skipped.`
+        : `${emp.displayName} has two required assignments that overlap, ${when}, so only one was used.`,
+      'required-assignments',
+      emp.id
     )
   }
 }

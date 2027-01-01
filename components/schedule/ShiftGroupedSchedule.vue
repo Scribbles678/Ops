@@ -6,7 +6,6 @@
       :sections="sections"
       :colors="look"
       :color-of="getJobFunctionColor"
-      :ink-on="getTextColor"
       :can-take-attendance="canTakeAttendance"
       @toggle="toggleShift"
       @take-attendance="emit('takeAttendance', $event)"
@@ -409,7 +408,7 @@ import { ref, computed } from 'vue'
 import { describePto, formatTimeOfDay, ptoTimeLabel } from '~/utils/ptoDisplay'
 import { leaveSpan } from '~/utils/leaveDisplay'
 import type { DayHeadcount } from '~/utils/dayHeadcount'
-import { clock } from '~/utils/jobCoverage'
+import { clockRange, clockText } from '~/utils/clockText'
 import type { Stretch, TimelineSection } from '~/components/schedule/DayTimeline.vue'
 
 const BLOCK_WIDTH = 24
@@ -995,7 +994,7 @@ const timelineTitle = computed(() => {
   if (!selectedEmployee.value || !selectedTimeBlock.value) return ''
   const who = `${selectedEmployee.value.last_name}, ${selectedEmployee.value.first_name}`, from = timeToMinutes(selectedTimeBlock.value.time)
   const was = pressedBlock.value
-  return was ? `${who}: ${was.label}, ${clock(from)} to ${clock(from + (was.to - was.from) * 15)}` : `${who}: ${clock(from)}`
+  return was ? `${who}: ${was.label}, ${clockRange(from, from + (was.to - was.from) * 15)}` : `${who}: ${clockText(from)}`
 })
 const pinOn = (jobId: string): any => props.preferredAssignmentsMap?.[selectedEmployee.value?.id]?.[jobId]
 

@@ -27,7 +27,7 @@ test('each hour counts at its thinnest moment, and says when it is short', () =>
   const r = row(c, 'pick')
   assert.deepEqual(on(r), [2, 1, 1, 1])
   assert.deepEqual(r.hours.map((h) => h.short), [false, true, false, true]) // nobody asked for anyone at 10
-  assert.deepEqual(r.shortAt, ['9 AM to 10 AM', '11 AM to 12 PM'])
+  assert.deepEqual(r.shortAt, ['9 to 10 AM', '11 AM to 12 PM'])
 })
 
 test('a break nobody works through is not short', () => {
@@ -38,7 +38,7 @@ test('a break nobody works through is not short', () => {
 
 test('someone off is not on the job, and only while they are off', () => {
   const slots = { a: grid(['Pick', '08:00', '12:00']) }, targets = [8, 11].map((h) => target('pick', h, 1))
-  assert.deepEqual(row(look(slots, { targets, timeOff: { a: [{ pto_type: 'call_in' }] } }), 'pick').shortAt, ['8 AM to 9 AM', '11 AM to 12 PM'])
+  assert.deepEqual(row(look(slots, { targets, timeOff: { a: [{ pto_type: 'call_in' }] } }), 'pick').shortAt, ['8 to 9 AM', '11 AM to 12 PM'])
   assert.deepEqual(row(look(slots, { targets, timeOff: { a: [{ pto_type: 'leave_early', start_time: '11:00:00', end_time: null }] } }), 'pick').shortAt, ['11 AM to 12 PM'])
 })
 
@@ -47,7 +47,7 @@ test('Meter 1, Meter 2… are one Meter job, and two people on one meter is said
   const c = look({ a: grid(['Meter 1', '08:00', '12:00']), b: grid(['Meter 2', '08:00', '09:00'], ['Meter 1', '09:00', '10:00']) }, { jobs, targets: [target('m', 8, 2)] })
   assert.deepEqual(c.rows.map((r) => r.id), ['m'])
   assert.deepEqual(on(row(c, 'm')), [2, 2, 1, 1])
-  assert.deepEqual(row(c, 'm').doubled, ['Meter 1, 9 AM to 10 AM'])
+  assert.deepEqual(row(c, 'm').doubled, ['Meter 1, 9 to 10 AM'])
 })
 
 test('a job nobody is on and nobody asks for is left out; no shifts, no table', () => {

@@ -24,18 +24,19 @@ never an app-wide restyle.
 | Supplies (all of it) | Dec 26, 2026 | Eight tabs to five. The weekly count built for a phone: its box started at 359 of 390 px, off the screen. Orders 17,210 to 1,313 px tall on a phone. No sideways scrolling at any width, from almost every screen before. The Overview keeps the full month (Michael). Canvas: <https://claude.ai/artifact/3UWqcyRbW8rYBDCp9A6BUi> Again on Dec 28: the Overview from 1,822 to about 900 px (2,452 to 850 on a phone) by dropping three lists that copied other tabs, and eight calendar colors to three looks |
 | Staffing Outlook | Dec 26, 2026 | Two tabs, five tiles, three tables and a CSV to one calendar and the day you pick. Words on the first screen 933 to 453, height on a phone 4,255 to 1,484 px. Short now means the Staffing Targets can't be met, whatever the reason (Michael). Canvas: <https://claude.ai/artifact/K3dHYSKEyXDj4dFKSxgHuq> |
 | Site Metrics | Dec 26, 2026 | Three menus instead of four kinds of control. The Teams table folds on a phone (it was 760 px wide in 356). A year is charted by month: 52 weekly bars with overlapping dates before. Tiles say what they're compared with, and past a goal in words. The mock site found the target total that contradicted itself |
+| Create Schedule | Jan 1, 2027 | Four cards, a separate Rules & Targets page and a results window became one page with three tabs. You see the day before it's saved; it used to be saved first. The preview is the schedule itself and one line on what's short: a list of who changed was "too noisy" (Michael). Targets fold on a phone instead of scrolling. Mock-ups: <https://claude.ai/artifact/HRSBhxZdcFAbYPVkaqcfB8> and <https://claude.ai/artifact/1huFLzUpDpYQskeRvcyeE8> |
 
 **Next**, in this order: View/Edit Schedule (unreadable on a phone; its replacement is on trial at
 `/schedule-new/<date>` beside it, [SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md)), Settings › Users and
-Teams, Training Matrix, Staffing Targets, PTO Calendar and the display board on the smallest
+Teams, Training Matrix, PTO Calendar and the display board on the smallest
 phones, Site Metrics' team table on a phone (a site with two
 teams or more). They are the `NOT_YET` list in
 `scripts/check-screens.mjs`; a page comes off it when it passes.
 
 Each page gets its ⓘ (`UiHelpButton`) as it's cleaned up, in place of its hover tooltips and
 paragraphs. Done: Supplies, Site Metrics, Employee Overview, Staffing Outlook, Settings › Users
-and My account (roles), and the Schedule's number tiles (Dec 2026). Still without one: Team
-Setup, Create Schedule, PTO Calendar, Purchase requests, Request rules.
+and My account (roles), the Schedule's number tiles (Dec 2026) and Create Schedule's targets. Still without one: Team
+Setup, PTO Calendar, Purchase requests, Request rules.
 
 ## What Michael wants
 

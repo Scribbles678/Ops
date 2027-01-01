@@ -70,7 +70,8 @@ shift swaps opens by itself the day someone is swapped into it.
 The page sends the row ids it loaded (`seen_ids`). If the day has other rows by then,
 `POST /api/schedule/replace` answers 409 with who saved last (`schedule_saves`) and changes
 nothing. The lead chooses **Add my changes** (theirs, with the people this lead changed put back
-on top, unsaved, to check) or **Use theirs**. The builder sends no ids: it asks before replacing.
+on top, unsaved, to check) or **Use theirs**. Create Schedule sends the
+ids its preview was made from and asks the same way, **Replace theirs** or **Open theirs**.
 
 Past days are corrected here, and saving one is allowed. Create Schedule neither builds nor
 copies onto a day that has passed ([SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md)).
