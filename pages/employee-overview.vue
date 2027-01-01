@@ -25,6 +25,8 @@
 import { canManageTeam } from '~/utils/roles'
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '~/components/employee/Overview.vue'
 
+useHead({ title: 'Employee Overview' })
+
 // The chosen employee and period live in the URL (?employee=…&period=…), so an
 // overview can be bookmarked or linked to — the training matrix's per-row
 // "Overview" button lands here preselected — and Back/Forward step through

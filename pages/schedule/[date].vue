@@ -46,7 +46,7 @@
           >
             Export CSV
           </button>
-          <ViewOnlyNav path="/schedule" small />
+          <NuxtLink v-if="homeLink(user)" to="/" class="btn-line">← Home</NuxtLink>
         </div>
       </div>
 
@@ -569,7 +569,7 @@ import { downloadCsv } from '~/utils/csv'
 import { absencesOf, dayHeadcount, presenceAt } from '~/utils/dayHeadcount'
 import { siteMinutes } from '~/utils/attendance'
 import { jobCoverage } from '~/utils/jobCoverage'
-import { canLead, canManageTeam } from '~/utils/roles'
+import { canLead, canManageTeam, homeLink } from '~/utils/roles'
 
 /**
  * View only accounts (utils/roles.ts) get this same page with nothing to press that saves:
@@ -584,6 +584,7 @@ const { viewOnly, user, myTeams } = useAuth()
  * attendance and time off are one thing. Only what is drawn differs. /schedule-new is where
  * the new look was on trial; somebody may have kept the address.
  */
+useHead({ title: 'Schedule' })
 definePageMeta({ alias: ['/schedule-new/:date', '/schedule-old/:date'] })
 const newLook = !useRoute().path.startsWith('/schedule-old/')
 

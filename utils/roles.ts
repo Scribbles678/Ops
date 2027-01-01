@@ -220,6 +220,10 @@ export const homePath = (u: Viewer | null | undefined): string => {
   return '/'
 }
 
+/** A page's way back (UiPageHeader `back`): nowhere for an account whose home is the page it's on. */
+export const homeLink = (u: Viewer | null | undefined): { to: string; label: string } | null =>
+  homePath(u) === '/' ? { to: '/', label: 'Home' } : null
+
 /** May this account open this page of the app? Only View only is walled page by page. */
 export const mayOpen = (u: Viewer | null | undefined, path: string): boolean => {
   if (!isViewer(u) || path === '/settings') return true

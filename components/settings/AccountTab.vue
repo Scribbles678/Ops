@@ -14,13 +14,11 @@
         </div>
         <div>
           <dt class="font-medium text-gray-500">Team</dt>
-          <!-- More than one team (or a Super Admin): switch here, as on the home page.
-               It changes this browser only; the home team is where sign-in starts. -->
-          <dd v-if="myTeams.length > 1" class="mt-1 space-y-1">
-            <TeamSwitcher variant="select" />
-            <p class="text-xs text-gray-500">
-              Home team: {{ homeTeamName || '—' }}. Switching changes this browser only; signing in starts at your home team.
-            </p>
+          <!-- More than one team (or a Super Admin): the bar at the top changes it, in this
+               browser only; the home team is where sign-in starts. -->
+          <dd v-if="myTeams.length > 1" class="mt-1 text-gray-900">
+            {{ teamName || '—' }}
+            <p class="text-xs text-gray-600">Change it at the top of any page. You start at {{ homeTeamName || '—' }} each time you sign in.</p>
           </dd>
           <dd v-else class="mt-1">
             <span

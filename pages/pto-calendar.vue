@@ -387,6 +387,8 @@ import { toLocalISO } from '~/utils/localDate'
 import type { PrintedTimeOff } from '~/components/print/PtoCalendar.vue'
 import { canLead, canManageTeam } from '~/utils/roles'
 
+useHead({ title: 'PTO Calendar' })
+
 const { user } = useAuth()
 const { fetchRequests, requests, overrideRequest, cancelRequest, loading } = useScheduleRequests()
 const { blockedDates, fetchBlockedDates } = useTeamBlockedDates()

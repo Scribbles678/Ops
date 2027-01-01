@@ -27,9 +27,11 @@ export interface TeamOption {
   timezone: string
   /** The account's home team. */
   home: boolean
-  /** The team's site (migration 029), for the home page's site pill; null = not in a site yet. */
+  /** The team's site (migration 029), for the bar across the top; null = not in a site yet. */
   site_id: string | null
   site_name: string | null
+  /** How many teams the site has: with one, the bar says only the site. */
+  site_teams: number | null
   /** View only accounts: the pages they may open there. */
   pages?: string[]
 }
@@ -40,13 +42,15 @@ export interface TeamOption {
  */
 export const canHoldExtraTeams = (u: RoleFlags | null | undefined): boolean => roleHoldsExtraTeams(roleOf(u))
 
+const SITE_TEAMS = '(SELECT count(*)::int FROM teams o WHERE o.site_id = t.site_id) AS site_teams'
+
 /** Every team the account may work in, by name, its home team marked. */
 export async function teamsFor(
   db: Queryable,
   user: RoleFlags & { id: string },
   homeTeamId: string | null
 ): Promise<TeamOption[]> {
-  const cols = `SELECT t.id, t.name, t.timezone, (t.id = $1::uuid) AS home, t.site_id, s.name AS site_name
+  const cols = `SELECT t.id, t.name, t.timezone, (t.id = $1::uuid) AS home, t.site_id, s.name AS site_name, ${SITE_TEAMS}
     FROM teams t LEFT JOIN sites s ON s.id = t.site_id`
   if (user.is_super_admin) {
     return (await db.query(`${cols} ORDER BY t.name`, [homeTeamId])).rows
@@ -62,7 +66,7 @@ export async function teamsFor(
   }
   if (isViewer(user)) {
     return (await db.query(
-      `SELECT t.id, t.name, t.timezone, (t.id = $1::uuid) AS home, t.site_id, s.name AS site_name,
+      `SELECT t.id, t.name, t.timezone, (t.id = $1::uuid) AS home, t.site_id, s.name AS site_name, ${SITE_TEAMS},
               ARRAY(SELECT v.page FROM user_view_access v WHERE v.user_id = $2 AND v.team_id = t.id ORDER BY v.page) AS pages
        FROM teams t LEFT JOIN sites s ON s.id = t.site_id
        WHERE t.id = $1::uuid

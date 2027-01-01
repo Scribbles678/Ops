@@ -674,6 +674,8 @@
 import type { Ref } from 'vue'
 import { toLocalISO } from '~/utils/localDate'
 
+useHead({ title: 'Team Setup' })
+
 // The tab lives in the URL (?tab=…) so links can land on a specific one — the
 // Rules & Targets page points at Shift Management and Training Matrix, /training
 // redirects here — and the back button behaves.

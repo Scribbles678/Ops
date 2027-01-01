@@ -54,10 +54,10 @@ and Team Setup were left for later, until someone needs them.
 
 **Teams.** Each tick belongs to a team (`user_view_access`: user, team, page), so one person can
 have different pages on different teams, at different sites. They work in one at a time and
-switch like anyone with several teams. The first team is their home team, and always has a tick.
+change it in the bar at the top like anyone with several teams. The first team is their home team, and always has a tick.
 
-**Where they land:** with one page on the team they're in, straight on it, with My account and
-Log out in its header; with more, on the home page, which shows only their cards. Any other
+**Where they land:** with one page on the team they're in, straight on it, where the bar's name
+leads too; with more, on the home page, which shows only their cards. Any other
 address, `/display` included, sends them back (`mayOpen`, `homePath`).
 
 **How "view only" is kept**, three times over:
@@ -136,8 +136,8 @@ kiosk, whose session renewed itself.
 ## Team isolation
 
 Unchanged by roles: every account belongs to one team, `getTeamFilter()` returns the
-caller's own team for everyone (Super Admins included — they switch team in
-the team switcher, per browser), and only a Super Admin's user list (Settings → Users) reads across teams
+caller's own team for everyone (Super Admins included — they change team in
+the bar at the top, per browser), and only a Super Admin's user list (Settings → Users) reads across teams
 via the explicit `readsAllTeams()`. A write that names a person, job or shift checks it
 is on the caller's team (`server/utils/teamOwnership.ts`), and since migration 024 the
 database refuses a cross-team reference too. See `CONTEXT.md` → Multi-Tenancy.

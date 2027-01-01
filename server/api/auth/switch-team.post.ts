@@ -5,8 +5,7 @@ import { teamsFor } from '../../utils/teamMembership'
 import { roleOf } from '../../../utils/roles'
 
 /**
- * Work in another of your teams (the home page's "Working in", the bar on every page,
- * Settings → My account). Body: { team_id, return_to? }.
+ * Work in another of your teams (the site menu in the bar on every page). Body: { team_id, return_to? }.
  *
  * Re-issues THIS browser's session for that team; the account itself is unchanged,
  * so a second computer or phone stays where it was. (A Super Admin's "Change team"
@@ -16,7 +15,7 @@ import { roleOf } from '../../../utils/roles'
  * The app sends it as a plain form POST (useAuth().switchTeam): the browser asks
  * about unsaved edits before it is sent, and the answer is a redirect back to
  * `return_to` with ?team_switched=1, which tells the browser's other tabs to reload
- * (components/TeamBar.vue). A JSON call gets JSON.
+ * (components/AppBar.vue). A JSON call gets JSON.
  */
 export default defineEventHandler(async (event) => {
   const isForm = (getHeader(event, 'content-type') ?? '').includes('application/x-www-form-urlencoded')

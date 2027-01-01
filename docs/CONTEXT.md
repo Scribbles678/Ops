@@ -1,4 +1,7 @@
-# Project Context: Operations Scheduling Tool (scheduling-app-v2)
+# Project Context: DC Operations Hub (scheduling-app-v2)
+
+The name people see is in `utils/appName.ts` (until Jan 2027: Operations Scheduling Tool). The server,
+database and Kubernetes names keep `scheduling`.
 
 ## Overview
 
@@ -29,7 +32,7 @@ scheduling-app-v2/
 ├── app.vue                    # Root component (renders <NuxtPage />)
 ├── nuxt.config.ts             # Nuxt config (SSR off, Tailwind, runtime config)
 ├── pages/
-│   ├── index.vue              # Dashboard/home with navigation cards
+│   ├── index.vue              # Home: a card per page the account may open, in groups
 │   ├── login.vue              # Email/password login
 │   ├── reset-password.vue     # Two-step password reset (request + token)
 │   ├── training.vue           # REDIRECT only → /details?tab=employees (the matrix moved
@@ -80,18 +83,14 @@ scheduling-app-v2/
 ├── error.vue                  # A page that isn't there, or a fault that stopped the whole page
 ├── components/
 │   ├── SessionEndedModal.vue  # "Your session ended — sign in again" over the current page
-│   ├── SitePill.vue           # The site being worked in, beside Logout on the home page; a
-│   │                          #   Super Admin's dropdown to change site
-│   ├── TeamSwitcher.vue       # "Working in": an account's teams, one click to switch (home page,
-│   │                          #   My account); renders nothing for a one-team account
-│   ├── TeamBar.vue            # "Working in <team>" across the top of every page for a
-│   │                          #   multi-team account (app.vue); tells other tabs after a switch
-│   ├── ViewOnlyNav.vue        # "Back to Home", or My account + Log out for a View only account
-│   │                          #   whose one page this is (Schedule, Staffing Outlook, Site Metrics)
+│   ├── AppBar.vue             # The bar on every page (app.vue): the app's name (Home), the site and
+│   │                          #   team with one list to change them, and the account menu; tells
+│   │                          #   other tabs after a switch. Names: utils/siteTeams.ts
+│   ├── SignInCard.vue         # The frame of the sign-in and password pages
 │   ├── create-schedule/       # Create Schedule's pieces: DayPreview + DayBars (the day before it's
 │   │                          #   saved), DayFacts, TargetsTab, RequiredTab + RequiredForm
 │   ├── settings/              # The Settings tabs (pages/settings.vue is the shell):
-│   │   ├── AccountTab.vue     #   My account — details, password, the team switcher
+│   │   ├── AccountTab.vue     #   My account — details, password
 │   │   ├── ExtraTeamsField.vue #  "More teams" in Create / Edit user (Super Admin only)
 │   │   ├── ViewAccessField.vue #  View only: site, team and a tick per page, in the same windows
 │   │   ├── RoleCompare.vue    #   the ⓘ beside Users' Role heading: every role side by side
@@ -485,7 +484,7 @@ See `ROLES.md` for the full permission matrix.
 - **Install-wide reads** use `readsAllTeams(user)` — an explicit, named opt-out used only where a screen is genuinely cross-team (user management). Getting an unscoped read any other way is a bug.
 - **Site-wide reads** (Oct 2026, migration 029) use `getSiteFilter(user)`, and site-wide writes stamp `getWriteSiteId(user)` — both → the `site_id` of the session's team (`server/middleware/auth.ts` loads it with the team). Only Supplies Management is site-wide: one supply room shared by every team in the building. A team a Super Admin hasn't put in a site gets a 403 that says so, never an unfiltered read. Everything else stays team-walled; the site layer is the start of a wider site → team change, not yet applied to schedules, time off or accounts. A **Supplies Coordinator** is refused by `getTeamFilter` / `getWriteTeamId` and allowed by `getSiteFilter` — that pair is how the role is kept out of all team data. See [SUPPLIES.md](./SUPPLIES.md).
 - **Writes** use `getWriteTeamId(user)` → always the user's own `team_id`, **including super admins**. A new record is stamped with the creating user's team so the rest of that team can see it.
-  - Reads and writes now agree: both use the caller's team. **Until Aug 2026 a super admin's reads spanned every team while their saves landed in one**, and the Automated Builder is where that bit — it read every team's employees, training and targets, then wrote the result into the super admin's own team, putting another site's people on this site's board. A super admin (or any account with more than one team) switches with the **team switcher** — "Working in" on the home page, the bar on every page, or My account — which re-issues THIS browser's session for that team and reloads the page and the browser's other tabs. The home page also shows the **site** being worked in, beside Logout (`components/SitePill.vue`); there a Super Admin's "Working in" pills list only that site's teams, and the site pill is their dropdown to change site (it switches to their home team at that site, else the first by name). Everyone else's pills list all of their teams, and the site pill is a label. The account's home team is unchanged, so another device stays where it was. (Until Oct 2026 Change team rewrote `user_profiles.team_id`, which silently moved every device; before Sep 2026 a Settings page left open kept the old team's Request Rules on screen, which Save then copied into the new team.)
+  - Reads and writes now agree: both use the caller's team. **Until Aug 2026 a super admin's reads spanned every team while their saves landed in one**, and the Automated Builder is where that bit — it read every team's employees, training and targets, then wrote the result into the super admin's own team, putting another site's people on this site's board. A super admin (or any account with more than one team) changes site and team in the **bar at the top of every page** (`components/AppBar.vue`), one list of teams under their sites, which re-issues THIS browser's session for that team and reloads the page and the browser's other tabs. Someone with one team sees its name there with nothing to press. The account's home team is unchanged, so another device stays where it was. (Until Oct 2026 Change team rewrote `user_profiles.team_id`, which silently moved every device; before Sep 2026 a Settings page left open kept the old team's Request Rules on screen, which Save then copied into the new team.)
   - **Accounts in more than one team (migration 027).** A Super Admin gives a Supervisor or Team Lead extra teams in Settings → Users (`user_teams`); `server/utils/teamMembership.ts` is the one rule for who may work where (home + extra teams; Super Admin every team; kiosk its home only). They work in ONE at a time: `server/middleware/auth.ts` sets `user.team_id` to the session's team and `user.home_team_id` to the home team, so every `getTeamFilter` / `getWriteTeamId` route and the 024 foreign keys apply exactly as for a one-team account. Each team's user list includes its extra-team members; such an account is changed only by a Super Admin or a supervisor of all its teams. Taking a team away signs out the sessions working in it. Never read `user_profiles.team_id` as "the caller's team". (`PUT /api/auth/me`, the old self team change, was removed: it was the tenant boundary, now the switch is.)
   - **Never stamp writes with `getTeamFilter`** — use `getWriteTeamId`. Both now return the caller's team, and **both throw 403 when the account has no team**: reads fail closed (a null filter would have meant "every team") and writes fail rather than stamping `team_id = NULL` and creating a fresh orphan. A team-less account can still sign in and read `/api/auth/me` and `/api/teams`, so a super admin can assign it a team — it is not locked out of the app, only out of data.
   - **Every account must have a team.** The create-user form requires one and `POST /api/admin/users/create` rejects a request without one (validating the team exists). Only a **super admin** may change an account's home team or extra teams, in user management.

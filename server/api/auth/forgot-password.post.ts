@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { query } from '../../utils/db'
+import { APP_NAME } from '../../../utils/appName'
 import { sendEmail, getAppBaseUrl, isEmailConfigured } from '../../utils/email'
 
 const TOKEN_EXPIRY_HOURS = 1
@@ -54,13 +55,13 @@ export default defineEventHandler(async (event) => {
   const displayName = user.full_name || email
   const sent = await sendEmail({
     to: email,
-    subject: 'Reset your password - Operations Scheduler',
+    subject: `Reset your ${APP_NAME} password`,
     html: `
       <p>Hi ${escapeHtml(displayName)},</p>
-      <p>You requested a password reset for the Operations Scheduler. Click the link below to set a new password:</p>
+      <p>You requested a password reset for the ${APP_NAME}. Click the link below to set a new password:</p>
       <p><a href="${resetUrl}">${resetUrl}</a></p>
       <p>This link expires in ${TOKEN_EXPIRY_HOURS} hour(s). If you didn't request this, you can ignore this email.</p>
-      <p>— Operations Scheduler</p>
+      <p>${APP_NAME}</p>
     `
   })
 

@@ -1,134 +1,62 @@
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-indigo-900 flex items-center justify-center px-4">
-    <div class="max-w-md w-full">
-      <div class="text-center mb-8">
-        <img src="/abbott_full_logo.png" alt="Abbott" class="mx-auto h-auto max-h-14 mb-4 object-contain" />
-        <h1 class="text-3xl font-bold text-white mb-2">Operations Scheduler</h1>
-        <p class="text-blue-200">Reset Your Password</p>
-      </div>
-
-      <div class="bg-white rounded-lg shadow-xl p-8">
-        <!-- Step 1: Request reset (enter email) -->
-        <div v-if="!hasToken" class="space-y-4">
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">Forgot your password?</h2>
-          <!-- Without email on this site no link can be sent; this page used to promise
-               one anyway, and nothing ever arrived. -->
-          <div v-if="emailLinks === false" class="space-y-4">
-            <p class="text-gray-700">
-              This site can't send email, so a reset link can't be sent. Ask your supervisor to set a new
-              password for you — they do it in Settings → Users — then sign in with it.
-            </p>
-            <NuxtLink to="/login" class="inline-flex px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50">
-              Back to Login
-            </NuxtLink>
-          </div>
-          <template v-else>
-          <p class="text-gray-600 mb-4">
-            Enter your email address and we'll send you a link to reset your password.
-          </p>
-          <form @submit.prevent="requestReset" class="space-y-4">
-            <div>
-              <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email</label>
-              <input
-                id="email"
-                v-model="email"
-                type="email"
-                required
-                autocomplete="email"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="you@example.com"
-              />
-            </div>
-            <p v-if="requestMessage" :class="requestSuccess ? 'text-green-600' : 'text-red-600'" class="text-sm">
-              {{ requestMessage }}
-            </p>
-            <div class="flex gap-3">
-              <button
-                type="submit"
-                :disabled="requesting || !email"
-                class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {{ requesting ? 'Sending...' : 'Send reset link' }}
-              </button>
-              <NuxtLink
-                to="/login"
-                class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-              >
-                Back to Login
-              </NuxtLink>
-            </div>
-          </form>
-          </template>
-        </div>
-
-        <!-- Step 2: Set new password (have token from email link) -->
-        <div v-else class="space-y-4">
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">Set new password</h2>
-          <p class="text-gray-600 mb-4">
-            Enter your new password below.
-          </p>
-          <form @submit.prevent="submitNewPassword" class="space-y-4">
-            <div>
-              <label for="new-password" class="block text-sm font-medium text-gray-700 mb-1">New password</label>
-              <input
-                id="new-password"
-                v-model="newPassword"
-                :type="showPassword ? 'text' : 'password'"
-                required
-                minlength="8"
-                autocomplete="new-password"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="At least 8 characters"
-              />
-            </div>
-            <div>
-              <label for="confirm-password" class="block text-sm font-medium text-gray-700 mb-1">Confirm password</label>
-              <input
-                id="confirm-password"
-                v-model="confirmPassword"
-                :type="showPassword ? 'text' : 'password'"
-                required
-                autocomplete="new-password"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Confirm your password"
-              />
-            </div>
-            <p v-if="resetMessage" :class="resetSuccess ? 'text-green-600' : 'text-red-600'" class="text-sm">
-              {{ resetMessage }}
-            </p>
-            <div v-if="resetSuccess" class="pt-2">
-              <NuxtLink
-                to="/login"
-                class="inline-flex px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-              >
-                Go to Login
-              </NuxtLink>
-            </div>
-            <div v-else class="flex gap-3">
-              <button
-                type="submit"
-                :disabled="resetting || !newPassword || !confirmPassword || newPassword !== confirmPassword || newPassword.length < 8"
-                class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {{ resetting ? 'Resetting...' : 'Reset password' }}
-              </button>
-              <NuxtLink
-                to="/reset-password"
-                class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-              >
-                Back
-              </NuxtLink>
-            </div>
-          </form>
-        </div>
-      </div>
+  <!-- Step 1: ask for the link. Step 2: the link was opened (token in the address). -->
+  <SignInCard v-if="!hasToken" title="Forgot your password?">
+    <!-- Without email on this site no link can be sent; this page used to promise
+         one anyway, and nothing ever arrived. -->
+    <div v-if="emailLinks === false" class="space-y-4">
+      <p class="text-sm text-gray-700">
+        This site can't send email. Ask your supervisor to set a new password for you
+        (Settings, Users), then sign in with it.
+      </p>
+      <NuxtLink to="/login" class="btn-main w-full">Back to sign in</NuxtLink>
     </div>
-  </div>
+    <form v-else class="space-y-4" @submit.prevent="requestReset">
+      <p class="text-sm text-gray-700">We'll email you a link to set a new one.</p>
+      <div>
+        <label for="email" class="field-label">Email</label>
+        <input id="email" v-model="email" type="email" required autocomplete="email" class="field" />
+      </div>
+      <p v-if="requestMessage && requestSuccess" role="status" class="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900">{{ requestMessage }}</p>
+      <p v-else-if="requestMessage" role="alert" class="form-error">{{ requestMessage }}</p>
+      <button type="submit" :disabled="requesting || !email" class="btn-main w-full">{{ requesting ? 'Sending…' : 'Send the link' }}</button>
+      <p class="text-center"><NuxtLink to="/login" class="link text-sm">Back to sign in</NuxtLink></p>
+    </form>
+  </SignInCard>
+
+  <SignInCard v-else title="Set a new password">
+    <form class="space-y-4" @submit.prevent="submitNewPassword">
+      <template v-if="!resetSuccess">
+        <div>
+          <label for="new-password" class="field-label">New password (8 characters or more)</label>
+          <div class="flex gap-2">
+            <input id="new-password" v-model="newPassword" :type="showPassword ? 'text' : 'password'" required minlength="8" autocomplete="new-password" class="field" />
+            <button type="button" class="btn-line" :aria-label="showPassword ? 'Hide the passwords' : 'Show the passwords'" @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
+          </div>
+        </div>
+        <div>
+          <label for="confirm-password" class="field-label">Type it again</label>
+          <input id="confirm-password" v-model="confirmPassword" :type="showPassword ? 'text' : 'password'" required autocomplete="new-password" class="field" />
+          <p v-if="confirmPassword && confirmPassword !== newPassword" class="mt-1 text-[13px] text-orange-900">Not the same yet.</p>
+        </div>
+      </template>
+      <p v-if="resetMessage && resetSuccess" role="status" class="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900">{{ resetMessage }}</p>
+      <p v-else-if="resetMessage" role="alert" class="form-error">{{ resetMessage }}</p>
+      <NuxtLink v-if="resetSuccess" to="/login" class="btn-main w-full">Sign in</NuxtLink>
+      <template v-else>
+        <button
+          type="submit"
+          :disabled="resetting || newPassword !== confirmPassword || newPassword.length < 8"
+          class="btn-main w-full"
+        >{{ resetting ? 'Saving…' : 'Save' }}</button>
+        <p class="text-center"><NuxtLink to="/reset-password" class="link text-sm">Get a new link</NuxtLink></p>
+      </template>
+    </form>
+  </SignInCard>
 </template>
 
 <script setup lang="ts">
 useHead({
-  title: 'Reset Password - Operations Scheduler',
+  title: 'Reset your password',
   meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 })
 
@@ -200,7 +128,7 @@ async function submitNewPassword() {
       body: { token: token.value, new_password: newPassword.value }
     })
     resetSuccess.value = true
-    resetMessage.value = 'Password has been reset. You can now log in.'
+    resetMessage.value = 'Password has been reset. You can sign in with it now.'
   } catch (err: any) {
     resetSuccess.value = false
     resetMessage.value = err.data?.message || err.message || 'Invalid or expired link. Please request a new reset.'

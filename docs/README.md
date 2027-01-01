@@ -1,6 +1,6 @@
 # Documentation Index
 
-Documentation for the Operations Scheduling Tool (scheduling-app-v2).
+Documentation for the DC Operations Hub (scheduling-app-v2).
 
 **A change and its document go in the same commit**, and git checks it
 ([TESTING.md](./TESTING.md)).
