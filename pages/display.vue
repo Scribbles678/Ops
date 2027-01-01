@@ -79,7 +79,7 @@
                   class="flex items-center gap-2 px-3 py-1.5 rounded-md min-w-[10rem]"
                   :style="{
                     backgroundColor: item.assignment.job_function.color_code,
-                    color: getTextColor(item.assignment.job_function.color_code),
+                    color: textColorOn(item.assignment.job_function.color_code),
                   }"
                 >
                   <div class="w-1 h-9 rounded-full flex-shrink-0" :style="{ backgroundColor: darkenColor(item.assignment.job_function.color_code) }"></div>
@@ -130,6 +130,7 @@
 </template>
 
 <script setup lang="ts">
+import { textColorOn } from '~/utils/textColor'
 import { describePto, ptoTimeToMinutes, subtractPto } from '~/utils/ptoDisplay'
 
 const { formatTime, formatDate } = useLaborCalculations()
@@ -464,36 +465,6 @@ const getUnassignedEmployees = (shift: any) => {
 
 const getAssignedCount = (shift: any) => {
   return getAssignedEmployees(shift).length
-}
-
-/** WCAG relative luminance of an #rrggbb colour. NaN for anything unparseable. */
-const relativeLuminance = (hex: string): number => {
-  const h = hex.replace('#', '')
-  const channel = (i: number) => {
-    const v = parseInt(h.substring(i, i + 2), 16) / 255
-    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
-  }
-  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
-}
-
-/**
- * Black or white label text — whichever measurably has more contrast on this chip.
- *
- * This used to be the NTSC luma formula (0.299/0.587/0.114) over raw sRGB with a
- * hard 0.5 cutoff, which is not WCAG relative luminance and picked wrong: X4
- * (#3B82F6) got white at 3.68:1, below the 4.5:1 floor, where black gives 5.71:1.
- * Four of the fifteen job-function colours also sat within 0.06 of that cutoff, so
- * changing a colour by one shade in Job Functions could flip the label unpredictably.
- *
- * Comparing the two real contrast ratios has no threshold to sit near, and stays
- * correct for whatever colour someone picks later.
- */
-const getTextColor = (hex: string): string => {
-  const l = relativeLuminance(hex)
-  if (Number.isNaN(l)) return '#ffffff'
-  const onWhite = 1.05 / (l + 0.05)
-  const onBlack = (l + 0.05) / 0.05
-  return onBlack >= onWhite ? '#000000' : '#ffffff'
 }
 
 // Helper to convert time string to minutes

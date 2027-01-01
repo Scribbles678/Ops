@@ -38,7 +38,7 @@ export const requiredAssignmentProblem = ({ who, blocks, shift, trainedIds, jobF
   const used = blocks.filter((b) => !isBlankBlock(b))
   if (!used.length) return 'Add at least one time block: a start, an end and a job.'
   if (used.some((b) => !b.start_time || !b.end_time || !b.job_function_id)) {
-    return 'Every time block needs a start, an end and a job. Fill in the missing part, or remove the block with ✕.'
+    return 'Every time block needs a start, an end and a job. Fill in the missing part, or remove that time.'
   }
   const full = (used as RequiredBlock[]).slice().sort((a, b) => minutes(a.start_time) - minutes(b.start_time))
   for (const [i, b] of full.entries()) {
@@ -58,4 +58,25 @@ export const requiredAssignmentProblem = ({ who, blocks, shift, trainedIds, jobF
     }
   }
   return null
+}
+
+/** A shift as most required assignments are given: before and after lunch, or whole where there's none. */
+export const shiftParts = (shift: any): { name: string; start: string; end: string }[] => {
+  const t = (v: unknown) => (v ? String(v).slice(0, 5) : '')
+  const [start, end, lunch, back] = [t(shift?.start_time), t(shift?.end_time), t(shift?.lunch_start), t(shift?.lunch_end)]
+  // A night shift crosses midnight; its halves can too, and a block can't. Times are typed instead.
+  if (!start || !end || end <= start) return []
+  if (!lunch || !back || lunch <= start || back <= lunch || end <= back) return [{ name: 'All shift', start, end }]
+  return [{ name: 'Before lunch', start, end: lunch }, { name: 'After lunch', start: back, end }]
+}
+
+/**
+ * A saved row as time blocks. Rows from before blocks existed name a job for each half:
+ * both empty means the row's own job all day, one empty leaves that half to the builder.
+ */
+export const requiredBlocksOf = (row: any, shift: any): RequiredBlock[] => {
+  if (Array.isArray(row?.blocks) && row.blocks.length) return row.blocks
+  const none = !row?.am_job_function_id && !row?.pm_job_function_id
+  const jobs = [row?.am_job_function_id, row?.pm_job_function_id].map((j) => j ?? (none ? row?.job_function_id : null))
+  return shiftParts(shift).flatMap((p, i) => (jobs[i] ? [{ start_time: p.start, end_time: p.end, job_function_id: jobs[i] }] : []))
 }

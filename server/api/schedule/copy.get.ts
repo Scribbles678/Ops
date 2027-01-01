@@ -1,18 +1,14 @@
-import { query, transaction } from '../../utils/db'
-import { requireTeamLead, getWriteTeamId } from '../../utils/authorize'
+import { query } from '../../utils/db'
+import { requireTeamLead, getTeamFilter } from '../../utils/authorize'
 import { describePto, subtractPto, ptoTimeToMinutes } from '../../../utils/ptoDisplay'
 import { DB_MIN_BLOCK_MINUTES } from '../../../utils/scheduleEngineV2/types'
 import { leaveDayRows } from '../../utils/leave'
 import { teamToday } from '../../utils/teamTime'
 
 /**
- * Copy one day's schedule onto another, for the caller's team.
- *
- * This is a REPLACE, like the builder's write path: the target day is cleared and
- * rewritten inside one transaction. It used to append, which meant the overlap
- * trigger rejected the first duplicate whenever the target day already had a
- * schedule (its normal state) and left the rows inserted before the failure
- * behind as a half-copied day.
+ * GET /api/schedule/copy?from=&to= — what one day's schedule would be on another, for the
+ * caller's team. It saves nothing: Create Schedule shows it, and what was shown is saved
+ * through replace.post.ts. (Until Dec 2026 this wrote the day itself, unseen.)
  *
  * Absences on the target date come from the shared PTO helpers rather than a
  * local reading of start_time/end_time — the old clip ignored leave-early rows
@@ -27,16 +23,16 @@ const minsToTime = (n: number): string =>
 
 export default defineEventHandler(async (event) => {
   const user = requireTeamLead(event)
-  const teamId = getWriteTeamId(user)
-  const body = await readBody(event)
-  const from_date = String(body?.from_date ?? '')
-  const to_date = String(body?.to_date ?? '')
+  const teamId = getTeamFilter(user)
+  const { from, to } = getQuery(event)
+  const from_date = String(from ?? '')
+  const to_date = String(to ?? '')
 
   if (!DATE_RE.test(from_date) || !DATE_RE.test(to_date)) {
-    throw createError({ statusCode: 400, message: 'from_date and to_date are required (YYYY-MM-DD)' })
+    throw createError({ statusCode: 400, message: 'from and to are required (YYYY-MM-DD)' })
   }
   if (from_date === to_date) {
-    throw createError({ statusCode: 400, message: 'Source and target dates are the same' })
+    throw createError({ statusCode: 400, message: 'That copies the day onto itself. Pick another day to copy.' })
   }
   // A past day is the record of who worked where. Corrections are made on the day itself.
   if (to_date < (await teamToday({ query }, teamId))) {
@@ -55,10 +51,6 @@ export default defineEventHandler(async (event) => {
     query(`SELECT id, first_name, last_name, is_active FROM employees WHERE team_id = $1`, [teamId]),
     leaveDayRows({ query }, teamId, to_date, to_date),
   ])
-
-  if (source.rows.length === 0) {
-    return { success: true, source_empty: true, copied: 0, replaced: 0, excluded: 0, adjusted: 0, inactive: 0, swapped: [] }
-  }
 
   // Every absence window per employee. An employee can carry more than one row
   // for a date (arrive late AND leave early), so this is a list, not last-wins.
@@ -79,7 +71,7 @@ export default defineEventHandler(async (event) => {
   let adjusted = 0   // assignments trimmed around a partial absence
   let inactive = 0   // source rows for people no longer active
   const swappedNames = new Set<string>()
-  const rows: { employee_id: string; job_function_id: string; shift_id: string; assignment_order: number; start: string; end: string }[] = []
+  const rows: { employee_id: string; job_function_id: string; shift_id: string; assignment_order: number; start_time: string; end_time: string }[] = []
 
   for (const a of source.rows as any[]) {
     if (!a.employee_id || !a.job_function_id || !a.shift_id || !a.start_time || !a.end_time) continue
@@ -116,54 +108,19 @@ export default defineEventHandler(async (event) => {
         job_function_id: a.job_function_id,
         shift_id: a.shift_id,
         assignment_order: a.assignment_order ?? 1,
-        start: minsToTime(p.start),
-        end: minsToTime(p.end),
+        start_time: minsToTime(p.start),
+        end_time: minsToTime(p.end),
       })
     }
   }
 
-  try {
-    const replaced = await transaction(async (client) => {
-      await recordScheduleSave(client, teamId, to_date, user)
-      const del = await client.query(
-        `DELETE FROM schedule_assignments WHERE schedule_date = $1 AND team_id = $2`,
-        [to_date, teamId]
-      )
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i]!
-        try {
-          await client.query(
-            `INSERT INTO schedule_assignments
-               (employee_id, job_function_id, shift_id, schedule_date, assignment_order, start_time, end_time, team_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-            [r.employee_id, r.job_function_id, r.shift_id, to_date, r.assignment_order, r.start, r.end, teamId]
-          )
-        } catch (insertErr: any) {
-          const emp = employeeById.get(r.employee_id)
-          const who = emp ? `${emp.first_name} ${emp.last_name}`.trim() : r.employee_id
-          console.error(`[schedule-copy] row ${i + 1} failed:`, insertErr)
-          throw createError({
-            statusCode: 500,
-            message: `Assignment ${i + 1} of ${rows.length} (${who}, ${r.start}-${r.end}) failed: ${insertErr?.message || String(insertErr)}`,
-          })
-        }
-      }
-      return del.rowCount ?? 0
-    })
-
-    return {
-      success: true,
-      source_empty: false,
-      copied: rows.length,
-      replaced,
-      excluded,
-      adjusted,
-      inactive,
-      swapped: [...swappedNames].sort(),
-    }
-  } catch (e: any) {
-    if (e.statusCode) throw e
-    console.error('[schedule-copy] Error:', e)
-    throw createError({ statusCode: 500, message: e?.message || 'Failed to copy schedule' })
+  return {
+    /** The day copied has no schedule at all. */
+    source_empty: source.rows.length === 0,
+    rows,
+    excluded,
+    adjusted,
+    inactive,
+    swapped: [...swappedNames].sort(),
   }
 })

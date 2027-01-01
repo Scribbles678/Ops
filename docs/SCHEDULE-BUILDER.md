@@ -1,8 +1,7 @@
 # Schedule Builder
 
 The most-used feature. **One engine**, deterministic — no LLM, no constraint
-solver. Launched from the **Automated Schedule Builder** card on
-`pages/schedule/tomorrow.vue`.
+solver. Started with **Build schedule** on Create Schedule (`pages/schedule/tomorrow.vue`).
 
 | | |
 |---|---|
@@ -10,22 +9,23 @@ solver. Launched from the **Automated Schedule Builder** card on
 | Time model | 96 x 15-minute slots |
 | Placement | cost function scored over every candidate, then a smoothing pass over the finished day |
 | When there aren't enough people | built-in rules, no settings: [The smoothing pass](#the-smoothing-pass) |
-| Explains gaps | a reason per gap, shown in the review modal |
+| Explains gaps | a reason per gap; the preview says the ones that aren't just too few people |
 
-It writes through `POST /api/schedule/replace` (transactional delete + insert for
-the date), then shows a review modal. **If the date already has a schedule, the
-page asks first** — "Replace the existing schedule? … already has 177
-assignments … replaces all of them, including any changes made by hand" — and Copy
-Today's Schedule asks the same. Until Sep 2026 both replaced the day without a
-word, so one click could wipe a hand-edited day. The check reads
-`GET /api/schedule/[date]` directly and stops if that fails, because
-`fetchScheduleForDate` turns a failed lookup into an empty list, and "empty" there
-would mean "overwrite without asking".
+**A build saves nothing.** It shows the day as it would be ([the preview](#the-preview)), and only
+**Save schedule**, or **Replace schedule** when the day already has one, writes it, through
+`POST /api/schedule/replace` (transactional delete + insert for the date). Save sends the ids of
+the rows the day had when the preview was made (`seen_ids`), so if somebody else saves that day
+first, the page says who and when and asks before replacing theirs. Until Jan 2027 a build was
+saved at once and explained afterwards.
+
+**Copying works the same way.** `GET /api/schedule/copy?from=&to=` answers with the rows a copy
+would have, trimmed around time off, and saves nothing; the page shows them in the same preview,
+where the day copied from can be changed. Any day can be copied. It starts at today, or yesterday
+when today is the day being made. A date typed by keyboard is read once the typing stops.
 
 **Only today or later is built or copied** (Dec 2026). The date box's `min` greys out past
-days in the calendar only; a typed past date used to be built and saved over that day's
-record. The page now says why under the date and stops, for a cleared box too, and
-`POST /api/schedule/copy` refuses a past target by the team's own today. `replace` doesn't:
+days in the calendar only, so the page also says why under the date and stops, for a cleared box
+too, and the copy route refuses a past target by the team's own today. `replace` doesn't:
 the schedule page uses it to correct past days.
 
 > **Two other engines have come and gone.** "V1" (`composables/useAIScheduleBuilder.ts`,
@@ -98,7 +98,7 @@ be re-enabled by lowering `ENGINE_MIN_BLOCK_MINUTES` alone.
   shift retired), and an hourly row over-extending a real target (20:00 covers
   20:00-21:00, but the last shift ends 20:30). Only a target whose **whole hour**
   falls outside the envelope is warned about — that is a stale row someone can go
-  delete. The **Rules & Targets** grid builds its hour columns from the same active
+  delete. The **Targets** grid builds its hour columns from the same active
   shifts, so it no longer offers hours nobody works; an hour that still carries a
   target keeps its column (shaded amber) so a stale row stays visible and clearable
   rather than being hidden by the very fix that flags it. A row that merely runs past the last shift is a storage-granularity
@@ -123,8 +123,8 @@ scheduling side now agrees with it.
 
 **Phase B — required pins.** `preferred_assignments` with `is_required`, honouring
 `preferred_assignment_blocks`. **Each block uses its own `job_function_id`.** Until
-Sep 2026 every block was pinned to the row's base function — which the Rules &
-Targets form sets to the first block's — so "X4 08:00–12:30, EM9 13:00–16:30" ran
+Sep 2026 every block was pinned to the row's base function — which the
+form sets to the first block's — so "X4 08:00–12:30, EM9 13:00–16:30" ran
 X4 all day. That was the team lead's "the builder doesn't factor in required
 assignments": the form saves every pin as blocks, so every pin with more than one
 function was affected.
@@ -146,8 +146,8 @@ A block during approved time off is skipped quietly; there is nothing to fix.
 `prepare()` reports the first three (it knows shifts and breaks), the engine the
 last two (it owns the 30-minute rule).
 
-A row with **no blocks** uses the legacy AM/PM columns, by the same rule the Rules &
-Targets page applies when it converts one on edit: AM = shift start to lunch, PM =
+A row with **no blocks** uses the legacy AM/PM columns, by the same rule the form
+applies when it opens one (`requiredBlocksOf`): AM = shift start to lunch, PM =
 lunch end to shift end, both NULL = base function all day, one NULL = that half
 unpinned. Until Sep 2026 `prepare()` pinned the base function all day and never
 read the PM column — "X4 mornings, EM9 afternoons" ran X4 all day, and 4 of the 7
@@ -160,14 +160,15 @@ reason): a time block missing its start, end or job; one that ends before it sta
 overlap; a job the person isn't trained for (Meter-parent aware); a block wholly outside their
 regular shift. Partly outside is fine, the builder clips it. A person has one row: a second is
 a 409. Until then the server dropped an unfinished block and saved the rest without a word, and
-the others were stored for a build to skip. The builder's own reports above stay: training,
+the others were stored for a build to skip. The form asks for a job before lunch and a job after;
+"Use other times" opens any blocks. The builder's own reports above stay: training,
 shifts and swaps change after a required assignment is saved. Deleting one asks first.
 
 **Phase C — feasibility, before anything is assigned.** For every slot with demand,
 compare against trained people actually free. Produces "19:00 needs 19, only 2
 trained people are available" up front. It is returned as `EngineResult.feasibility`
-and counted by the harness, but the review modal does not list it: each gap's
-reason covers it.
+and counted by the harness, but the preview does not list it: what's short is
+counted from the finished day.
 
 **Phase D — coverage fill.** Functions ordered by `scarcity`, hardest to staff first; within a
 function, the **hardest run first** (fewest candidates), not the longest. Measured
@@ -203,7 +204,8 @@ This relies on an `originallyFree` snapshot taken before any assignment — with
 the engine cannot tell "everyone was on break" from "everyone was busy", because
 both look identical once `free` has been consumed. Each gap and over-target run
 carries both its peak (`shortfall` / `surplus`: most people short or over at once)
-and `hours` (every 15 minutes of it added up) — the review modal shows hours.
+and `hours` (every 15 minutes of it added up), which the harness prints. The preview counts
+people short itself ([below](#the-preview)).
 
 ### The cost function
 
@@ -299,7 +301,7 @@ just been doing then costs a little per 15 minutes (`recentJob` in `SMOOTHING`).
 - **It can't invent options.** Somebody trained on two jobs keeps those two, and required
   assignments repeat as asked.
 - **It never stops a build.** No past schedules, or a failed read, builds the day without the
-  mix-up; after a failed read the result window says so.
+  mix-up; after a failed read the preview says so.
 - Days built out of order look back only at the days saved before them.
 
 Ten working days in a row, 45 people, with nobody off (the hardest case) and with the usual
@@ -402,79 +404,72 @@ there, unread by the builder, so nothing entered is lost.
 
 ---
 
-## The review modal
+## The preview
 
-Every build ends in one short result window (`pages/schedule/tomorrow.vue`), shaped
-by `generateV2Schedule()` into a `BuildOutcome` so the page only renders. Sep 2026
-redesign — the team lead found the old one wordy: a table repeating the same
-sentence per row, an explanatory paragraph per section, and a "Show details" toggle.
-Now, most urgent first, with nothing hidden:
+One page, three tabs (Jan 2027): **Schedule**, **Targets** and **Required assignments**
+(`components/create-schedule/`). A build or a copy opens the day in place of the tabs
+(`DayPreview.vue`). Michael picked this over a list of who changed and a before-and-after, which he
+found too noisy: *"I personally like seeing the schedule."* From the top:
 
-1. **Headline** - "Schedule saved" and one line: "Tue, Sep 29 · 41 people scheduled ·
-   1 off all day". Zeros are left out; "N with no work" appears, in amber, only when
-   it is not zero.
-2. **Things to fix** - the only part styled to demand attention. One short sentence
-   each, plus a link to where it is fixed (Rules & Targets, Required Assignments,
-   Employees & Training, Job Functions, Shifts). Fed by the engine's own `actions`
-   (`EngineResult.actions`, `PreparedInput.actions`), **never** by pattern-matching
-   message text.
-3. **Still short** (total hours) - one row per job and reason: its time windows on
-   one line, "(2 people)" only where more than one was missing, and a few-word reason
-   ("everyone trained was on other work"). Then one muted **Whole floor** row: the
-   hours no schedule could cover, as merged windows. Or "Every target is covered."
-4. **Extra coverage** (total hours) - chips per job, no explanation.
+1. **The day**, "Not saved yet", and how many are working, off, or have nothing to do (orange, and
+   only when somebody does).
+2. **To fix**, only when there is something. One sentence each with **Fix it**, which opens the
+   right tab at the right person, or a link to Team Setup. Fed by the engine's own `actions`
+   (`EngineResult.actions`, `PreparedInput.actions`), **never** by pattern-matching message text.
+3. **One line on what's short**: "Up to 7 people short at 11 AM, and 5 at 4:30 PM", or "Every
+   target is covered." **Which jobs?** opens the times, the jobs and any reason worth saying.
+4. **The schedule**: everyone by shift, each job a bar in its own color (`DayBars.vue`). Read only;
+   people are moved on the View/Edit Schedule page, where Save lands.
+5. **Save** and **Don't save**, always in view.
 
-✕ closes and stays on the page (to fix something and build again); **View
-schedule** opens the day that was built, even if the date picker has moved since.
+**It builds itself again** when a target or a required assignment was changed since
+(`composables/useBuildInputs.ts` counts those changes). There is no Build again button: the same
+data always builds the same day. The browser's Back button goes from the preview to the day.
 
-**A build that produced nothing** shows "Schedule not built · nothing was saved" and
-the reasons in red, each linked. That includes **a failed load**: every input is
-checked, and if employees, shifts, targets, training, required assignments, shift
-swaps or time off cannot be loaded, nothing is built. The shared loaders turn a
-failed request into an empty list, so this used to read as "No active shifts found",
-or quietly build without anyone's required assignments or time off.
+**What's short is counted from the schedule shown** (`utils/shortTimes.ts`), so a built day and a
+copied one read alike. It counts people at once, never hours added up, and leaves out the break and
+lunch holes above. For a built day it adds up to the engine's own gaps
+(`tests/short-times.test.mjs`). Spare people aren't mentioned: targets are a minimum.
 
-Every figure is **headcount-hours**, every 15 minutes added up. Until Sep 2026 the
-extra-coverage chips added up each stretch's *peak* number of extra people and
-labelled it hours, and the summary line did the same with shortfalls — it read
-"about 3.8 hours" on a day that was 17.5 hours short.
+**A build that can't be made** says "Nothing was built or saved" and why, on the Schedule tab. That
+includes **a failed load**: if employees, shifts, targets, training, required assignments, shift
+swaps, time off or the saved day cannot be loaded, nothing is built. The shared loaders turn a
+failed request into an empty list, so this used to read as "No active shifts found", or quietly
+build without anyone's required assignments or time off.
 
 **Keep `actions` and `warnings` distinct when adding a message.** `actions` means a
 person must change something in the app - missing training, an unassigned shift, a
-stale target cell - and each is `{ message, fix }`, where `fix` (`FixPlace`) is the
-page the window links to. `warnings` is context with nothing to do, and shows as a
-small grey line; almost nothing uses it any more (the off-all-day count is now a
-number, `PreparedInput.offAllDay`). Everything used to be one yellow list, so a
-clean build read as a page of problems and the single item that needed a human sat
-at the bottom in the same colour as the good news.
+stale target cell - and each is `{ message, fix, employeeId? }`, where `fix` (`FixPlace`) is where
+it's fixed. `warnings` is context with nothing to do, and shows as a small grey line; almost
+nothing uses it. In one list, a clean build read as a page of problems.
 
 Write messages for a supervisor at a site that did not build this app: no
-"headcount-hours", "surplus deployed", "pin" or "shortfall". Use
-`EngineEmployee.displayName` ("First Last") in a sentence; `name` is "Last, First"
-and is for lists and the grid.
+"headcount-hours", "surplus deployed", "pin" or "shortfall", and times as "8 to 11:30 AM"
+(`utils/clockText.ts`). Use `EngineEmployee.displayName` ("First Last") in a sentence; `name` is
+"Last, First" and is for lists and the grid.
 
-## Staffing Targets grid (Rules & Targets)
+## Staffing targets
 
-`pages/admin/business-rules.vue`. Hour columns come from the team's **active
-shifts** (never hardcode the range — see the note in `CONTEXT.md`), and the table
-foots with a per-hour summary:
+The **Targets** tab (`components/create-schedule/TargetsTab.vue`; `/admin/business-rules`, its
+address until Jan 2027, still leads there (`pages/admin/business-rules.vue`)). Hour columns come from the team's **active shifts**
+(never hardcode the range), plus any hour that still has a target, so a leftover can be cleared. It
+ends with three lines per hour:
 
-- **Targeted** — the column total, computed from the *inputs* rather than the saved
-  rows, so the effect of an edit shows before you save.
-- **On shift** — people whose shift covers any part of that hour.
-- **Spare** — the difference; red when negative, amber at zero.
+- **Needed**: the jobs' targets added up, from what's in the boxes.
+- **On shift**: people whose shift covers any part of that hour.
+- **Spare**: the difference, red when it's below zero.
 
-Nothing typed or saved is lost or misread (Dec 2026). If the targets, jobs, employees or shifts
-don't load, the page says so with Try again; it used to draw a grid of zeros, as if every target
-were gone. Leaving with unsaved numbers asks: save, leave without saving, or stay. The mouse
-wheel leaves a box instead of changing its number.
+**Each box saves on its own** when you leave it or press Enter, one value at a time
+(`useBoxSave`). One that didn't save says which and why, with Try again and Undo, and leaving the
+page with one asks first. Where the grid doesn't fit, each job is a line that opens to its hours,
+so nothing scrolls sideways. If the targets, jobs, employees or shifts don't load, the page says
+so; it used to draw zeros, as if every target were gone. The mouse wheel changes nothing.
 
-**On shift ignores time off, breaks and lunch, on purpose.** This grid is a
-planning template with no date attached, so there is no PTO to apply. A specific
-day can be tighter: on 2026-09-01 this grid showed +14 spare at 4PM while the day
-itself was 3 short, because the 12pm shift takes lunch at 16:00. A build's result
-window shows the day as it really is. The "On shift" hour rule is
-`utils/shiftHours.ts`, shared with Team Setup → Training Matrix.
+**On shift ignores time off, breaks and lunch, on purpose.** These are targets for any day, so
+there is no time off to apply. A given day can be tighter: on 2026-09-01 this grid showed +14
+spare at 4PM while the day itself was 3 short, because the 12pm shift takes lunch at 16:00. The
+preview shows the day as it really is. The "On shift" hour rule is `utils/shiftHours.ts`, shared
+with Team Setup → Training Matrix.
 
 ## The dated coverage preview (removed Sep 2026)
 
@@ -520,7 +515,7 @@ can reach it.
 
 ## Gotchas that bite
 
-**A new hire is left out until their start date** (Dec 2026), and the result window says so.
+**A new hire is left out until their start date** (Dec 2026), and the preview says so.
 The builder used to look only at Active, so somebody typed in ahead of time was scheduled at
 once, while the Staffing Outlook waited for their start date.
 
@@ -537,8 +532,7 @@ site's people on this site's board (when the name existed at only one site). Orp
 `team_id = NULL` rows are no longer unioned in either.
 
 **Targets are a MINIMUM, not a cap.** Surplus above target is deployed and
-*reported*, never suppressed. The "Extra coverage" chips in the review modal are
-expected output, not an error.
+*reported* by the engine, never suppressed. The preview doesn't mention it.
 
 **Three DB triggers can reject a save**, and one bad row fails the whole
 transaction: training (Meter-parent aware), no overlapping assignments per

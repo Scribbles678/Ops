@@ -485,7 +485,7 @@ nothing brought them back when they returned.
 - **While a leave covers a working day** the person (if active) is off all day:
   `leaveDayRows()` adds a `pto_type: 'leave'` row with no times to
   `GET /api/pto/:date` (the builder, the schedule page, the display board),
-  `POST /api/schedule/copy` and `GET /api/pto-calendar` (`leave_days`), and
+  `GET /api/schedule/copy` and `GET /api/pto-calendar` (`leave_days`), and
   `describePto` reads it as all day ("LEAVE"). Those rows' ids are
   `leave:<leave id>:<date>`; `PUT`/`DELETE /api/pto/:id` refuse them (400).
 - **Requests and PTO on a leave day are refused** (409, nothing saved), see the
@@ -590,7 +590,7 @@ itself: an arrive-late plus a
 leave-early on the same day honoured only one of them, and an untyped row the board
 shows as off all day was scheduled all day.
 
-**Copy Today's Schedule** (`POST /api/schedule/copy`) trims each copied block
+**Copying a day's schedule** (`GET /api/schedule/copy`, which only answers; the preview saves) trims each copied block
 against the target date's absences with `describePto` + `subtractPto`, collecting
 every row for an employee (arrive late *and* leave early on one day is two rows).
 It kept its own reading of `start_time`/`end_time` until Sep 2026, which ignored

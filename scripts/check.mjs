@@ -14,7 +14,8 @@
  *      the jobs a mistake would hurt most: Supplies, lost Wi-Fi included, and the Staffing Targets
  *
  * Touches nothing of yours: its own container and port, its own build folder (not
- * .output), its own data — all removed at the end. Takes two to three minutes.
+ * .output), its own data — all removed at the end. Takes two to three minutes. If another one is
+ * running on this PC, this waits for it (scripts/take-turns.mjs).
  *   --skip-screens   without step 5 (no browser needed)
  */
 import { spawn, execFileSync } from 'node:child_process'
@@ -22,6 +23,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
+import { basename } from 'node:path'
+import { takeTurn } from './take-turns.mjs'
 
 // A VS Code terminal says c:, the build insists on C:.
 const tidy = (p) => p.replace(/\\/g, '/').replace(/\/$/, '').replace(/^[a-z]:/, (d) => d.toUpperCase())
@@ -29,7 +32,7 @@ const ROOT = tidy(fileURLToPath(new URL('..', import.meta.url)))
 // Under the real node_modules (it may be a link): the build resolves packages from its folder.
 const WORK = `${tidy(realpathSync(`${ROOT}/node_modules`))}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
 /** The errors vue-tsc already reports. Lower it when you fix some; never raise it. */
-const TYPE_ERRORS = 178
+const TYPE_ERRORS = 168
 const SCREENS = !process.argv.includes('--skip-screens')
 
 const run = (cmd, args, env = {}) => new Promise((resolve) => {
@@ -44,6 +47,7 @@ const until = async (what, seconds, ok) => {
   for (let i = 0; i < seconds * 2; i++) { if (await ok().catch(() => false)) return; await new Promise((r) => setTimeout(r, 500)) }
   throw new Error(`${what} didn't start in ${seconds} s`)
 }
+await takeTurn(basename(ROOT))
 const started = Date.now()
 let failures = 0
 let log = '' // what the app printed
@@ -81,7 +85,7 @@ try {
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
   const [documents, math, appTypes, serverTypes, build] = await Promise.all([
     run('node', ['scripts/check-docs.mjs']),
-    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/headcount.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs', 'tests/error-log.test.mjs']),
+    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/headcount.test.mjs', 'tests/short-times.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs', 'tests/take-turns.test.mjs', 'tests/error-log.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
@@ -152,6 +156,8 @@ try {
   report('uploading the error log: saved, again, corrected, undone', errorUpload.code === 0, tests(errorUpload.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {
+    // Without targets there is no build, so no preview to look at.
+    await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"INSERT INTO staffing_targets (job_function_id, hour_start, headcount, team_id) SELECT j.id, make_time(h, 0, 0), 2, j.team_id FROM job_functions j JOIN teams t ON t.id = j.team_id, generate_series(8, 15) h WHERE t.name = \'Default Team\' AND j.name !~ \'^Meter [0-9]+$\' ON CONFLICT DO NOTHING"'])
     const screens = await run('node', ['scripts/check-screens.mjs', '--base', url, '--password', NEW_INSTALL.ADMIN_PASSWORD])
     report('every screen, eight widths', screens.code === 0, screens.out)
     // After, not beside: it changes the data the screens show.

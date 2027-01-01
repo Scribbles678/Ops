@@ -11,7 +11,8 @@ import {
   type EngineEmployee,
   type EngineFunction,
 } from './types'
-import { fillSlots, slotCeil, slotOf, slotToTime, toMinutes } from './slots'
+import { fillSlots, slotCeil, slotOf, slotToMinutes, toMinutes } from './slots'
+import { clockRange } from '../clockText'
 import { describePto, type PtoDescription } from '../ptoDisplay'
 
 const METER_CHILD = /^(.+) (\d+)$/
@@ -168,8 +169,8 @@ export function prepare(input: PrepareInput): PreparedInput {
   const warnings: string[] = []
   const actions: EngineAction[] = []
   // One line per problem, however many rows or blocks share it.
-  const report = (message: string, fix?: EngineAction['fix']): void => {
-    if (!actions.some((a) => a.message === message)) actions.push({ message, fix })
+  const report = (message: string, fix?: EngineAction['fix'], employeeId?: string): void => {
+    if (!actions.some((a) => a.message === message)) actions.push({ message, fix, employeeId })
   }
   const shiftById = new Map(input.shifts.map((s: any) => [s.id, s]))
   const activeFunctions = [...input.jobFunctions].sort(byFunctionOrder).filter((j: any) => j.is_active !== false)
@@ -375,7 +376,7 @@ export function prepare(input: PrepareInput): PreparedInput {
      */
     const pin = (functionId: string, startSlot: number, endSlot: number): void => {
       const fn = fnName(functionId)
-      const who = `${emp.displayName}'s required ${fn} ${slotToTime(startSlot)}–${slotToTime(endSlot)}`
+      const who = `${emp.displayName}'s required ${fn}, ${clockRange(slotToMinutes(startSlot), slotToMinutes(endSlot))},`
       if (!activeFnIds.has(functionId)) {
         report(`${who} was skipped because ${fn} is not active.`, 'job-functions')
         return
@@ -389,11 +390,11 @@ export function prepare(input: PrepareInput): PreparedInput {
         if (emp.free[s] === 1) free = true
       }
       if (!onShift) {
-        report(`${who} is outside their shift today, so it was skipped.`, 'required-assignments')
+        report(`${who} is outside their shift this day, so it was skipped.`, 'required-assignments', emp.id)
         return
       }
       if (!workable) {
-        report(`${who} falls entirely in their break or lunch, so it was skipped.`, 'required-assignments')
+        report(`${who} falls entirely in their break or lunch, so it was skipped.`, 'required-assignments', emp.id)
         return
       }
       if (!free) return // off for that part of the day: nothing to fix

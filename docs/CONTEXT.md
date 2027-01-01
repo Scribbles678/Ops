@@ -65,15 +65,11 @@ scheduling-app-v2/
 │   │                          #   and follow their own requests (docs/SUPPLIES.md phase 6)
 │   ├── schedule/
 │   │   ├── [date].vue         # Schedule editor with 15-min grid, dashboards, KPI strip
-│   │   └── tomorrow.vue       # Create schedule: 4 cards (copy today, Automated Builder,
-│   │                          #   manual, Rules & Targets). Build and copy ask before
-│   │                          #   replacing a scheduled day. (A dated coverage preview sat
-│   │                          #   under the cards until Sep 2026; removed)
+│   │   └── tomorrow.vue       # Create Schedule: tabs Schedule | Targets | Required assignments
+│   │                          #   (?tab=). Build and copy show the day first (?view=preview);
+│   │                          #   nothing is saved until Save
 │   └── admin/
-│       └── business-rules.vue # Staffing targets grid (headcount per job function per hour).
-│                          #   Hour columns are derived from the team's ACTIVE SHIFTS,
-│                          #   plus any hour that still carries a target (shaded, so a
-│                          #   stale row stays clearable). Never hardcode the range.
+│       └── business-rules.vue # Only leads to Create Schedule's Targets tab, for old links
 │                              # NOTE: users.vue and cleanup.vue were DELETED. User
 │                              #   management is Settings → Users (components/settings/
 │                              #   UsersTab.vue); the Database Cleanup feature was
@@ -91,6 +87,8 @@ scheduling-app-v2/
 │   │                          #   multi-team account (app.vue); tells other tabs after a switch
 │   ├── ViewOnlyNav.vue        # "Back to Home", or My account + Log out for a View only account
 │   │                          #   whose one page this is (Schedule, Staffing Outlook, Site Metrics)
+│   ├── create-schedule/       # Create Schedule's pieces: DayPreview + DayBars (the day before it's
+│   │                          #   saved), DayFacts, TargetsTab, RequiredTab + RequiredForm
 │   ├── settings/              # The Settings tabs (pages/settings.vue is the shell):
 │   │   ├── AccountTab.vue     #   My account — details, password, the team switcher
 │   │   ├── ExtraTeamsField.vue #  "More teams" in Create / Edit user (Super Admin only)
@@ -156,8 +154,7 @@ scheduling-app-v2/
 │   ├── useJobFunctions.ts         # Job function CRUD + meter grouping helpers
 │   ├── useSchedule.ts             # Shifts, assignments, daily targets, batch ops
 │   ├── useLaborCalculations.ts    # Hours math, staffing status, time formatting
-│   ├── useBusinessRules.ts        # Legacy business rule CRUD (superseded by staffing targets)
-│   ├── useStaffingTargets.ts      # Staffing targets CRUD (headcount per function per hour)
+│   ├── useStaffingTargets.ts      # Loads the staffing targets (headcount per function per hour)
 │   ├── usePreferredAssignments.ts # Employee-job function preferences/requirements (AM/PM aware)
 │   ├── usePTO.ts                  # PTO record management
 │   ├── useScheduleRequests.ts     # Unified PTO/leave-early/shift-swap request workflow
@@ -179,18 +176,16 @@ scheduling-app-v2/
 │   │   ├── schedule/          # [date].get/delete, assignments CRUD, batch, copy, replace,
 │   │   │                      #   recent-jobs (who did what lately, for the builder),
 │   │   │                      #   export (coverage-preview was removed with the dated preview)
-│   │   │                      #   copy = transactional REPLACE of the target day (like
-│   │   │                      #   replace.post.ts). It used to append, so it failed on any
-│   │   │                      #   day that already had a schedule and left a half-copied day.
+│   │   │                      #   calendar (the team's today, next working day, closed days).
+│   │   │                      #   copy = GET, the rows a copy would have; saves nothing.
 │   │   │                      #   Trims via ptoDisplay.subtractPto; leaves swapped people
-│   │   │                      #   off by name; reports source_empty instead of success.
+│   │   │                      #   off by name; reports source_empty when there's nothing.
 │   │   ├── employees/         # CRUD + training endpoints + [id]/overview
 │   │   ├── job-functions/     # CRUD
 │   │   ├── shifts/            # CRUD
-│   │   ├── staffing-targets/  # GET (by team), POST (bulk upsert), [id].delete
+│   │   ├── staffing-targets/  # GET (by team), POST (bulk upsert)
 │   │   ├── daily-targets/     # Get by date, upsert
 │   │   ├── target-hours/      # Get/save default target hours
-│   │   ├── business-rules/    # CRUD (legacy)
 │   │   ├── preferred-assignments/ # CRUD
 │   │   ├── pto/               # Get by date, create, edit in place, delete, availability.
 │   │   │                      #   Writes refuse time off the person already has
@@ -309,6 +304,9 @@ scheduling-app-v2/
 │   ├── localDate.ts           # SINGLE SOURCE for "today" as YYYY-MM-DD (local / named TZ).
 │   │                          #   Never toISOString().slice(0,10): that is UTC and names
 │   │                          #   tomorrow from 7pm Central — Create Schedule did this
+│   ├── shortTimes.ts          # When a day is short and of which jobs, from its rows (the preview)
+│   ├── clockText.ts           # Times in a sentence: "4:30 PM", "8 to 11:30 AM"
+│   ├── textColor.ts           # Black or white on a job's color, whichever reads better
 │   ├── shiftHours.ts          # SINGLE SOURCE for which clock hours a shift covers (any part
 │   │                          #   of the hour). Staffing Targets "On shift" + Training Matrix
 │   └── scheduleEngineV2/      # THE schedule engine — pure, DB-free, unit-testable
@@ -384,7 +382,7 @@ teams (multi-tenant root)
   ├── staffing_targets (headcount per job function per hour — drives Automated Builder)
   ├── daily_targets (per date per job function)
   ├── target_hours (default hours per job function)
-  └── business_rules (legacy staffing rules — superseded by staffing_targets)
+  └── business_rules (legacy staffing rules — superseded by staffing_targets; no code reads it)
 
 password_reset_tokens (→ user_profiles)
 schedule_assignments_archive / daily_targets_archive (frozen history; nothing writes here since migration 014)
@@ -519,7 +517,7 @@ Every limit keeps its own counter (`server/middleware/1.rate-limit.ts`, which ru
 For each active job and each hour covered by an active shift: how many people trained on
 that job are on shift then, from everyone's **regular** shift (`employees.shift_id`), so
 time off, breaks and swaps don't come into it. It answers "is our training deep enough?",
-not "can we cover Tuesday?" (a build's result window answers that). Each job has a
+not "can we cover Tuesday?" (Create Schedule's preview answers that). Each job has a
 **training target** (`job_functions.training_target`, typed into the matrix): the fewest
 trained people wanted on shift in any hour the job is worked. Hours below it show red.
 An hour counts as "worked" when the job has a staffing target then; a job with no
@@ -557,10 +555,9 @@ One pattern, set on Team Setup in Sep 2026; new screens should follow it.
 ### Automated Schedule Builder
 
 One engine in `utils/scheduleEngineV2/` (pure, DB-free) driven by
-`composables/useScheduleBuilderV2.ts` from the Create Schedule page's **Automated
-Schedule Builder** card. Deterministic — no LLM, no solver. Treats per-hour
-`staffing_targets` as a **MINIMUM, not a cap**, and writes via
-`POST /api/schedule/replace`, asking first when the date already has a schedule.
+`composables/useScheduleBuilderV2.ts` from **Build schedule** on Create Schedule. Deterministic — no LLM, no solver. Treats per-hour
+`staffing_targets` as a **MINIMUM, not a cap**, and shows the
+day before anything is saved; Save writes via `POST /api/schedule/replace`.
 
 Two earlier engines are gone: "V1" (`composables/useAIScheduleBuilder.ts`),
 **deleted Aug 2026** after the team lead confirmed this one schedules better, and a
