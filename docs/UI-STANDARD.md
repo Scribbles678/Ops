@@ -44,9 +44,9 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | Piece | Use | Where |
 |---|---|---|
 | Page | `min-h-screen bg-gray-50` › `mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8` | `pages/supplies/index.vue` |
-| `AppBar` | the bar on every page (`app.vue`): the app's name, which goes Home; the site and team, and the one list that changes them; your account. A page never draws its own | every page |
+| `AppBar` | the bar on every page (`app.vue`): the app's name, which goes Home (on Home the page says it instead, large and in the middle); the site and team, and the one list that changes them; your account. A page never draws its own | every page |
 | `UiPageHeader` | title (with a `badge`: "View only", or its `title` slot for an ⓘ), one line, Back (`homeLink(user)`, "← Home"), actions (a Menu on a phone) | every page |
-| `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`) | Supplies |
+| `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`). `short` is a shorter name for a phone, so they all fit | Supplies |
 | `UiSegments` | views inside a tab (`?view=`), or an either/or choice | Orders |
 | `UiStatTile` | a headline number; with `action` the whole tile opens what it counts | Overview |
 | `UiBadge` | a status in a word: `good` `act` `bad` `info` `none` | Orders |
@@ -54,11 +54,12 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiModal`, `UiConfirmDialog` | windows, every one of them. `size` is `sm` `md` `lg` `wide` `xl`; the buttons go in the `footer` slot. Never `alert()` or `confirm()`, never a window made by hand | the request form |
 | `UiCheck` | a tick box, or one of a few choices (`type="radio"`), the whole line pressed; `hint` is the line under it | Schedule's time-off window |
 | `UiPopover` | a menu that opens under its button, and from the bottom on a phone (`sheet`) | `AppBar` |
+| `UiDateNav` | moving through days, weeks or months: ←, the date (pressing it opens the browser's calendar), →, Today | Schedule, PTO Calendar |
 | `UiNumberBox` | a number that saves on its own | Count, Setup |
 | `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
 | `PrintSheet` | a printed page: only its slot, letter landscape, `one-page` to shrink a near fit. Never says why someone is off | Schedule, PTO calendar |
 | `UiHolidayBadge` | a holiday on any calendar: a dark strip with its name; `short` says "Holiday" on a phone | Staffing Outlook, PTO Calendar |
-| `SettingsRoleCompare` | the ⓘ beside the Role heading: every role side by side, in one table | Settings › Users |
+| `SettingsRoleCompare` | the ⓘ beside the page's title: every role side by side, in one table | Settings › Users |
 | `.panel` | white box, gray border, no shadow | |
 | `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
 | `.field` `.field-label` `.form-error` | boxes, their labels, a window's error | |
@@ -67,7 +68,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 **The table.** `<table class="table-std">` in a `.panel overflow-hidden`. Give each header
 cell a width in % (they add up to 100). Numbers take `num`. A second line in a cell is
 `<span class="sub">`. The name is `<th scope="row">`. Below 768 px a row folds by itself: the
-name first, then the other cells, each with its `data-label`; `fold-main` gives a cell a line
+name first, then the other cells (the headings aren't shown, so never put an ⓘ or a button in one), each with its `data-label`; `fold-main` gives a cell a line
 of its own, `fold-side` puts it at the right. 25 rows, then "Show more". No row stripes, no
 capitals, no pills except a status.
 
@@ -79,6 +80,9 @@ the app's name. A page, its card on Home and its tab are called the same.
 
 **Dates** read "Mon, Dec 21" (`dayLabel`). **Money** is `money()` for totals and `unitPrice()`
 for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
+
+`npm run check` counts what is made by hand where a piece exists, and fails when it goes up
+(`scripts/check-ui.mjs`).
 
 ## Before a page is done
 
@@ -102,4 +106,8 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Staffing Outlook | Dec 26, 2026 |
 | Site Metrics | Dec 26, 2026 |
 | Create Schedule: all three tabs and the preview | Jan 1, 2027 |
+| PTO Calendar | Jan 1, 2027 |
+| Settings: all four tabs | Jan 1, 2027 |
+| Team Setup: all five tabs | Jan 1, 2027 |
+| Display board | Jan 1, 2027 |
 | Employee Overview: all four tabs and its windows | Jan 1, 2027 |

@@ -217,7 +217,7 @@ const onSettingsSaved = () => {
   load()
 }
 const actions = computed(() => [
-  ...(m.value && !loadError.value ? [{ label: 'Download CSV', run: downloadReport }] : []),
+  ...(m.value && !loadError.value ? [{ label: 'Download', run: downloadReport }] : []),
   ...(m.value?.canEditSettings ? [{ label: 'Settings', run: () => { showSettings.value = true } }] : []),
 ])
 

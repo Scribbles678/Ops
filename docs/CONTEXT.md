@@ -1,4 +1,4 @@
-# Project Context: DC Operations Hub (scheduling-app-v2)
+# Project Context: Operations Hub (scheduling-app-v2)
 
 The name people see is in `utils/appName.ts` (until Jan 2027: Operations Scheduling Tool). The server,
 database and Kubernetes names keep `scheduling`.
@@ -32,16 +32,17 @@ scheduling-app-v2/
 ├── app.vue                    # Root component (renders <NuxtPage />)
 ├── nuxt.config.ts             # Nuxt config (SSR off, Tailwind, runtime config)
 ├── pages/
-│   ├── index.vue              # Home: a card per page the account may open, in groups
+│   ├── index.vue              # Home: the app's name, large, then a card per page the account
+│   │                          #   may open, in groups. Tall cards; short rows on a phone
 │   ├── login.vue              # Email/password login
 │   ├── reset-password.vue     # Two-step password reset (request + token)
 │   ├── training.vue           # REDIRECT only → /details?tab=employees (the matrix moved
 │   │                          #   into Team Setup, Sep 2026; kept so bookmarks work)
 │   ├── details.vue            # "Team Setup" (renamed from Details, Sep 2026). Tabs, each
 │   │                          #   addressable as ?tab=: employees | training-matrix |
-│   │                          #   job-functions | shifts | target-hours. Job Functions / Shifts /
-│   │                          #   Target Hours editors are inline; Employees & Training and
-│   │                          #   Training Matrix are in components/team/
+│   │                          #   job-functions | shifts | target-hours. Jobs, Shifts and Daily
+│   │                          #   hours goal are inline; Employees and Training Matrix are in
+│   │                          #   components/team/
 │   ├── display.vue            # Read-only wall/iPad board, auto-refresh every 2 min.
 │   │                          #   Sized for DISTANCE reading, not a desktop dashboard.
 │   │                          #   Chip text colour comes from measured WCAG contrast
@@ -91,9 +92,9 @@ scheduling-app-v2/
 │   │                          #   saved), DayFacts, TargetsTab, RequiredTab + RequiredForm
 │   ├── settings/              # The Settings tabs (pages/settings.vue is the shell):
 │   │   ├── AccountTab.vue     #   My account — details, password
-│   │   ├── ExtraTeamsField.vue #  "More teams" in Create / Edit user (Super Admin only)
+│   │   ├── ExtraTeamsField.vue #  "More teams" in Add / Edit user (Super Admin only)
 │   │   ├── ViewAccessField.vue #  View only: site, team and a tick per page, in the same windows
-│   │   ├── RoleCompare.vue    #   the ⓘ beside Users' Role heading: every role side by side
+│   │   ├── RoleCompare.vue    #   the ⓘ beside Users' title: every role side by side
 │   │   ├── RoleHelp.vue       #   the ⓘ beside your own role on My account (utils/roleHelp.ts)
 │   │   ├── RequestRulesTab.vue #  Request rules (one Save, all or nothing; leaving with
 │   │   │                      #   unsaved edits asks) + blocked dates (upcoming first)
@@ -104,14 +105,15 @@ scheduling-app-v2/
 │   ├── team/
 │   │   ├── TrainingMatrix.vue        # Training Matrix tab of Team Setup: per job and hour, how
 │   │   │                             #   many trained people are on shift (regular shifts, no
-│   │   │                             #   date), against job_functions.training_target. Target
-│   │   │                             #   boxes save as you go (PUT /api/job-functions/:id)
+│   │   │                             #   date), against the trained goal
+│   │   │                             #   (job_functions.training_target). Its boxes save as you go (PUT /api/job-functions/:id)
 │   │   ├── LeaveModal.vue            # Leave of absence for one person (Oct 2026): list, set,
 │   │   │                             #   change, remove; shows what saving cancels first
 │   │   │                             #   (POST /api/leaves/preview). See PTO-AND-REQUESTS.md
-│   │   └── EmployeesTraining.vue     # Employees & Training tab of Team Setup — the old
-│   │                                 #   /training page moved here whole (auto-saving matrix,
-│   │                                 #   add/edit employee, shift per employee, Overview button).
+│   │   └── EmployeesTraining.vue     # Employees tab of Team Setup: one line per person (name,
+│   │                                 #   shift, jobs trained on); Change opens the training ticks
+│   │                                 #   and the shift, which save by themselves, plus Edit,
+│   │                                 #   Leave and Delete. "Trained on" finds who can do a job.
 │   │                                 #   Flushes pending auto-saves on unmount AND route-leave.
 │   │                                 #   (components/details/*Tab.vue — five unused twins of
 │   │                                 #    the inline editors — were DELETED at the same time.)
@@ -139,11 +141,6 @@ scheduling-app-v2/
 │   │   ├── PointWindow, CallInWindow, ErrorWindow, UploadErrors (the Excel error log)
 │   │   └── QuickNotes.vue            #   one-press notes, hidden (SHOW_QUICK_ADD in NotesTab)
 │   ├── schedule/
-│   │   ├── AssignmentModal.vue       # Create/edit assignment with validation
-│   │   ├── HorizontalSchedule.vue    # Horizontal timeline view
-│   │   ├── LaborHoursPanel.vue       # Scheduled vs required hours per job function
-│   │   ├── ScheduleGrid15Min.vue     # Dense 15-min grid editor (rows=employees, cols=time)
-│   │   ├── ShiftBasedSchedule.vue    # Shift-oriented schedule view
 │   │   └── ShiftGroupedSchedule.vue  # Grouped by shift schedule view
 │   └── schedule-requests/
 │       ├── RequestFormModal.vue      # Submit PTO/leave-early/shift-swap request
@@ -518,8 +515,9 @@ For each active job and each hour covered by an active shift: how many people tr
 that job are on shift then, from everyone's **regular** shift (`employees.shift_id`), so
 time off, breaks and swaps don't come into it. It answers "is our training deep enough?",
 not "can we cover Tuesday?" (Create Schedule's preview answers that). Each job has a
-**training target** (`job_functions.training_target`, typed into the matrix): the fewest
-trained people wanted on shift in any hour the job is worked. Hours below it show red.
+**trained goal** (`job_functions.training_target`, typed into the matrix): the fewest
+trained people wanted on shift in any hour the job is worked. Hours below it show
+orange, with how many short. No hour scrolls off the side: below 1024 px they wrap under the job.
 An hour counts as "worked" when the job has a staffing target then; a job with no
 staffing targets at all (TL, coordinator) is checked in every hour. `Meter N` rows are
 left out as in the Staffing Targets grid. The hour rule is `utils/shiftHours.ts`, shared

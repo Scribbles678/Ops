@@ -1,96 +1,59 @@
+<!-- Team Setup › Training Matrix: every job, hour by hour. Side by side from 1024 px; below it the hours wrap under the job. -->
 <template>
-  <div class="bg-white shadow rounded-lg overflow-hidden">
-    <div class="px-5 pt-5 pb-1">
-      <h2 class="text-lg font-semibold text-gray-900">Training Matrix</h2>
-      <p class="text-sm text-gray-500 mt-0.5">
-        How many people trained on each job are on shift each hour, from everyone's regular shift.
-      </p>
-    </div>
+  <section aria-labelledby="matrix-title" :style="{ '--hours': hours.length }">
+    <h2 id="matrix-title" class="flex items-center gap-1 text-base font-semibold text-gray-900">Training Matrix <UiHelpButton title="Training Matrix" :how="HELP" /></h2>
+    <p class="mb-3 text-[13px] text-gray-600">Trained people on shift, each hour.</p>
 
-    <div v-if="loadError" class="mx-5 my-4 bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-700 flex items-center justify-between gap-3">
-      <span>{{ loadError }}</span>
-      <button type="button" class="font-medium underline hover:text-red-800" @click="load">Retry</button>
-    </div>
-
-    <div v-else-if="loading" class="px-5 pb-6 pt-3 text-sm text-gray-500">Loading…</div>
-
-    <div v-else-if="!hours.length" class="px-5 pb-6 pt-3 text-sm text-gray-500">
-      No active shifts are set up, so there are no hours to show. Add shifts in Shift Management.
-    </div>
+    <UiLoadState v-if="loading || loadError" :state="loadError ? 'error' : 'loading'" :message="loadError" @retry="load" />
+    <p v-else-if="!hours.length" class="panel px-4 py-6 text-center text-sm text-gray-600">No shifts yet, so there are no hours to show. Add one under Shifts.</p>
 
     <template v-else>
-      <div class="px-5 pt-4 overflow-x-auto">
-        <table class="border-separate" style="border-spacing: 2px">
-          <thead>
-            <tr>
-              <th class="text-left px-2 py-1 min-w-[140px]"></th>
-              <th class="text-center text-[10px] font-semibold text-gray-500 px-1 py-1" :title="TARGET_MEANING">Target</th>
-              <th
-                v-for="h in hours"
-                :key="'th' + h"
-                class="text-center text-[10px] font-semibold text-gray-500 px-1 py-1 min-w-[40px]"
-              >{{ hourLabel(h) }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in rows" :key="row.id">
-              <td class="px-2 py-1 text-xs text-gray-800 whitespace-nowrap min-w-[140px]">
-                <span class="inline-block w-2 h-2 rounded-sm mr-1.5 align-middle" :style="{ backgroundColor: row.color }"></span>
-                {{ row.name }}
-              </td>
-              <td class="px-1">
-                <div class="flex items-center gap-1">
-                  <!-- type="text", not "number": a number box reports text it can't read
-                       as empty, which would clear the target instead of being refused. -->
-                  <input
-                    :value="typed[row.id] ?? ''"
-                    type="text"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    placeholder="–"
-                    :aria-label="`Training target for ${row.name}`"
-                    :title="TARGET_MEANING"
-                    @input="onTargetInput(row.id, $event)"
-                    @change="commitTarget(row.id)"
-                    class="w-12 px-1 py-0.5 text-xs text-center tabular-nums border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                  <!-- Fixed width, so a status coming and going doesn't shift the grid sideways. -->
-                  <div class="w-24">
-                    <UiSaveStatus
-                      :state="targets.stateOf(row.id)"
-                      :message="targets.messageOf(row.id)"
-                      :label="`Training target for ${row.name}`"
-                      :retryable="targets.retryableOf(row.id)"
-                      undoable
-                      @retry="targets.retry(row.id)"
-                      @undo="undoTarget(row.id)"
-                    />
-                  </div>
-                </div>
-              </td>
-              <td
-                v-for="c in row.cells"
-                :key="row.id + '-' + c.hour"
-                class="text-center rounded py-1 text-xs tabular-nums whitespace-nowrap"
-                :class="cellClass(row, c)"
-                :title="cellTitle(row, c)"
-                :aria-label="cellTitle(row, c)"
-              >{{ c.trained }}<span v-if="shortBy(row, c)" class="ml-0.5 text-[9px] font-medium">−{{ shortBy(row, c) }}</span></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="px-5 pt-3 pb-4 space-y-2 text-[11px] text-gray-500">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span v-for="k in LEGEND" :key="k.label" class="inline-flex items-center gap-1.5">
-            <span class="inline-flex items-center justify-center min-w-[1.5rem] px-1 h-5 rounded tabular-nums" :class="k.cls">{{ k.sample }}<span v-if="k.short" class="ml-0.5 text-[9px] font-medium">−{{ k.short }}</span></span>{{ k.label }}
-          </span>
-        </div>
-        <p><span class="font-medium text-gray-600">Target</span> — {{ TARGET_MEANING }}</p>
-      </div>
+      <ul class="panel divide-y divide-gray-200 text-sm text-gray-900">
+        <li class="gap-4 bg-gray-50 px-4 py-2 text-[13px] text-gray-600 max-lg:hidden lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]" aria-hidden="true">
+          <span class="flex justify-between"><span>Job</span><span class="w-16 text-center">Goal</span></span>
+          <span class="grid grid-cols-[repeat(var(--hours),minmax(0,1fr))] gap-0.5 text-center text-xs"><span v-for="h in hours" :key="h">{{ hourLabel(h, true) }}</span></span>
+        </li>
+        <li v-for="row in rows" :key="row.id" class="grid items-center gap-x-4 gap-y-2 px-4 py-2 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <div class="flex items-center gap-2">
+            <span class="h-3 w-3 shrink-0 rounded-sm border border-gray-300" :style="{ backgroundColor: row.color }" aria-hidden="true"></span>
+            <label :for="`goal-${row.id}`" class="min-w-0 flex-1 break-words font-semibold">{{ row.name }}<span class="sr-only">, trained goal</span>
+              <UiSaveStatus
+                :state="targets.stateOf(row.id)"
+                :message="targets.messageOf(row.id)"
+                :label="`Trained goal for ${row.name}`"
+                :retryable="targets.retryableOf(row.id)"
+                undoable
+                @retry="targets.retry(row.id)"
+                @undo="undoTarget(row.id)"
+              />
+            </label>
+            <span class="text-[13px] text-gray-600 lg:hidden" aria-hidden="true">Goal</span>
+            <!-- type="text", not "number": a number box reports text it can't read
+                 as empty, which would clear the goal instead of being refused. -->
+            <span class="w-16 shrink-0"><input
+              :id="`goal-${row.id}`"
+              :value="typed[row.id] ?? ''"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="None"
+              class="field !px-1 text-center tabular-nums"
+              @input="onTargetInput(row.id, $event)"
+              @change="commitTarget(row.id)"
+            /></span>
+          </div>
+          <ol class="grid grid-cols-6 gap-0.5 sm:grid-cols-9 lg:grid-cols-[repeat(var(--hours),minmax(0,1fr))]">
+            <li v-for="c in row.cells" :key="c.hour" class="rounded py-1 text-center tabular-nums leading-tight" :class="cellClass(row, c)" :aria-label="cellTitle(row, c)">
+              <span class="block text-xs font-normal lg:hidden">{{ hourLabel(c.hour, true) }}</span>{{ c.trained }}<span v-if="shortBy(row, c)" class="ml-0.5 text-xs">−{{ shortBy(row, c) }}</span>
+            </li>
+          </ol>
+        </li>
+      </ul>
+      <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-gray-700">
+        <span v-for="k in LEGEND" :key="k.label" class="inline-flex items-center gap-1.5"><span class="inline-flex h-6 min-w-[1.75rem] items-center justify-center rounded px-1 tabular-nums" :class="k.cls" aria-hidden="true">{{ k.sample }}<span v-if="k.short" class="ml-0.5 text-xs">−{{ k.short }}</span></span>{{ k.label }}</span>
+      </p>
     </template>
-  </div>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -102,21 +65,25 @@
 // trained people after time off and breaks for one day); that view was removed.
 import { trainingDepth, type DepthRow } from '~/utils/trainingMatrix'
 
-const TARGET_MEANING = 'the fewest trained people you want on shift in any hour the job is worked.'
+const HELP = [
+  'For each job and hour: how many people trained on it are on shift, from everyone\'s regular shift. Time off, breaks and swaps aren\'t counted.',
+  'The goal is the fewest trained people you want on shift in any hour the job is worked. Each one saves when you leave its box; empty means no goal.',
+  'A job counts as worked in the hours that have a staffing target (Create Schedule, Targets).',
+]
 
 // The same classes cellClass() uses, with a sample number (and shortfall), so each
 // swatch looks exactly like the cells it explains.
 const CELL = {
-  meets: 'bg-emerald-100 text-emerald-900 font-semibold',
-  below: 'bg-red-200 text-red-900 font-semibold',
-  noTarget: 'bg-slate-100 text-gray-700',
-  notWorked: 'bg-gray-50 text-gray-300',
+  meets: 'bg-green-100 text-green-900 font-semibold',
+  below: 'bg-orange-200 text-orange-950 font-semibold',
+  noTarget: 'bg-gray-100 text-gray-900',
+  notWorked: 'text-gray-500',
 }
 const LEGEND = [
-  { label: 'Meets target', cls: CELL.meets, sample: 6 },
-  { label: 'Below target (−2 = 2 short)', cls: CELL.below, sample: 3, short: 2 },
-  { label: 'No target set', cls: CELL.noTarget, sample: 6 },
-  { label: 'Job not worked that hour', cls: CELL.notWorked, sample: 6 },
+  { label: 'Goal met', cls: CELL.meets, sample: 6 },
+  { label: '2 short of the goal', cls: CELL.below, sample: 3, short: 2 },
+  { label: 'No goal', cls: CELL.noTarget, sample: 6 },
+  { label: 'Not worked that hour', cls: CELL.notWorked, sample: 6 },
 ]
 
 type Row = DepthRow
@@ -140,7 +107,7 @@ const targets = useBoxSave<number | null>({
   save: async (id, value) => {
     await $fetch(`/api/job-functions/${id}`, { method: 'PUT', body: { training_target: value } })
   },
-  label: (id) => `the training target for ${nameOf(id)}`,
+  label: (id) => `the trained goal for ${nameOf(id)}`,
 })
 
 /**
@@ -152,7 +119,8 @@ const typed = ref<Record<string, string>>({})
 
 const asText = (v: number | null | undefined) => (v == null ? '' : String(v))
 
-const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h >= 12 ? 'PM' : 'AM'}`
+/** "6 AM", or "6a" where there's only room for that. */
+const hourLabel = (h: number, short = false) => `${h % 12 === 0 ? 12 : h % 12}${short ? (h >= 12 ? 'p' : 'a') : h >= 12 ? ' PM' : ' AM'}`
 
 // As server/api/job-functions/[id].put.ts.
 const MAX_TARGET = 1000
@@ -206,11 +174,11 @@ const cellClass = (row: Row, c: Cell): string => {
 
 const cellTitle = (row: Row, c: Cell): string => {
   const base = `${row.name} at ${hourLabel(c.hour)}: ${c.trained} trained ${c.trained === 1 ? 'person' : 'people'} on shift.`
-  if (!c.worked) return `${base} No staffing target this hour.`
+  if (!c.worked) return `${base} Not worked that hour.`
   const target = targetOf(row)
   if (target == null) return base
   const short = shortBy(row, c)
-  return short ? `${base} ${short} short of the target of ${target}.` : `${base} Target of ${target} met.`
+  return short ? `${base} ${short} short of the goal of ${target}.` : `${base} Goal of ${target} met.`
 }
 
 const load = async () => {
@@ -226,7 +194,7 @@ const load = async () => {
     ])
 
     // The shared calculation (utils/trainingMatrix.ts), also behind the Staffing
-    // Outlook's note on jobs below their training target.
+    // Outlook's note on jobs below their trained goal.
     const depth = trainingDepth({ jobFunctions, shifts, employees, training, staffingTargets })
     hours.value = depth.hours
     rows.value = depth.rows

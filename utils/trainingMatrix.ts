@@ -6,7 +6,7 @@
  *
  * Used by components/team/TrainingMatrix.vue. The Staffing Outlook's "Jobs with nobody to
  * spare" asks something else: trained people against the Staffing Targets, not against a
- * job's training target (job_functions.training_target, migration 023).
+ * job's trained goal (job_functions.training_target, migration 023).
  */
 import { shiftHours } from './shiftHours'
 

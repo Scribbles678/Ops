@@ -1,5 +1,5 @@
 <!--
-  What a View only account may open (Settings → Users, Create / Edit; migration 047): a
+  What a View only account may open (Settings → Users, Add / Edit; migration 047): a
   site, a team, and a tick per page. A Super Admin can add more teams; a supervisor ticks
   pages for the team they're in, and sees what a Super Admin gave elsewhere. The first team
   is the account's home team. The server checks all of it (readViewAccess).
@@ -28,10 +28,7 @@
         <p class="text-[13px] text-gray-600">{{ g.title }}</p>
         <p v-if="g.why" class="py-1 text-sm text-gray-700">{{ g.why }}</p>
         <template v-else>
-          <label v-for="p in g.pages" :key="p.key" class="flex min-h-[44px] cursor-pointer items-center gap-3 py-1 sm:min-h-0">
-            <input type="checkbox" class="h-5 w-5 shrink-0 sm:h-4 sm:w-4" :checked="a.pages.includes(p.key)" @change="toggle(n, p.key)" />
-            <span class="text-sm text-gray-900">{{ p.label }}<span class="block text-[13px] text-gray-600">{{ p.description }}</span></span>
-          </label>
+          <UiCheck v-for="p in g.pages" :key="p.key" :model-value="a.pages.includes(p.key)" :label="p.label" :hint="p.description" @update:model-value="toggle(n, p.key)" />
         </template>
       </div>
 
@@ -39,7 +36,7 @@
       <button v-if="n" type="button" class="link text-sm" @click="emit('update:modelValue', modelValue.filter((_, i) => i !== n))">Remove this team</button>
     </fieldset>
 
-    <button v-if="canPickTeam && anyFree" type="button" class="link text-sm" @click="addTeam">+ Add another team</button>
+    <button v-if="canPickTeam && anyFree" type="button" class="link text-sm" @click="addTeam">Add another team</button>
     <p v-if="elsewhere.length" class="text-sm text-gray-700">
       Also: {{ accessLines(elsewhere).join('; ') }}. Only a Super Admin changes other teams.
     </p>

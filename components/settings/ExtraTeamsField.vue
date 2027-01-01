@@ -1,20 +1,15 @@
 <!--
-  "More teams" in Settings → Users (Create / Edit; Super Admin only): the extra teams
+  "More teams" in Settings → Users (Add / Edit; Super Admin only): the extra teams
   an account may also work in, besides its home team (migration 027). Supervisors and
   Team Leads only — the parent hides this for other roles, and the server refuses it.
 -->
 <template>
   <fieldset>
-    <legend class="mb-1 text-sm font-medium text-gray-700">More teams</legend>
-    <p class="mb-2 text-xs text-gray-500">
-      They can switch between their home team and these, one at a time, from the home page.
-    </p>
-    <div class="flex flex-wrap gap-x-4 gap-y-1.5">
-      <label v-for="t in others" :key="t.id" class="flex items-center gap-1.5 text-sm text-gray-700">
-        <input type="checkbox" class="h-4 w-4" :value="t.id" :checked="modelValue.includes(t.id)" @change="toggle(t.id)" />
-        {{ t.name }}
-      </label>
-      <span v-if="!others.length" class="text-sm italic text-gray-500">There are no other teams yet.</span>
+    <legend class="field-label !mb-0">More teams</legend>
+    <p class="text-[13px] text-gray-600">They change between these and their home team at the top of any page.</p>
+    <div class="flex flex-wrap gap-x-5">
+      <UiCheck v-for="t in others" :key="t.id" :model-value="modelValue.includes(t.id)" :label="t.name" @update:model-value="toggle(t.id)" />
+      <span v-if="!others.length" class="text-sm text-gray-600">There are no other teams yet.</span>
     </div>
   </fieldset>
 </template>

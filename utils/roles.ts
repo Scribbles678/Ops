@@ -123,18 +123,6 @@ export function flagsForRole(role: Role): Required<{ [K in keyof RoleFlags]: boo
 export const roleLabel = (role: Role | null): string =>
   ROLES.find((r) => r.key === role)?.label ?? 'No role'
 
-/** Badge colours for a role, shared by Settings' account card and user list. */
-export const roleBadgeClass = (role: Role | null): string =>
-  ({
-    super_admin: 'bg-purple-100 text-purple-800',
-    site_manager: 'bg-cyan-100 text-cyan-800',
-    supervisor: 'bg-blue-100 text-blue-800',
-    team_lead: 'bg-teal-100 text-teal-800',
-    supplies_coordinator: 'bg-orange-100 text-orange-800',
-    viewer: 'bg-gray-200 text-gray-800',
-    kiosk: 'bg-amber-100 text-amber-800',
-  } as Record<Role, string>)[role as Role] ?? 'bg-gray-100 text-gray-800'
-
 /**
  * Supervisor or above: request rules, blocked dates, the team's user accounts. A Site
  * Manager passes every check a Supervisor does; the one thing more is making Supervisors

@@ -148,7 +148,7 @@ const props = defineProps<{
   job: string
   /** Job id → hours on this day's schedule, as the page already counts them. */
   hours: Record<string, number>
-  /** Job id → its daily Target Hours from Team Setup, where one is set. */
+  /** Job id → its daily hours goal from Team Setup, where one is set. */
   targetHours: Record<string, number>
   /** Someone's breaks and lunch that day. */
   pausesOf: (employeeId: string) => (Span & { label: string })[]

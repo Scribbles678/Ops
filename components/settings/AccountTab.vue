@@ -1,110 +1,71 @@
+<!-- Settings › My account: who you are, and your password. Everyone. -->
 <template>
-  <div class="grid gap-6 md:grid-cols-2">
-    <!-- Who you are -->
-    <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="account-info-title">
-      <h2 id="account-info-title" class="mb-4 text-lg font-semibold text-gray-900">Your account</h2>
-      <dl class="space-y-4 text-sm">
+  <div class="grid items-start gap-4 md:grid-cols-2">
+    <section class="panel p-4 sm:p-5" aria-labelledby="account-info-title">
+      <h2 id="account-info-title" class="mb-3 text-base font-semibold text-gray-900">Your account</h2>
+      <dl class="space-y-3 text-sm text-gray-900">
         <div>
-          <dt class="font-medium text-gray-500">Name</dt>
-          <dd class="mt-1 text-gray-900">{{ user?.full_name || '—' }}</dd>
+          <dt class="text-[13px] text-gray-600">Name</dt>
+          <dd>{{ user?.full_name || '—' }}</dd>
+          <!-- Not yours to change on purpose: the change log records this name next to
+               everything a person approves or deletes. -->
+          <dd class="text-[13px] text-gray-600">{{ canManageTeam(user) ? 'Change it in Users.' : 'Your supervisor can change it.' }}</dd>
         </div>
         <div>
-          <dt class="font-medium text-gray-500">Email (you sign in with this)</dt>
-          <dd class="mt-1 text-gray-900">{{ user?.email }}</dd>
+          <dt class="text-[13px] text-gray-600">Email you sign in with</dt>
+          <dd class="break-words">{{ user?.email }}</dd>
         </div>
         <div>
-          <dt class="font-medium text-gray-500">Team</dt>
+          <dt class="text-[13px] text-gray-600">Team</dt>
+          <dd>{{ teamName || 'No team' }}</dd>
           <!-- More than one team (or a Super Admin): the bar at the top changes it, in this
                browser only; the home team is where sign-in starts. -->
-          <dd v-if="myTeams.length > 1" class="mt-1 text-gray-900">
-            {{ teamName || '—' }}
-            <p class="text-xs text-gray-600">Change it at the top of any page. You start at {{ homeTeamName || '—' }} each time you sign in.</p>
-          </dd>
-          <dd v-else class="mt-1">
-            <span
-              class="inline-flex rounded-full px-2 text-xs font-semibold leading-5"
-              :class="teamName ? 'bg-indigo-100 text-indigo-800' : 'bg-gray-100 text-gray-800'"
-            >{{ teamName || 'No team' }}</span>
-          </dd>
+          <dd v-if="myTeams.length > 1" class="text-[13px] text-gray-600">Change it at the top of any page. You sign in to {{ homeTeamName || '—' }}.</dd>
         </div>
         <div>
-          <dt class="font-medium text-gray-500">Role</dt>
-          <dd class="mt-1">
-            <span class="inline-flex items-center gap-1">
-              <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(role)">{{ roleLabel(role) }}</span>
-              <SettingsRoleHelp v-if="role" :role="role" :access="role === 'viewer' ? myTeams.map((t) => ({ ...t, pages: t.pages ?? [] })) : null" />
-            </span>
-            <p v-if="role" class="mt-1 text-xs text-gray-500">{{ roleDescription }}</p>
-            <p v-else class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
-              This account has no role, so it cannot view or change anything yet. Ask your supervisor or a Super Admin to assign one.
-            </p>
+          <dt class="text-[13px] text-gray-600">Role</dt>
+          <dd class="flex items-center gap-1">
+            {{ roleLabel(role) }}
+            <SettingsRoleHelp v-if="role" :role="role" :access="role === 'viewer' ? myTeams.map((t) => ({ ...t, pages: t.pages ?? [] })) : null" />
+          </dd>
+          <dd v-if="!role" class="mt-2 rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-orange-900">
+            This account has no role yet, so it can't open anything. Ask your supervisor to give it one.
           </dd>
         </div>
       </dl>
-      <!-- Not self-editable on purpose: the change log records this name next to
-           everything a person approves or deletes. -->
-      <p class="mt-4 text-xs text-gray-500">Your name is what the change log shows, so a supervisor changes it (Settings → Users).</p>
     </section>
 
-    <!-- Password -->
-    <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="password-title">
-      <h2 id="password-title" class="text-lg font-semibold text-gray-900">Change password</h2>
-      <p class="mb-4 mt-1 text-sm text-gray-500">Your other devices are signed out; this one stays signed in.</p>
-      <form class="space-y-4" @submit.prevent="changeOwnPassword">
+    <section class="panel p-4 sm:p-5" aria-labelledby="password-title">
+      <h2 id="password-title" class="text-base font-semibold text-gray-900">Change password</h2>
+      <p class="mb-3 text-[13px] text-gray-600">Your other devices are signed out.</p>
+      <form class="space-y-3" @submit.prevent="changeOwnPassword">
         <div>
-          <label for="current-password" class="mb-1 block text-sm font-medium text-gray-700">Current password</label>
-          <input
-            id="current-password"
-            v-model="current"
-            type="password"
-            autocomplete="current-password"
-            :disabled="changing"
-            class="w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <label for="current-password" class="field-label">Current password</label>
+          <input id="current-password" v-model="current" type="password" autocomplete="current-password" :disabled="changing" class="field" />
         </div>
         <div>
-          <label for="new-password" class="mb-1 block text-sm font-medium text-gray-700">New password</label>
-          <input
-            id="new-password"
-            v-model="next"
-            type="password"
-            autocomplete="new-password"
-            :disabled="changing"
-            aria-describedby="new-password-hint"
-            class="w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <p id="new-password-hint" class="mt-1 text-xs" :class="next && next.length < MIN_PASSWORD_LENGTH ? 'text-amber-700' : 'text-gray-500'">
-            At least {{ MIN_PASSWORD_LENGTH }} characters{{ next && next.length < MIN_PASSWORD_LENGTH ? ` — ${MIN_PASSWORD_LENGTH - next.length} more` : '' }}
+          <label for="new-password" class="field-label">New password</label>
+          <input id="new-password" v-model="next" type="password" autocomplete="new-password" :disabled="changing" aria-describedby="new-password-hint" class="field" />
+          <p id="new-password-hint" class="mt-1 text-[13px]" :class="next && next.length < MIN_PASSWORD_LENGTH ? 'text-orange-800' : 'text-gray-600'">
+            At least {{ MIN_PASSWORD_LENGTH }} characters{{ next && next.length < MIN_PASSWORD_LENGTH ? `: ${MIN_PASSWORD_LENGTH - next.length} more` : '' }}
           </p>
         </div>
         <div>
-          <label for="confirm-password" class="mb-1 block text-sm font-medium text-gray-700">Type the new password again</label>
-          <input
-            id="confirm-password"
-            v-model="confirm"
-            type="password"
-            autocomplete="new-password"
-            :disabled="changing"
-            class="w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <p v-if="confirm && confirm !== next" class="mt-1 text-xs text-amber-700">Doesn't match the new password yet.</p>
+          <label for="confirm-password" class="field-label">New password again</label>
+          <input id="confirm-password" v-model="confirm" type="password" autocomplete="new-password" :disabled="changing" class="field" />
         </div>
-
-        <p v-if="passwordError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ passwordError }}</p>
-
-        <button
-          type="submit"
-          :disabled="changing || !!passwordBlocker"
-          :title="passwordBlocker || undefined"
-          class="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >{{ changing ? 'Changing password…' : 'Change password' }}</button>
+        <p v-if="passwordError" role="alert" class="form-error">{{ passwordError }}</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="submit" :disabled="changing || !!passwordBlocker" class="btn-main">{{ changing ? 'Changing…' : 'Change password' }}</button>
+          <span v-if="confirm && passwordBlocker" class="text-[13px] text-orange-800">{{ passwordBlocker }}</span>
+        </div>
       </form>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ROLES, roleOf, roleLabel, roleBadgeClass } from '~/utils/roles'
+import { canManageTeam, roleOf, roleLabel } from '~/utils/roles'
 
 defineProps<{ teamName: string | null }>()
 
@@ -116,9 +77,6 @@ const homeTeamName = computed(() => myTeams.value.find((t) => t.home)?.name ?? n
 const toast = useToast()
 
 const role = computed(() => roleOf(user.value))
-const roleDescription = computed(() =>
-  role.value === 'viewer' ? 'You can look at the pages you were given. Nothing you do here changes them.' : ROLES.find((r) => r.key === role.value)?.description ?? ''
-)
 
 // ---- Password ------------------------------------------------------------------
 const current = ref('')
@@ -127,7 +85,7 @@ const confirm = ref('')
 const changing = ref(false)
 const passwordError = ref('')
 
-/** Why the button is off, in words (shown as its tooltip); null when it can be pressed. */
+/** Why the button is off, said beside it once all three boxes are filled; null when it can be pressed. */
 const passwordBlocker = computed(() => {
   if (!current.value || !next.value || !confirm.value) return 'Fill in all three boxes'
   if (next.value.length < MIN_PASSWORD_LENGTH) return `The new password needs at least ${MIN_PASSWORD_LENGTH} characters`

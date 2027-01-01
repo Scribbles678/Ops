@@ -1,4 +1,4 @@
-# DC Operations Hub
+# Operations Hub
 
 A web-based scheduling application for distribution center operations. Built with Nuxt 4, Vue 3, PostgreSQL, and Tailwind CSS. Runs as a Docker container with no external service dependencies.
 
@@ -6,7 +6,7 @@ A web-based scheduling application for distribution center operations. Built wit
 
 - **Daily Schedule Management** - Visual grid editor for employee assignments with 15-minute granularity
 - **Automated Schedule Builder** - Generates the day from staffing targets, training, shifts, required assignments, approved PTO and shift swaps. Deterministic (no LLM, no solver): 96 x 15-minute slots, a cost function over every candidate, pre-flight feasibility, per-gap explanations, then a pass over the finished day that splits each full day between two jobs, changing at a break or lunch. Targets are a minimum, so surplus labour is deployed (with per-function caps and overflow sinks) rather than parked. It asks before replacing a day that already has a schedule, and names any required assignment it could not place
-- **Training Matrix** - Team Setup tab: how many people trained on each job are on shift each hour, against a per-job training target (hours below it show red)
+- **Training Matrix** - Team Setup tab: how many people trained on each job are on shift each hour, against a trained goal per job (hours below it show orange)
 - **Employee Overview** - Per-employee page: attendance day by day, absence rates and attendance points beside the team's, picking errors, jobs worked, and performance notes for reviews
 - **Change Log** - Read-only audit of every manual change to a person's record (request approvals/rejections/deletions, hand-entered time off, attendance points, notes, errors) with who did it — for Supervisors, on the PTO Calendar and the Employee Overview
 - **Staffing Targets** - Set target headcount per job function per hour in a grid UI
@@ -15,7 +15,7 @@ A web-based scheduling application for distribution center operations. Built wit
 - **PTO Calendar** - Week/month calendar of approved time off and leaves of absence, with per-day hours itemised by source (approved / call-in / manual / leave) and an admin override workflow
 - **Schedule Requests** - Unified pipeline for PTO (full/partial), leave-early, leave-on-time, arrive-late and shift swaps, decided instantly by a rule engine (business-day notice, per-week limits, team PTO-hour caps by weekday, blocked dates). One absence per person at a time: a duplicate or overlapping day off is refused, not double-counted. Saturdays and Sundays count only where the site works them (per-team **Open** toggle); a multi-day request skips closed days
 - **Leave of Absence** - Supervisors put someone on leave for a date range (or with no return date yet): they're off all day everywhere the schedule is read and requests for those days are refused, until it ends on its own. Saving one cancels time off already booked inside it. Each team chooses whether leave counts toward its daily time-off limit
-- **Active / Inactive employees** - Deactivating someone who has left keeps their history; they're listed under Inactive employees on Team Setup with Reactivate
+- **Active / Inactive employees** - Deactivating someone who has left keeps their history; they're listed under Inactive on Team Setup with Reactivate
 - **Shift Swap Tracking** - Record and manage shift swaps between employees
 - **Copy Schedule** - Replace a target day with today's schedule, trimmed around that day's time off and leaving swapped people off by name
 - **Staff self-service** - From the kiosk, an employee types their UPI to see their own requests and whether they were approved
@@ -90,7 +90,7 @@ npm run dev
 | `/schedule/tomorrow` | Create Schedule: build or copy a day and see it before saving; staffing targets and required assignments are tabs (`?tab=`) |
 | `/schedule/[date]` | View/edit schedule for a specific date: by person, or by job (`?view=jobs`) |
 | `/schedule-old/[date]` | The same schedule in its old look, hidden: nothing links to it |
-| `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a target), job functions, shifts, target hours (`?tab=`) |
+| `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a goal), jobs, shifts, daily hours goal (`?tab=`) |
 | `/training` | Redirects to `/details?tab=employees` |
 | `/pto-calendar` | PTO calendar (week/month) + request approval workflow |
 | `/employee-overview` | One employee's attendance, work, errors and review notes (`?employee=&period=&tab=`) |

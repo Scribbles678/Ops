@@ -1,6 +1,6 @@
 # Documentation Index
 
-Documentation for the DC Operations Hub (scheduling-app-v2).
+Documentation for the Operations Hub (scheduling-app-v2).
 
 **A change and its document go in the same commit**, and git checks it
 ([TESTING.md](./TESTING.md)).
@@ -59,8 +59,8 @@ mounted.** Today the live homes are:
 
 | What | Where |
 |---|---|
-| Job Functions / Shifts / Target Hours editors | inline in `pages/details.vue` (Team Setup) |
-| Employees & Training tab | `components/team/EmployeesTraining.vue` |
+| Jobs / Shifts / Daily hours goal editors | inline in `pages/details.vue` (Team Setup) |
+| Employees tab (and their training) | `components/team/EmployeesTraining.vue` |
 | Leave of absence window (Oct 2026) | `components/team/LeaveModal.vue`, opened from that tab |
 | Settings (tabs, Oct 2026) | `pages/settings.vue` is only the tab shell. My account → `components/settings/AccountTab.vue`; Request rules + blocked dates → `RequestRulesTab.vue`; users → `UsersTab.vue`; teams → `TeamsTab.vue`, with sites in `SitesSection.vue` at its top (all in `components/settings/`) |
 | Supplies Management | `pages/supplies/index.vue` (five tabs) and `components/supplies/` — see [SUPPLIES.md](./SUPPLIES.md) |
@@ -68,7 +68,7 @@ mounted.** Today the live homes are:
 | Site Metrics (Oct 2026) | `pages/site-metrics.vue`; the team rows → `components/site-metrics/TeamTable.vue`, the absence chart → `AbsenceChart.vue`, settings → `SettingsModal.vue`, the ⓘ "how it's worked out" windows → `HelpButton.vue` → shared `components/ui/HelpButton.vue` (text in `utils/siteMetricsHelp.ts`) — see [SITE-METRICS.md](./SITE-METRICS.md) |
 | Employee Overview | `pages/employee-overview.vue` with the tabs in `components/employee/` and `utils/employeeOverview.ts`; API `server/api/employees/[id]/overview.get.ts`; absence rates from `getPersonAbsenceRates()` in `server/utils/siteMetrics.ts` |
 | Change log | `components/audit/ChangeLogModal.vue` |
-| The schedule assignment modal | `components/schedule/ShiftGroupedSchedule.vue` (not `AssignmentModal.vue`) |
+| The schedule assignment modal | `components/schedule/ShiftGroupedSchedule.vue` |
 
 ## Abbott Labs Brand Colors
 

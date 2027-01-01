@@ -77,7 +77,7 @@ export function jobCoverage(day: {
   timeOff: Record<string, any[]>
   /** Someone's breaks and lunch, in slots: a block drawn over one doesn't put them on the job then. */
   pausesOf?: (employeeId: string) => { from: number; to: number }[]
-  /** Job id → its daily Target Hours. A job with some has a row even with nobody on it. */
+  /** Job id → its daily hours goal. A job with some has a row even with nobody on it. */
   targetHours?: Record<string, number>
 }): JobCoverage {
   const { functions } = prepare({

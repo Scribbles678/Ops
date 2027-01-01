@@ -11,7 +11,8 @@ Michael tried the new look on its own Home card on Jan 1, 2027, liked it more, a
 Schedule page the same day: `/schedule/<date>`, for everyone, View only accounts included. **The old
 look is hidden "for now", not deleted**: `/schedule-old/<date>`, Team Leads and up, with nothing
 linking to it. `/schedule-new/<date>`, where it was on trial, still opens the page. Ask him before
-deleting the old drawing. He tried bright job colors beside soft ones and kept bright, with no switch.
+deleting the old drawing. He tried bright job colors beside soft ones and kept bright, with no switch. The old
+look's buttons and cards carry their own classes: the app's styles no longer have them.
 
 - **It is one page file** (aliases; `newLook` in the script). Loading, saving, the two-leads
   question, attendance, printing and the time-off windows are shared. Only the drawing differs:
@@ -24,7 +25,7 @@ deleting the old drawing. He tried bright job colors beside soft ones and kept b
   wants kept. **All jobs**: people on each job, hour by hour. Where a Staffing Target asks for people
   the hour counts at its thinnest moment, and orange means fewer than asked. The targets are read by
   the builder's own `prepare()`, so breaks and lunch are not short here either. Hours with no target
-  show the most people at once. **Hours** are the day's, "32 of 40" where the job has Target Hours.
+  show the most people at once. **Hours** are the day's, "32 of 40" where the job has a daily hours goal.
 - **One job** (`&job=<id>`, kept when the day changes): a line for each person on it that day, with
   when, and their breaks and lunch in gray. "Meter 1", "Meter 2" are one Meter job with a line for each
   meter and who is on it; two people on one meter is red. It is drawn in % of the day, so it

@@ -18,17 +18,9 @@
     <p v-if="saveState.kind === 'bad'" role="alert" class="form-error mb-3">{{ saveState.text }} Your changes are still here.</p>
 
     <div class="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <div class="flex flex-wrap gap-2 max-sm:w-full">
-        <button type="button" class="btn-line !px-3" aria-label="The day before" @click="emit('go', move(-1))">←</button>
-        <!-- The date opens the browser's own calendar: the box is over the words, unseen. -->
-        <label class="btn-line relative min-w-0 cursor-pointer !text-base !font-semibold focus-within:ring-2 focus-within:ring-blue-600 max-sm:flex-1">
-          <span class="sr-only">Pick a day: </span>{{ dayText }}
-          <input ref="picker" type="date" :value="date" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" @click="openPicker" @change="pick" />
-        </label>
-        <button type="button" class="btn-line !px-3" aria-label="The day after" @click="emit('go', move(1))">→</button>
-        <button type="button" class="btn-line" :disabled="isToday" @click="emit('go', toLocalISO(new Date()))">Today</button>
+      <UiDateNav :text="dayText" :date="date" unit="day" :is-now="isToday" @move="(by) => emit('go', move(by))" @today="emit('go', toLocalISO(new Date()))" @go="(to) => emit('go', to)">
         <button v-if="canTakeAttendance" type="button" class="btn-line max-sm:w-full" @click="emit('attendance')">Take attendance</button>
-      </div>
+      </UiDateNav>
       <UiSegments label="View" :options="[{ key: 'people', label: 'People' }, { key: 'jobs', label: 'By job' }]" :model-value="view" @update:model-value="emit('view', $event)" />
     </div>
   </div>
@@ -63,13 +55,4 @@ const dayText = computed(() => {
   const day = local(props.date)
   return day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(day.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
 })
-
-const picker = ref<HTMLInputElement | null>(null)
-const openPicker = () => { try { picker.value?.showPicker() } catch { /* the browser opens it in its own way */ } }
-const pick = (e: Event) => {
-  const box = e.target as HTMLInputElement, to = box.value
-  // Typing a year digit by digit passes through dates like 0002-09-24.
-  if (/^(19|20)\d{2}-\d{2}-\d{2}$/.test(to)) emit('go', to)
-  box.value = props.date
-}
 </script>

@@ -10,69 +10,48 @@
   Supervisors and up change leaves (the server refuses anyone else). A Team Lead sees
   the same window read-only.
 -->
-<template>
-  <UiModal :title="`Leave of absence — ${name}`" size="lg" :busy="busy" @close="emit('close')">
-    <p v-if="!canEdit" class="mb-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-      View only. A Supervisor sets and changes leaves.
-    </p>
 
-    <p v-if="loading" class="text-sm text-gray-500">Loading…</p>
-    <div v-else-if="loadError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-      Couldn't load {{ first }}'s leaves: {{ loadError }}
-      <button type="button" class="ml-1 font-medium underline" @click="load">Retry</button>
-    </div>
+<template>
+  <UiModal :title="`Leave of absence: ${name}`" size="lg" :busy="busy" @close="emit('close')">
+    <p v-if="!canEdit" class="mb-3 text-sm text-gray-700">View only. A supervisor sets leaves.</p>
+
+    <UiLoadState v-if="loading || loadError" :state="loading ? 'loading' : 'error'" :message="`Couldn't load ${first}'s leaves: ${loadError}`" @retry="load" />
 
     <!-- The list -->
-    <div v-else-if="!form" class="space-y-3 text-sm">
-      <p class="text-gray-500">
-        While a leave covers a day, {{ first }} is off all day: left out of the schedule builder, shown as on leave on the
-        schedule page, and requests for those days are refused. When it ends they're back with nothing to switch on.
-      </p>
-      <p v-if="!live.length" class="italic text-gray-500">No leave running or coming up.</p>
-      <ul v-else class="divide-y divide-gray-100 rounded-md border border-gray-200">
-        <li v-for="l in live" :key="l.id" class="px-3 py-2" :data-leave-id="l.id">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span
-                class="mr-2 rounded px-1.5 py-0.5 text-[11px] font-semibold"
-                :class="leaveState(l, today) === 'current' ? 'bg-violet-100 text-violet-800' : 'bg-gray-100 text-gray-700'"
-              >{{ leaveState(l, today) === 'current' ? 'On leave now' : 'Coming up' }}</span>
-              <span class="font-medium text-gray-900">{{ longSpan(l) }}</span>
-            </div>
-            <div v-if="canEdit && removing !== l.id" class="flex gap-1.5">
-              <button type="button" class="rounded border border-gray-300 px-2.5 py-1 text-xs hover:bg-gray-50" @click="openForm(l)">Change</button>
-              <button type="button" class="rounded border border-red-200 px-2.5 py-1 text-xs text-red-700 hover:bg-red-50" @click="removing = l.id; removeError = ''">Remove</button>
-            </div>
-          </div>
-          <p v-if="l.notes" class="mt-1 whitespace-pre-line text-xs text-gray-600">{{ l.notes }}</p>
-          <!-- Remove asks right here: a second window over this one would be one too many. -->
-          <div v-if="removing === l.id" class="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-            <p>
-              Remove this leave? Use this for a leave entered by mistake — to end a real one early, use Change and set its
-              last day, so the record stays. Time off cancelled when it was saved doesn't come back.
+    <div v-else-if="!form" class="space-y-3 text-sm text-gray-900">
+      <p class="text-gray-700">{{ first }} is off on every day of a leave: not scheduled, and no requests. It ends by itself.</p>
+      <p v-if="!live.length" class="text-gray-600">No leave now or coming up.</p>
+      <ul v-else class="divide-y divide-gray-200 border-y border-gray-200">
+        <li v-for="l in live" :key="l.id" class="py-2" :data-leave-id="l.id">
+          <div class="flex flex-wrap items-center justify-between gap-x-4">
+            <p><UiBadge :tone="leaveState(l, today) === 'current' ? 'info' : 'none'">{{ leaveState(l, today) === 'current' ? 'On leave now' : 'Coming up' }}</UiBadge> <span class="font-medium">{{ longSpan(l) }}</span></p>
+            <p v-if="canEdit && removing !== l.id" class="flex gap-4">
+              <button type="button" class="link" @click="openForm(l)">Change</button>
+              <button type="button" class="link" @click="removing = l.id; removeError = ''">Remove</button>
             </p>
-            <p v-if="removeError" role="alert" class="mt-1 font-medium">{{ removeError }}</p>
+          </div>
+          <p v-if="l.notes" class="whitespace-pre-line text-[13px] text-gray-600">{{ l.notes }}</p>
+          <!-- Remove asks right here: a second window over this one would be one too many. -->
+          <div v-if="removing === l.id" class="mt-2 rounded-md bg-gray-50 px-3 py-2">
+            <p>Remove this leave? Only for one entered by mistake. To end a real one early, press Change and set its last day. Time off it cancelled doesn't come back.</p>
+            <p v-if="removeError" role="alert" class="form-error mt-2">{{ removeError }}</p>
             <div class="mt-2 flex gap-2">
-              <button type="button" :disabled="busy" class="rounded bg-red-600 px-2.5 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50" @click="remove(l)">
-                {{ busy ? 'Removing…' : 'Remove leave' }}
-              </button>
-              <button type="button" :disabled="busy" class="rounded border border-gray-300 bg-white px-2.5 py-1 text-gray-700 hover:bg-gray-50" @click="removing = null">Keep it</button>
+              <button type="button" :disabled="busy" class="btn-line" @click="removing = null">Keep it</button>
+              <button type="button" :disabled="busy" class="btn-danger" @click="remove(l)">{{ busy ? 'Removing…' : 'Remove leave' }}</button>
             </div>
           </div>
         </li>
       </ul>
 
       <div v-if="past.length">
-        <button type="button" class="text-xs text-gray-600 underline hover:text-gray-800" :aria-expanded="showPast" @click="showPast = !showPast">
-          {{ showPast ? 'Hide' : 'Show' }} {{ past.length }} past leave{{ past.length === 1 ? '' : 's' }}
-        </button>
-        <ul v-if="showPast" class="mt-2 divide-y divide-gray-100 rounded-md border border-gray-200 bg-gray-50">
-          <li v-for="l in past" :key="l.id" class="px-3 py-2 text-gray-600">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" class="link" :aria-expanded="showPast" @click="showPast = !showPast">{{ showPast ? 'Hide past leaves' : `Show ${past.length} past` }}</button>
+        <ul v-if="showPast" class="mt-2 divide-y divide-gray-200 border-y border-gray-200">
+          <li v-for="l in past" :key="l.id" class="py-2">
+            <div class="flex flex-wrap items-center justify-between gap-x-4">
               <span>{{ longSpan(l) }}</span>
-              <button v-if="canEdit" type="button" class="text-xs text-gray-500 underline hover:text-gray-700" @click="openForm(l)">Change</button>
+              <button v-if="canEdit" type="button" class="link" @click="openForm(l)">Change</button>
             </div>
-            <p v-if="l.notes" class="mt-0.5 whitespace-pre-line text-xs text-gray-500">{{ l.notes }}</p>
+            <p v-if="l.notes" class="whitespace-pre-line text-[13px] text-gray-600">{{ l.notes }}</p>
           </li>
         </ul>
       </div>
@@ -82,90 +61,50 @@
     <form v-else :id="`${uid}-form`" class="space-y-3 text-sm" novalidate @submit.prevent="save">
       <div class="grid gap-3 sm:grid-cols-2">
         <div>
-          <label :for="`${uid}-start`" class="mb-1 block font-medium text-gray-700">First day off</label>
-          <input :id="`${uid}-start`" v-model="form.start_date" type="date" data-autofocus class="w-full rounded-md border border-gray-300 px-3 py-2" />
+          <label :for="`${uid}-start`" class="field-label">First day off</label>
+          <input :id="`${uid}-start`" v-model="form.start_date" type="date" data-autofocus class="field" />
         </div>
         <div>
-          <label :for="`${uid}-end`" class="mb-1 block font-medium text-gray-700">Last day off</label>
-          <input
-            :id="`${uid}-end`"
-            v-model="form.end_date"
-            type="date"
-            :min="form.start_date || undefined"
-            :disabled="form.openEnded"
-            class="w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-100 disabled:text-gray-400"
-          />
+          <label :for="`${uid}-end`" class="field-label">Last day off</label>
+          <input :id="`${uid}-end`" v-model="form.end_date" type="date" :min="form.start_date || undefined" :disabled="form.openEnded" class="field" />
         </div>
       </div>
-      <label class="flex items-center gap-2 text-gray-700">
-        <input v-model="form.openEnded" type="checkbox" class="h-4 w-4" />
-        Return date not known yet
-      </label>
-      <p v-if="form.openEnded" class="text-xs text-gray-500">
-        {{ first }} stays on leave until someone sets the last day here.
-      </p>
+      <UiCheck v-model="form.openEnded" label="They don't know yet when they're back" :hint="form.openEnded ? 'The leave runs until someone sets its last day here.' : ''" />
       <div>
-        <label :for="`${uid}-notes`" class="mb-1 block font-medium text-gray-700">Note (optional)</label>
-        <textarea
-          :id="`${uid}-notes`"
-          v-model="form.notes"
-          rows="2"
-          :maxlength="MAX_NOTES"
-          :aria-describedby="`${uid}-notes-help`"
-          class="w-full rounded-md border border-gray-300 px-3 py-2"
-        ></textarea>
-        <p :id="`${uid}-notes-help`" class="mt-0.5 text-xs text-gray-500">
-          Seen by Team Leads and Supervisors here and on Employee Overview — never on the kiosk, the display board or the PTO calendar.
-        </p>
+        <label :for="`${uid}-notes`" class="field-label">Note, if you like</label>
+        <textarea :id="`${uid}-notes`" v-model="form.notes" rows="2" :maxlength="MAX_NOTES" :aria-describedby="`${uid}-notes-help`" class="field"></textarea>
+        <p :id="`${uid}-notes-help`" class="mt-1 text-[13px] text-gray-600">Only Team Leads and Supervisors see it.</p>
       </div>
 
       <!-- What saving will do -->
-      <div v-if="datesReady" class="rounded-md border px-3 py-2" :class="check.problem ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'">
-        <p v-if="check.loading">Checking what this leave affects…</p>
-        <p v-else-if="check.error">Couldn't check what this leave affects ({{ check.error }}). You can still save; the server checks again.</p>
+      <div v-if="datesReady" class="rounded-md px-3 py-2 text-gray-900" :class="check.problem ? 'form-error' : check.cancels.length || check.scheduled.length ? 'border border-orange-200 bg-orange-50' : 'bg-gray-50'">
+        <p v-if="check.loading" class="text-gray-600">Checking what this affects…</p>
+        <p v-else-if="check.error">Couldn't check what this affects ({{ check.error }}). You can still save; it's checked again.</p>
+        <p v-else-if="check.problem">{{ check.problem }}</p>
         <template v-else>
-          <p v-if="check.problem" class="font-medium">{{ check.problem }}</p>
-          <template v-else>
-            <template v-if="check.cancels.length">
-              <p class="font-medium">Saving cancels {{ first }}'s time off on {{ check.cancels.length === 1 ? 'this day' : 'these days' }}:</p>
-              <ul class="mt-1 list-disc space-y-0.5 pl-5">
-                <li v-for="c in check.cancels" :key="c">{{ c }}</li>
-              </ul>
-              <p class="mt-1 text-xs">The leave covers those days instead. Days before today are left as recorded.</p>
-            </template>
-            <p v-if="check.scheduled.length" :class="check.cancels.length ? 'mt-2' : ''">
-              {{ first }} is already on the schedule on {{ check.scheduled.length }} day{{ check.scheduled.length === 1 ? '' : 's' }} of this leave
-              ({{ dayList(check.scheduled) }}). Those assignments stay until you clear or rebuild those days; the schedule page
-              shows {{ first }} as on leave.
-            </p>
-            <p v-if="!check.cancels.length && !check.scheduled.length">Nothing else is booked for {{ first }} on these days.</p>
+          <template v-if="check.cancels.length">
+            <p class="font-medium">Saving cancels this time off:</p>
+            <ul class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="c in check.cancels" :key="c">{{ c }}</li></ul>
           </template>
+          <p v-if="check.scheduled.length" :class="check.cancels.length ? 'mt-2' : ''">
+            {{ first }} is already scheduled on {{ check.scheduled.length }} of these day{{ check.scheduled.length === 1 ? '' : 's' }} ({{ dayList(check.scheduled) }}). Clear or rebuild {{ check.scheduled.length === 1 ? 'it' : 'them' }} to give that work to someone else.
+          </p>
+          <p v-if="!check.cancels.length && !check.scheduled.length">Nothing else is booked on these days.</p>
         </template>
       </div>
-      <p v-else class="text-xs text-gray-500">Pick the first and last day off, or tick “Return date not known yet”.</p>
 
-      <p v-if="formError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-red-700">{{ formError }}</p>
+      <p v-if="formError" role="alert" class="form-error">{{ formError }}</p>
     </form>
 
     <template #footer>
       <template v-if="!form">
-        <button type="button" :disabled="busy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="emit('close')">Close</button>
-        <button
-          v-if="canEdit && !loading && !loadError"
-          type="button"
-          :disabled="busy"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-          @click="openForm(null)"
-        >+ Set a leave</button>
+        <button type="button" :disabled="busy" class="btn-line" @click="emit('close')">Close</button>
+        <button v-if="canEdit && !loading && !loadError" type="button" :disabled="busy" class="btn-main" @click="openForm(null)">Set a leave</button>
       </template>
       <template v-else>
-        <button type="button" :disabled="busy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="form = null">Back</button>
-        <button
-          type="submit"
-          :form="`${uid}-form`"
-          :disabled="!canSave"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ busy ? 'Saving…' : saveLabel }}</button>
+        <span v-if="!datesReady" class="mr-auto self-center text-[13px] text-gray-600">Pick the days first</span>
+        <button type="button" :disabled="busy" class="btn-line" @click="form = null">Back</button>
+        <button type="submit" :form="`${uid}-form`" :disabled="!canSave" class="btn-main">{{ busy ? 'Saving…' : saveLabel }}</button>
       </template>
     </template>
   </UiModal>
@@ -294,7 +233,7 @@ onBeforeUnmount(() => clearTimeout(checkTimer))
 
 const canSave = computed(() => canEdit.value && !busy.value && datesReady.value && !check.loading && !check.problem)
 const saveLabel = computed(() =>
-  check.cancels.length ? 'Save and cancel the time off' : form.value?.id ? 'Save changes' : 'Save leave'
+  check.cancels.length ? 'Save and cancel the time off' : 'Save'
 )
 
 const save = async () => {

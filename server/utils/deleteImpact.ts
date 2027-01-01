@@ -129,7 +129,7 @@ export async function jobFunctionDeleteImpact(id: string, name: string, teamId: 
       [assignments, 'schedule assignment (every date)', 'schedule assignments (every date)'],
       [training, 'training record', 'training records'],
       [hourly, 'hourly staffing target', 'hourly staffing targets'],
-      [targetHours, 'target-hours setting', 'target-hours settings'],
+      [targetHours, 'daily hours goal', 'daily hours goals'],
       [daily, 'daily unit target', 'daily unit targets'],
       [pins, 'required or preferred assignment (with its time blocks)', 'required or preferred assignments (with their time blocks)'],
       [pinBlocks, 'time block inside another required assignment', 'time blocks inside other required assignments'],

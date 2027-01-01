@@ -121,12 +121,12 @@ const SCREENS = [
   ['view only one supply', 'viewer', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
   ['view only reports', 'viewer', '/supplies?tab=reports'], ['view only site metrics', 'viewer', '/site-metrics'],
   ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only schedule, one job', 'engineer', `/schedule/${DATE}?view=jobs`, oneJob], ['view only outlook', 'engineer', '/staffing-outlook'],
-  ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/Create user/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
+  ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/^Add user$/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
   ['settings what each role can do', 'admin', '/settings?tab=users', press(/^What each role can do/)],
   ['home', 'admin', '/'], ['sign in', null, '/login'],
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
-  ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['employee overview, finding a person', 'admin', '/employee-overview', (p) => p.getByRole('combobox', { name: 'Find a person' }).click()],
+  ['pto calendar', 'admin', '/pto-calendar'], ['pto calendar, a month', 'admin', '/pto-calendar?view=month'], ['employee overview', 'admin', '/employee-overview'], ['employee overview, finding a person', 'admin', '/employee-overview', (p) => p.getByRole('combobox', { name: 'Find a person' }).click()],
   ['employee overview, summary', 'manager', '/employee-overview', fullOverview()], ['employee overview, attendance', 'manager', '/employee-overview?tab=attendance', fullOverview(async (p) => { await press(/Mon, Dec 14/)(p); await press(/^Show all \d+ weeks/)(p).catch(() => {}) })],
   ['employee overview, errors', 'manager', '/employee-overview?tab=work', fullOverview()], ['employee overview, notes', 'manager', '/employee-overview?tab=notes', fullOverview()],
   ['employee overview, give a point', 'manager', '/employee-overview', fullOverview(press(/^Give a point/))], ['employee overview, record a call-in', 'manager', '/employee-overview', fullOverview(press(/^Record a call-in/))], ['employee overview, log an error', 'manager', '/employee-overview?tab=work', fullOverview(press(/^Log an error$/))],
@@ -147,7 +147,7 @@ const SCREENS = [
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'old schedule day', 'pto calendar', 'display board']
+const NOT_YET = ['old schedule day']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}

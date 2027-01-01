@@ -1,7 +1,8 @@
 /**
  * Everything that can be checked without a person, in one command:  npm run check
  *
- *   0. the documents: no dead links, nothing undocumented (scripts/check-docs.mjs)
+ *   0. the documents: no dead links, nothing undocumented (scripts/check-docs.mjs), and the
+ *      screens: nothing new made by hand where a shared piece exists (scripts/check-ui.mjs)
  *   1. the stock math and the staffing gaps, against numbers worked out by hand, and the
  *      schedule builder's promises, on made-up days (tests/builder.test.mjs)
  *   2. types: no more errors than there already are
@@ -32,7 +33,7 @@ const ROOT = tidy(fileURLToPath(new URL('..', import.meta.url)))
 // Under the real node_modules (it may be a link): the build resolves packages from its folder.
 const WORK = `${tidy(realpathSync(`${ROOT}/node_modules`))}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
 /** The errors vue-tsc already reports. Lower it when you fix some; never raise it. */
-const TYPE_ERRORS = 161
+const TYPE_ERRORS = 84
 const SCREENS = !process.argv.includes('--skip-screens')
 
 const run = (cmd, args, env = {}) => new Promise((resolve) => {
@@ -83,13 +84,15 @@ try {
   docker = run('docker', ['run', '-d', '--name', container, '-e', 'POSTGRES_PASSWORD=postgres', '-e', 'POSTGRES_DB=scheduling', '-p', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql/data', 'postgres:16-alpine',
     // Thrown away in a minute: in memory, and no waiting for a disk.
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
-  const [documents, math, appTypes, serverTypes, build] = await Promise.all([
+  const [documents, pieces, math, appTypes, serverTypes, build] = await Promise.all([
     run('node', ['scripts/check-docs.mjs']),
+    run('node', ['scripts/check-ui.mjs']),
     run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/site-teams.test.mjs', 'tests/headcount.test.mjs', 'tests/job-coverage.test.mjs', 'tests/short-times.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs', 'tests/take-turns.test.mjs', 'tests/error-log.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
   report('documents', documents.code === 0, documents.out)
+  report('screens made from the shared pieces', pieces.code === 0, pieces.out)
   report('stock math, the site menu, headcount, people by job, staffing gaps, downloads, the error log and the schedule builder', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]

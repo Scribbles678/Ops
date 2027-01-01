@@ -1,143 +1,114 @@
+<!-- Settings › Teams: sites, and the teams in them. Super Admin only. -->
 <template>
   <div class="space-y-6">
-  <SettingsSitesSection :sites="sites" :teams="teams" @changed="onSitesChanged" />
-
-  <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="teams-title">
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 id="teams-title" class="text-lg font-semibold text-gray-900">Teams</h2>
-        <p class="mt-1 text-sm text-gray-500">
-          Each team has its own people, schedules and rules. Its time zone decides "today" for its requests and its display board.
-          Teams in the same site share its supplies.
-        </p>
+    <section aria-labelledby="teams-title">
+      <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <h2 id="teams-title" class="flex items-center gap-1 text-base font-semibold text-gray-900">Teams <UiHelpButton title="Teams and sites" :how="HELP" /></h2>
+        <button type="button" class="btn-main" @click="openCreate">Add team</button>
       </div>
-      <button
-        type="button"
-        class="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
-        @click="openCreate"
-      >+ Create team</button>
-    </div>
 
-    <div class="relative overflow-x-auto">
-      <table class="min-w-full divide-y divide-gray-200 text-sm">
-        <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-          <tr>
-            <th scope="col" class="px-4 py-3">Team</th>
-            <th scope="col" class="px-4 py-3">Site</th>
-            <th scope="col" class="px-4 py-3">Time zone</th>
-            <th scope="col" class="px-4 py-3">Accounts</th>
-            <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100 bg-white">
-          <tr v-for="team in teams" :key="team.id">
-            <td class="whitespace-nowrap px-4 py-3 font-medium text-gray-900">
-              {{ team.name }}<span v-if="team.id === user?.team_id" class="ml-1 text-xs font-normal text-gray-500">(working in now)</span><span
-                v-if="team.id === user?.home_team_id && team.id !== user?.team_id"
-                class="ml-1 text-xs font-normal text-gray-500"
-              >(your home team)</span>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3">
-              <select
-                :key="`${team.id}-${team.site_id}-${siteResets}`"
-                :value="team.site_id ?? NO_SITE"
-                :aria-label="`Site for ${team.name}`"
-                :disabled="siteSaving === team.id"
-                class="rounded-md border border-gray-300 px-2 py-1"
-                @change="saveSite(team, ($event.target as HTMLSelectElement).value)"
-              >
-                <option :value="NO_SITE">No site</option>
-                <option v-for="s in sites" :key="s.id" :value="s.id">{{ s.name }}</option>
-              </select>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3">
-              <select
-                :key="`${team.id}-${team.timezone}-${zoneResets}`"
-                :value="team.timezone"
-                :aria-label="`Time zone for ${team.name}`"
-                :disabled="zoneSaving === team.id"
-                class="rounded-md border border-gray-300 px-2 py-1"
-                @change="pickZone(team, ($event.target as HTMLSelectElement).value)"
-              >
-                <option v-for="z in zoneOptions(team.timezone)" :key="z.value" :value="z.value">{{ z.label }}</option>
-                <option :value="OTHER_ZONE">Other…</option>
-              </select>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 text-gray-600">
-              {{ accountsIn(team.id) }}<span v-if="alsoIn(team.id)" class="text-gray-400"> (+{{ alsoIn(team.id) }} from other teams)</span>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right">
-              <div class="flex justify-end gap-3">
-                <button type="button" class="text-blue-600 hover:text-blue-900" @click="openRename(team)">Rename</button>
-                <button type="button" class="text-red-600 hover:text-red-900" @click="openDelete(team)">Delete</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+      <div class="panel overflow-hidden">
+        <table class="table-std">
+          <thead>
+            <tr><th class="w-[24%]">Team</th><th class="w-[22%]">Site</th><th class="w-[24%]">Time zone</th><th class="w-[13%]">Users</th><th class="w-[17%]"><span class="sr-only">Change it</span></th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="team in teams" :key="team.id">
+              <th scope="row" class="fold-main">
+                {{ team.name }}
+                <span v-if="team.id === user?.team_id" class="sub">You're working in it now</span>
+                <span v-else-if="team.id === user?.home_team_id" class="sub">Your home team</span>
+              </th>
+              <td class="fold-main" data-label="Site">
+                <select
+                  :key="`${team.id}-${team.site_id}-${siteResets}`"
+                  :value="team.site_id ?? NO_SITE"
+                  :aria-label="`Site for ${team.name}`"
+                  :disabled="siteSaving === team.id"
+                  class="field"
+                  @change="saveSite(team, ($event.target as HTMLSelectElement).value)"
+                >
+                  <option :value="NO_SITE">No site</option>
+                  <option v-for="s in sites" :key="s.id" :value="s.id">{{ s.name }}</option>
+                </select>
+              </td>
+              <td class="fold-main" data-label="Time zone">
+                <select
+                  :key="`${team.id}-${team.timezone}-${zoneResets}`"
+                  :value="team.timezone"
+                  :aria-label="`Time zone for ${team.name}`"
+                  :disabled="zoneSaving === team.id"
+                  class="field"
+                  @change="pickZone(team, ($event.target as HTMLSelectElement).value)"
+                >
+                  <option v-for="z in zoneOptions(team.timezone)" :key="z.value" :value="z.value">{{ z.label }}</option>
+                  <option :value="OTHER_ZONE">Another one…</option>
+                </select>
+              </td>
+              <td data-label="Users">{{ accountsIn(team.id) }}<span v-if="alsoIn(team.id)" class="sub">and {{ alsoIn(team.id) }} from other teams</span></td>
+              <td class="fold-main">
+                <span class="flex flex-wrap gap-x-4">
+                  <button type="button" class="link" :aria-label="`Rename ${team.name}`" @click="openRename(team)">Rename</button>
+                  <button type="button" class="link" :aria-label="`Delete ${team.name}`" @click="openDelete(team)">Delete</button>
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-    <!-- Create -->
-    <UiModal v-if="showCreate" title="Create a team" :busy="createBusy" @close="showCreate = false">
+    <SettingsSitesSection :sites="sites" :teams="teams" @changed="onSitesChanged" />
+
+    <!-- Add -->
+    <UiModal v-if="showCreate" title="Add a team" :busy="createBusy" @close="showCreate = false">
       <form id="create-team-form" class="space-y-3" @submit.prevent="submitCreate">
         <div>
-          <label for="new-team-name" class="mb-1 block text-sm font-medium text-gray-700">Team name</label>
-          <input id="new-team-name" v-model="createForm.name" type="text" :maxlength="MAX_NAME" placeholder="e.g. Memphis DC" class="w-full rounded-md border border-gray-300 px-3 py-2" />
+          <label for="new-team-name" class="field-label">Team name</label>
+          <input id="new-team-name" v-model="createForm.name" type="text" :maxlength="MAX_NAME" autocomplete="off" class="field" />
         </div>
         <div>
-          <label for="new-team-zone" class="mb-1 block text-sm font-medium text-gray-700">Time zone</label>
-          <select id="new-team-zone" v-model="createForm.timezone" class="w-full rounded-md border border-gray-300 px-3 py-2">
+          <label for="new-team-zone" class="field-label">Time zone where it works</label>
+          <select id="new-team-zone" v-model="createForm.timezone" class="field">
             <option v-for="z in TIME_ZONES" :key="z.value" :value="z.value">{{ z.label }}</option>
           </select>
-          <p class="mt-1 text-xs text-gray-500">Where the site is.</p>
         </div>
-        <p v-if="createError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ createError }}</p>
+        <p v-if="createError" role="alert" class="form-error">{{ createError }}</p>
       </form>
       <template #footer>
-        <button type="button" :disabled="createBusy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="showCreate = false">Cancel</button>
-        <button
-          type="submit"
-          form="create-team-form"
-          :disabled="createBusy || !createForm.name.trim()"
-          class="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-        >{{ createBusy ? 'Creating…' : 'Create team' }}</button>
+        <button type="button" :disabled="createBusy" class="btn-line" @click="showCreate = false">Cancel</button>
+        <button type="submit" form="create-team-form" :disabled="createBusy || !createForm.name.trim()" class="btn-main">{{ createBusy ? 'Adding…' : 'Add team' }}</button>
       </template>
     </UiModal>
 
     <!-- Rename -->
     <UiModal v-if="renaming" :title="`Rename ${renaming.name}`" size="sm" :busy="renameBusy" @close="renaming = null">
       <form id="rename-team-form" class="space-y-3" @submit.prevent="submitRename">
-        <label for="rename-team" class="block text-sm font-medium text-gray-700">New name</label>
-        <input id="rename-team" v-model="renameValue" type="text" :maxlength="MAX_NAME" class="w-full rounded-md border border-gray-300 px-3 py-2" />
-        <p v-if="renameError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ renameError }}</p>
+        <div>
+          <label for="rename-team" class="field-label">New name</label>
+          <input id="rename-team" v-model="renameValue" type="text" :maxlength="MAX_NAME" autocomplete="off" class="field" />
+        </div>
+        <p v-if="renameError" role="alert" class="form-error">{{ renameError }}</p>
       </form>
       <template #footer>
-        <button type="button" :disabled="renameBusy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="renaming = null">Cancel</button>
-        <button
-          type="submit"
-          form="rename-team-form"
-          :disabled="renameBusy || !renameValue.trim() || renameValue.trim() === renaming.name"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ renameBusy ? 'Saving…' : 'Rename' }}</button>
+        <button type="button" :disabled="renameBusy" class="btn-line" @click="renaming = null">Cancel</button>
+        <button type="submit" form="rename-team-form" :disabled="renameBusy || !renameValue.trim() || renameValue.trim() === renaming.name" class="btn-main">{{ renameBusy ? 'Saving…' : 'Save' }}</button>
       </template>
     </UiModal>
 
     <!-- A time zone that isn't in the list -->
     <UiModal v-if="otherZone" :title="`Time zone for ${otherZone.team.name}`" size="sm" :busy="zoneSaving === otherZone.team.id" @close="cancelOtherZone">
-      <form id="other-zone-form" class="space-y-2" @submit.prevent="saveZone(otherZone.team, otherZone.value.trim())">
-        <label for="other-zone" class="block text-sm font-medium text-gray-700">IANA time zone name</label>
-        <input id="other-zone" v-model="otherZone.value" type="text" placeholder="e.g. Europe/Dublin" class="w-full rounded-md border border-gray-300 px-3 py-2" />
-        <p class="text-xs text-gray-500">As in the tz database: Region/City, for example America/Indiana/Indianapolis.</p>
-        <p v-if="zoneError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ zoneError }}</p>
+      <form id="other-zone-form" class="space-y-3" @submit.prevent="saveZone(otherZone.team, otherZone.value.trim())">
+        <div>
+          <label for="other-zone" class="field-label">Time zone name</label>
+          <input id="other-zone" v-model="otherZone.value" type="text" placeholder="Europe/Dublin" autocomplete="off" aria-describedby="other-zone-hint" class="field" />
+          <p id="other-zone-hint" class="mt-1 text-[13px] text-gray-600">Region/City, as in America/Indiana/Indianapolis.</p>
+        </div>
+        <p v-if="zoneError" role="alert" class="form-error">{{ zoneError }}</p>
       </form>
       <template #footer>
-        <button type="button" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="cancelOtherZone">Cancel</button>
-        <button
-          type="submit"
-          form="other-zone-form"
-          :disabled="!otherZone.value.trim() || zoneSaving === otherZone.team.id"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >Use this zone</button>
+        <button type="button" class="btn-line" @click="cancelOtherZone">Cancel</button>
+        <button type="submit" form="other-zone-form" :disabled="!otherZone.value.trim() || zoneSaving === otherZone.team.id" class="btn-main">Save</button>
       </template>
     </UiModal>
 
@@ -145,7 +116,7 @@
     <UiConfirmDialog
       v-if="deleting"
       :title="`Delete ${deleting.name}?`"
-      message="Only an empty team can be deleted — one with no accounts, employees, shifts, job functions, schedules, requests or time off."
+      message="Only an empty team can be deleted: no users, employees, shifts, jobs, schedules or time off."
       confirm-label="Delete team"
       busy-label="Deleting…"
       danger
@@ -155,16 +126,21 @@
       @confirm="submitDelete"
       @cancel="deleting = null"
     >
-      <label for="delete-team-name" class="mt-3 block text-sm text-gray-700">Type <strong>{{ deleting.name }}</strong> to confirm</label>
-      <input id="delete-team-name" v-model="deleteTyped" type="text" autocomplete="off" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
+      <label for="delete-team-name" class="field-label mt-3">Type <strong>{{ deleting.name }}</strong> to confirm</label>
+      <input id="delete-team-name" v-model="deleteTyped" type="text" autocomplete="off" class="field" />
     </UiConfirmDialog>
-  </section>
   </div>
 </template>
 
 <script setup lang="ts">
 const props = defineProps<{ teams: any[]; users: any[] }>()
 const emit = defineEmits<{ changed: [] }>()
+
+const HELP = [
+  'A team has its own people, schedules and rules.',
+  'A site is a building. The teams in it share its supplies and its Site Metrics.',
+  "The time zone decides what day it is for the team's requests and its display board.",
+]
 
 /** Same limit as the server (server/utils/teamName.ts). */
 const MAX_NAME = 80
@@ -287,10 +263,10 @@ const submitCreate = async () => {
     showCreate.value = false
     // Until its Request Rules are saved, a team runs on the defaults, including a
     // team-wide 8 hours of time off a day.
-    toast.success(`Team "${team.name}" created. Before its people start, switch to it ("Working in" on the home page) and save its Request rules.`)
+    toast.success(`Added ${team.name}. Before its people start, change to it at the top of the page and save its Request rules.`)
     emit('changed')
   } catch (err: any) {
-    createError.value = errorText(err, 'The team was not created.')
+    createError.value = errorText(err, 'The team was not added.')
   } finally {
     createBusy.value = false
   }

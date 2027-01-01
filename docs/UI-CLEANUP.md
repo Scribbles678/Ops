@@ -26,18 +26,19 @@ never an app-wide restyle.
 | Site Metrics | Dec 26, 2026 | Three menus instead of four kinds of control. The Teams table folds on a phone (it was 760 px wide in 356). A year is charted by month: 52 weekly bars with overlapping dates before. Tiles say what they're compared with, and past a goal in words. The mock site found the target total that contradicted itself |
 | Create Schedule | Jan 1, 2027 | Four cards, a separate Rules & Targets page and a results window became one page with three tabs. You see the day before it's saved; it used to be saved first. The preview is the schedule itself and one line on what's short: a list of who changed was "too noisy" (Michael). Targets fold on a phone instead of scrolling. Mock-ups: <https://claude.ai/artifact/HRSBhxZdcFAbYPVkaqcfB8> and <https://claude.ai/artifact/1huFLzUpDpYQskeRvcyeE8> |
 | View/Edit Schedule | Jan 1, 2027 | A grid of 15-minute boxes that scrolled sideways became a line per person that fits any screen, 320 px up. The job dashboard (nine-pixel text, scrolled too) became By job: every job against its targets, and a line per person for the job you pick. Tried on its own card first; the old look is kept, hidden ([SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md)) |
+| PTO Calendar | Jan 1, 2027 | Scrolled sideways on the smallest phones, where a month's names were cut to two letters. A week is now a list on a phone, and a month says how many are off and opens that week. The view and date stay in the address; stepping a month from Jan 31 no longer skips February; Delete says what goes with it, in the app's own window |
+| Settings | Jan 1, 2027 | The Users and Teams tables scrolled sideways below 1024 px, hiding Edit and Delete. One table, one kind of button, tick boxes big enough for a finger. The rules' paragraphs went behind three ⓘ. The ⓘ comparing roles sat in a table heading, which a phone doesn't show; it's beside the title now. A role is a word, not one of seven colors |
+| Team Setup | Jan 1, 2027 | Employees & Training was a 17-column grid of ticks that scrolled both ways. Now a line per person, opened to change them; "Trained on" finds who can do a job, which the grid was also used for. The Training Matrix scrolled sideways below 1280 px and doesn't at any width. Three things were called a target: now **trained goal**, **daily hours goal** and **staffing targets**. Delete for good and Deactivate are told apart in words |
+| Display board | Jan 1, 2027 | On a phone the top line and the jobs ran off the side: they wrap, two jobs to a line. The faint gray words are readable from across the floor |
 | Employee Overview | Jan 1, 2027 | One 3,067 px column on a phone became four tabs. Attendance is a calendar instead of a count, and late starts, call-ins and points share one list instead of three. 37 of its 168 texts were under 12 px and 9 boxes had no label. Michael picked layout A. Mock-ups: <https://claude.ai/artifact/C3XwN8AskVuZtusPU1XJPT> |
 
-**Next**, in this order: Settings › Users and
-Teams, Training Matrix, PTO Calendar and the display board on the smallest
-phones, Site Metrics' team table on a phone (a site with two
-teams or more). They are the `NOT_YET` list in
-`scripts/check-screens.mjs`; a page comes off it when it passes.
+**Next**: nothing waiting. Only the hidden old Schedule look still scrolls sideways (`NOT_YET` in
+`scripts/check-screens.mjs`).
 
 Each page gets its ⓘ (`UiHelpButton`) as it's cleaned up, in place of its hover tooltips and
 paragraphs. Done: Supplies, Site Metrics, Employee Overview, Staffing Outlook, Settings › Users
-and My account (roles), the Schedule's number tiles (Dec 2026) and Create Schedule's targets. Still without one: Team
-Setup, PTO Calendar, Purchase requests, Request rules.
+and My account (roles), the Schedule's number tiles (Dec 2026), Create Schedule's targets, and Team Setup's Training Matrix and Daily hours goal. Still without one:
+Purchase requests.
 
 ## What Michael wants
 

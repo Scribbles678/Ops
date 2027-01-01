@@ -1,5 +1,6 @@
 <!--
-  The bar across the top of every page (app.vue): the app's name, which goes Home; the site
+  The bar across the top of every page (app.vue): the app's name, which goes Home (on Home
+  itself the page says it, large and in the middle: Michael, Jan 2027); the site
   and team being worked in, which is also how to change it; and the person's own menu. Not on
   the sign-in pages or the wall display.
 
@@ -14,7 +15,7 @@
 <template>
   <header v-if="shown" class="border-b border-gray-300 bg-white">
     <div class="flex h-[60px] items-center gap-2 px-3 sm:h-14 sm:gap-3 sm:px-6">
-      <NuxtLink :to="homePath(user)" class="flex min-h-[44px] shrink-0 items-center rounded-lg font-bold text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" :aria-label="`${APP_NAME}, home`">
+      <NuxtLink v-if="route.path !== '/'" :to="homePath(user)" class="flex min-h-[44px] shrink-0 items-center rounded-lg font-bold text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" :aria-label="`${APP_NAME}, home`">
         <span class="text-base max-md:hidden">{{ APP_NAME }}</span>
         <span class="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-700 text-sm text-white md:hidden" aria-hidden="true">OH</span>
       </NuxtLink>

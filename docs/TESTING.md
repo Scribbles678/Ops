@@ -26,6 +26,12 @@ starts when that one ends, however it ends (`scripts/take-turns.mjs`). Run it in
 let it wait. Side by side they fill the processor: on Jan 1, 2027 three at once took over twice as
 long each and failed at random.
 
+**Screens are made from the shared pieces.** `scripts/check-ui.mjs` counts the buttons, drop-downs,
+boxes, tables, windows, browser pop-ups and hover tooltips that are made by hand, and `npm run check`
+fails when one of those numbers goes up, naming the files. Use the piece
+([UI-STANDARD.md](./UI-STANDARD.md)); when a hand-made one goes, lower its number. Same for
+`TYPE_ERRORS` in `scripts/check.mjs` (84 since Jan 1, 2027, 168 before): both only go down.
+
 **Documents go in the same commit as the code.** `scripts/check-docs.mjs` knows which document
 covers which part of the app. Git runs it before every commit (`.githooks/commit-msg`), for a
 person and for any agent, and refuses code whose document isn't in the commit. When nothing a

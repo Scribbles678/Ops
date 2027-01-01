@@ -68,7 +68,7 @@ builder never filled a place this calls impossible, and left the same number emp
   on another shift; who is off.
 - **Jobs with nobody to spare**: with everyone in, no more trained people than places at the
   job's tightest hour, so one person off leaves it short. The Training Matrix asks something
-  else: trained people against a job's training target.
+  else: trained people against a job's trained goal.
 - **Holidays**: the site's closed days (Supplies → Settings → Closed days, kept by
   Supervisors). A dark badge with the name; the day isn't counted. The PTO Calendar shows the
   same badge. Only a label: it refuses no request and changes no hours. A team in no site has

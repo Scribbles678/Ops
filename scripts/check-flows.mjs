@@ -326,14 +326,14 @@ const batteryFollowsTheSetting = async () => {
 const viewOnlyFromScratch = async () => {
   const { page: boss } = await signIn(null, 'supervisor@mock.dc.example.com')
   await boss.goto(`${BASE}/settings?tab=users`, { waitUntil: 'networkidle' })
-  await boss.getByRole('button', { name: '+ Create user' }).click()
+  await boss.getByRole('button', { name: 'Add user', exact: true }).click()
   const email = `look.${Date.now()}@mock.dc.example.com`
   await boss.locator('#new-user-email').fill(email)
   await boss.locator('#new-user-password').fill('testpass123')
   await boss.locator('#new-user-name').fill('Lou Looker')
   say('users: a supervisor can pick a Team Lead, coordinator or kiosk, not a Supervisor', (await boss.locator('#new-user-role option:not([disabled])').evaluateAll((all) => all.map((o) => o.value))).join() === 'team_lead,supplies_coordinator,viewer,kiosk')
   await boss.locator('#new-user-role').selectOption('viewer')
-  const create = boss.getByRole('button', { name: 'Create user', exact: true })
+  const create = boss.getByRole('dialog').getByRole('button', { name: 'Add user', exact: true })
   say('view only: no page ticked, no account', await create.isDisabled())
   await boss.getByLabel(/^Supplies/).check()
   await create.click()
