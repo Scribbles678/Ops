@@ -8,19 +8,17 @@ what View only accounts see here is [ROLES.md](./ROLES.md).
 ## The new look, on trial
 
 `/schedule-new/<date>`, from its own Home card (**Schedule, new look**), since Jan 1, 2027. Michael
-wanted to use it before choosing: **the old page stays as it is until he decides**, and he hasn't
-chosen between its two sets of colors, so each person picks. Still his to decide: keep it or not,
-Bright or Soft as the default, and whether the daily Target Hours can go (the new page doesn't show
-them, the old one does).
+wanted to use it before choosing: **the old page stays as it is until he decides**. He tried bright
+job colors beside soft ones and kept bright, with no switch. Still his to decide: keep it or not, and
+whether the daily Target Hours can go (the new page doesn't show them, the old one does).
 
 - **It is the same page file** (an alias; `newLook` in the script). Loading, saving, the two-leads
   question, attendance, printing and the time-off windows are shared, and it edits the real
   schedule. Only the drawing differs: `NewHeader`, `DayTimeline`, `JobCoverage`, and
-  `ShiftGroupedSchedule` with `look`. If it stays, delete the old drawing; if it goes, delete these.
+  `ShiftGroupedSchedule` with `newLook`. If it stays, delete the old drawing; if it goes, delete these.
 - **People**: a line per person, jobs as blocks. Press a name for Time off, Called in, Swap shift or
   Clear the day; press a job or an empty stretch to set it. Changing a job's times moves or shortens
   that block. **Remove this job** takes only the block that was pressed.
-- **Colors**, Bright or Soft: remembered per person on that device.
 - **By job** (`?view=jobs`, `utils/jobCoverage.ts`): people on each job, hour by hour. Where a
   Staffing Target asks for people the hour counts at its thinnest moment, and orange means fewer
   than asked. The targets are read by the builder's own `prepare()`, so breaks and lunch are not
@@ -80,14 +78,21 @@ copies onto a day that has passed ([SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md))
 
 Michael's rules (Dec 2026): the stand-up is one minute after the shift starts; whoever isn't
 there is marked **Not here**. Small lateness is tracked; past five minutes supervisors give a
-point, by hand. Late history is for **Supervisors and up**. A fire drill covers the
-supervisor's own team.
+point, by hand. Late history is for **Supervisors and up**. It
+only ever covers the supervisor's own team.
 
 - One **Take attendance** button at the top of the page (Michael, Jan 2027; it was a button on every
   shift and a Roll call button). It asks which shift, or **All**: everyone on the team whose shift
-  is running now, for a fire drill. Then each person is pressed one at a time: **there is no
+  is running now, for a fire drill or anything else. Then each person is pressed one at a time: **there is no
   button that marks everyone**, he took it out. All is a roll call in the code; it is never late history.
-  Today only, Team Lead and up. Team Leads can read today's marks; other days are history.
+- **Who it asks about is who should be here at that minute** (`presenceAt` in `utils/dayHeadcount.ts`),
+  from the shift, swaps, time off, call-ins, leave and the clock at the site. On one shift, somebody
+  who left early, or everyone once it's over, is listed as gone with nothing to press and isn't in "1 of 3";
+  somebody in later or out for a few hours is under **Due later**. All lists only who is in, as of the minute it
+  started. Pressing All again joins it for 15 minutes after the last press, then starts a new one with who is
+  in by then. Lunch and breaks count as here, and All says so beside the name. Nobody the app wasn't told
+  about can be known to have left.
+- Today only, Team Lead and up. Team Leads can read today's marks; other days are history.
 - **Late** = marked Not here, then Here after the shift started (`utils/attendance.ts`, the
   only place that decides). Someone marked Here straight away is on time whatever the clock says, so
   a lead who starts late makes nobody late. 5 minutes 59 is still 5; "over 5" starts at 6.

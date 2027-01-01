@@ -19,7 +19,7 @@ a date to Save: the preview, Fix it, targets, required assignments, copying and 
 at once, on made-up answers, so they save nothing. That what the preview calls short is what the
 builder left short is `tests/short-times.test.mjs`. `uploadTheErrorLog` drops an error log in,
 answers the questions, saves, and undoes it ([ERROR-LOG.md](./ERROR-LOG.md)). `newSchedulePage`
-edits a day on the new Schedule page and `takeAttendance` goes through a stand-up and All, on made-up answers too.
+edits a day on the new Schedule page and `takeAttendance` goes through a stand-up and All at 2:25 PM on a made-up day, to see that only people who should be here then are asked about.
 
 **One at a time on a PC.** A second `npm run check` says which folder's check it's waiting for and
 starts when that one ends, however it ends (`scripts/take-turns.mjs`). Run it in the background and

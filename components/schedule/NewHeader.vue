@@ -1,6 +1,6 @@
 <!--
-  The top of the new Schedule page: title, what's saved and Save; then the day, the two views
-  and the colors. What happened to a save is said here, beside the button, not in a window.
+  The top of the new Schedule page: title, what's saved and Save; then the day and the two
+  views. What happened to a save is said here, beside the button, not in a window.
 -->
 <template>
   <div>
@@ -29,13 +29,7 @@
         <button type="button" class="btn-line" :disabled="isToday" @click="emit('go', toLocalISO(new Date()))">Today</button>
         <button v-if="canTakeAttendance" type="button" class="btn-line max-sm:w-full" @click="emit('attendance')">Take attendance</button>
       </div>
-      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <UiSegments label="View" :options="[{ key: 'people', label: 'People' }, { key: 'jobs', label: 'By job' }]" :model-value="view" @update:model-value="emit('view', $event)" />
-        <div v-if="view === 'people'" class="flex items-center gap-2">
-          <span class="text-sm text-gray-600 max-sm:hidden">Colors</span>
-          <UiSegments label="Colors" :options="[{ key: 'bright', label: 'Bright' }, { key: 'soft', label: 'Soft' }]" :model-value="colors" @update:model-value="emit('colors', $event as 'bright' | 'soft')" />
-        </div>
-      </div>
+      <UiSegments label="View" :options="[{ key: 'people', label: 'People' }, { key: 'jobs', label: 'By job' }]" :model-value="view" @update:model-value="emit('view', $event)" />
     </div>
   </div>
 </template>
@@ -51,11 +45,10 @@ const props = defineProps<{
   help: string[]
   actions: PageAction[]
   view: 'people' | 'jobs'
-  colors: 'bright' | 'soft'
   /** Today only, Team Lead and up. */
   canTakeAttendance: boolean
 }>()
-const emit = defineEmits<{ go: [date: string]; save: []; attendance: []; view: [key: string]; colors: [key: 'bright' | 'soft'] }>()
+const emit = defineEmits<{ go: [date: string]; save: []; attendance: []; view: [key: string] }>()
 
 const TONES = { quiet: 'text-gray-600', busy: 'text-gray-600', act: 'text-orange-900', good: 'text-green-800', bad: 'font-semibold text-red-800' }
 const unsaved = computed(() => props.saveState.kind === 'act' || props.saveState.kind === 'bad')

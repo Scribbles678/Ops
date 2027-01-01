@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadTs } from './load-ts.mjs'
 
-const { dayHeadcount, asPeople, inBuilding, assignmentAt, absencesOf } = await loadTs('utils/dayHeadcount.ts')
+const { dayHeadcount, asPeople, inBuilding, presenceAt, pauseAt, assignmentAt, absencesOf } = await loadTs('utils/dayHeadcount.ts')
 const { readMark, dueAt } = await loadTs('utils/attendance.ts')
 const eq = assert.equal
 
@@ -69,12 +69,30 @@ test('an approved late arrival counts from the time that was approved', () => {
   eq(readMark({ not_here_at: at('23:01:00'), here_at: '2026-12-29T06:02:00Z' }, 23 * 60, TZ).minutes, 62) // past midnight
 })
 
-test('a fire drill: inside the shift and not off right now', () => {
+test('who is here right now: inside the shift and not off right now', () => {
   const off = absencesOf([{ pto_type: 'leave_early', start_time: '14:00:00', end_time: null }])
   assert.deepEqual([479, 480, 989, 990].map((m) => inBuilding(day, [], m)), [false, true, true, false])
   assert.deepEqual([839, 840].map((m) => inBuilding(day, off, m)), [true, false])
   const night = { start_time: '22:00:00', end_time: '06:30:00' }
   assert.deepEqual([1330, 60, 389, 390, 700].map((m) => inBuilding(night, [], m)), [true, true, true, false, false])
+})
+test('where someone should be: not in yet, out for a while, or gone for the day', () => {
+  const at = (rows, ...mins) => mins.map((m) => presenceAt(day, absencesOf(rows), m)).join()
+  eq(at([], 479, 480, 989, 990), 'before,in,in,gone')
+  eq(at([{ pto_type: 'leave_early', start_time: '12:00:00', end_time: null }], 719, 720, 1000), 'in,gone,gone')
+  eq(at([{ pto_type: 'arrive_late', start_time: '00:00:00', end_time: '10:00:00' }], 470, 480, 599, 600), 'before,out,out,in')
+  eq(at([{ pto_type: 'partial', start_time: '10:00:00', end_time: '12:00:00' }], 599, 600, 720), 'in,out,in')
+  // Off from 2 to the end of the shift: not coming back. Two absences in a row are one.
+  eq(at([{ pto_type: 'partial', start_time: '14:00:00', end_time: '16:30:00' }], 839, 840), 'in,gone')
+  eq(at([{ pto_type: 'partial', start_time: '10:00:00', end_time: '12:00:00' }, { pto_type: 'leave_early', start_time: '12:00:00', end_time: null }], 600), 'gone')
+  eq(at([{ pto_type: 'call_in' }], 600), 'gone')
+  const night = { start_time: '22:00:00', end_time: '06:30:00' }
+  eq([60, 390, 1319, 1320].map((m) => presenceAt(night, [], m)).join(), 'in,before,before,in')
+  eq(presenceAt(null, [], 600), 'gone')
+})
+test('at lunch or on a break, and until when', () => {
+  assert.deepEqual([719, 720, 749, 750].map((m) => pauseAt(day, m)?.until ?? null), [null, 750, 750, null])
+  eq(pauseAt(day, 730).name, 'Lunch')
 })
 test('where they are now, and until when', () => {
   const slots = { '08:00': { assignment: 'Pick' }, '08:15': { assignment: 'Pick' }, '08:30': { assignment: '' }, '08:45': { assignment: 'X4' } }

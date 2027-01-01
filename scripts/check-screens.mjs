@@ -120,10 +120,10 @@ const SCREENS = [
   ['required assignments', 'admin', '/schedule/tomorrow?tab=required'], ['required assignments add', 'admin', '/schedule/tomorrow?tab=required', async (p) => { await press(/^Add$/)(p); await p.locator('#required-person').selectOption({ index: 1 }); await press(/^Use other times$/)(p) }],
   ['schedule day', 'admin', `/schedule/${DATE}`],
   // The new look, on trial (docs/SCHEDULE-PAGE.md).
-  ['new schedule day', 'admin', `/schedule-new/${DATE}`], ['new schedule day, soft', 'admin', `/schedule-new/${DATE}`, press(/^Soft$/)],
+  ['new schedule day', 'admin', `/schedule-new/${DATE}`],
   ['new schedule day, by job', 'admin', `/schedule-new/${DATE}?view=jobs`], ['new schedule day, one job', 'admin', `/schedule-new/${DATE}?view=jobs`, (p) => p.locator('.panel button.link').first().click()],
   ['new schedule day, a job pressed', 'admin', `/schedule-new/${DATE}`, press(/Change it$/)], ['new schedule day, a person', 'admin', `/schedule-new/${DATE}`, press(/^Smith, /)],
-  ['attendance, which shift', 'admin', `/schedule-new/${TODAY}`, press(/^Take attendance$/)], ['attendance, a shift', 'admin', `/schedule-new/${TODAY}`, async (p) => { await press(/^Take attendance$/)(p); await p.getByRole('dialog').getByRole('button', { name: /people/ }).first().click() }],
+  ['attendance, which shift', 'admin', `/schedule-new/${TODAY}`, press(/^Take attendance$/)], ['attendance, a shift', 'admin', `/schedule-new/${TODAY}`, async (p) => { await press(/^Take attendance$/)(p); await p.getByRole('dialog').getByRole('button', { name: /^(?!Cancel)/ }).first().click() }],
   ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['old targets address', 'admin', '/admin/business-rules'],
 ]
 

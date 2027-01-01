@@ -1,8 +1,8 @@
 <!--
   The new Schedule page's people: a card for each shift, a line for each person, their jobs as
   blocks along the day. Drawn in % of the shift, so it fits any width and never scrolls
-  sideways; below 1024 px the name sits above its line. Two looks (each person picks): bright
-  job colors, or soft ones with a stripe of the job's color.
+  sideways; below 1024 px the name sits above its line. Bright job colors: Michael tried soft
+  ones with a stripe beside them and took them out (Jan 2027).
 
   It only draws and says what was pressed. ShiftGroupedSchedule works out the lines and owns
   the window a block opens, for this view and the old grid alike.
@@ -47,7 +47,6 @@
               :key="`j${b.from}`"
               type="button"
               class="absolute inset-y-0 overflow-hidden whitespace-nowrap rounded-md border px-1 text-left text-xs font-semibold hover:brightness-95 focus:outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 sm:px-2 sm:text-[13px]"
-              :class="colors === 'soft' ? 'border-l-4 text-gray-900' : ''"
               :style="{ ...place(b, s), ...paint(b.label) }"
               :aria-label="`${r.person.first_name} ${r.person.last_name}: ${b.label}, ${clockRange(s.start + b.from * 15, s.start + b.to * 15)}. Change it`"
               @click="emit('assign', r.person, s.shift, b.from, b.to, true)"
@@ -103,7 +102,7 @@ export interface TimelineSection {
   rows: TimelineRow[]
 }
 
-const props = defineProps<{ sections: TimelineSection[]; colors: 'bright' | 'soft'; colorOf: (job: string) => string }>()
+const props = defineProps<{ sections: TimelineSection[]; colorOf: (job: string) => string }>()
 const emit = defineEmits<{
   toggle: [shift: any]
   /** `existing`: a job was pressed, not an empty stretch. */
@@ -119,16 +118,9 @@ const pct = (step: number, s: TimelineSection) => `${(step / s.steps) * 100}%`
 const place = (x: Stretch, s: TimelineSection) => ({ left: pct(x.from, s), width: `calc(${pct(x.to - x.from, s)} - 2px)` })
 const hoursText = (s: TimelineSection) => clockRange(s.start, s.end)
 
-/** Each channel mixed towards white (255) or black (0). */
-const mix = (hex: string, towards: number, part: number) => {
-  const full = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#9ca3af'
-  return '#' + [1, 3, 5].map((i) => { const c = parseInt(full.slice(i, i + 2), 16); return Math.round(c + (towards - c) * part).toString(16).padStart(2, '0') }).join('')
-}
 const paint = (job: string) => {
   const color = props.colorOf(job)
-  return props.colors === 'soft'
-    ? { backgroundColor: mix(color, 255, 0.8), borderColor: mix(color, 255, 0.55), borderLeftColor: mix(color, 0, 0.2) }
-    : { backgroundColor: color, color: textColorOn(color), borderColor: 'rgba(0, 0, 0, 0.15)' }
+  return { backgroundColor: color, color: textColorOn(color), borderColor: 'rgba(0, 0, 0, 0.15)' }
 }
 
 const AN_HOUR = 4

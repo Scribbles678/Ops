@@ -1,10 +1,9 @@
 <template>
-  <div :class="look ? '' : 'shift-grouped-schedule'">
+  <div :class="newLook ? '' : 'shift-grouped-schedule'">
     <!-- The new page's look (docs/SCHEDULE-PAGE.md): same lines, drawn by DayTimeline. -->
     <ScheduleDayTimeline
-      v-if="look"
+      v-if="newLook"
       :sections="sections"
-      :colors="look"
       :color-of="getJobFunctionColor"
       @toggle="toggleShift"
       @assign="openFromTimeline"
@@ -15,7 +14,7 @@
     />
     <!-- Each Shift Group -->
     <div
-      v-for="shift in look ? [] : shiftsWithEmployees"
+      v-for="shift in newLook ? [] : shiftsWithEmployees"
       :key="shift.id"
       class="shift-group mb-3"
       style="width: 100%"
@@ -202,7 +201,7 @@
     </div>
 
     <!-- The same window for the new look: the block that was pressed, in the app's own window. -->
-    <UiModal v-if="showAssignmentModal && look" :title="timelineTitle" @close="closeAssignmentModal">
+    <UiModal v-if="showAssignmentModal && newLook" :title="timelineTitle" @close="closeAssignmentModal">
       <p v-if="inactiveJobInSlot" class="mb-3 text-sm text-orange-900">{{ inactiveJobInSlot }} is inactive, so it can't be assigned again. Pick another job for this time, or remove it.</p>
       <p v-if="!availableJobFunctions.length" class="mb-3 text-sm text-orange-900">{{ selectedEmployee?.first_name }} isn't trained on any job yet. Add training in Team Setup, Employees &amp; Training.</p>
       <template v-else>
@@ -245,7 +244,7 @@
     </UiModal>
 
     <!-- Assignment Modal -->
-    <div v-if="showAssignmentModal && !look" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div v-if="showAssignmentModal && !newLook" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div class="bg-white rounded-lg p-4 w-full mx-4 max-w-2xl max-h-[90vh] overflow-y-auto">
         <h3 class="text-lg font-bold mb-2">
           Assign Task to {{ selectedEmployee?.last_name }}, {{ selectedEmployee?.first_name }}
@@ -453,8 +452,8 @@ const props = defineProps<{
   count: DayHeadcount
   /** Shift id → "12 of 13 here", once attendance was taken. */
   attendanceNote?: Record<string, string>
-  /** The new page's look, drawn by DayTimeline: bright job colors or soft ones. Without it, the grid. */
-  look?: 'bright' | 'soft'
+  /** Drawn by DayTimeline, for the new page. Without it, the grid. */
+  newLook?: boolean
 }>()
 
 // ---- Opening and closing shifts --------------------------------------------------------------
@@ -956,7 +955,7 @@ const isHourlyMarker = (time: string): boolean => {
 
 // ---- The new look (DayTimeline.vue) -----------------------------------------------------------
 /** What the grid draws, as stretches of 15-minute steps: same blocks, breaks and time off. */
-const sections = computed<TimelineSection[]>(() => (props.look ? shiftsWithEmployees.value : []).map((shift) => {
+const sections = computed<TimelineSection[]>(() => (props.newLook ? shiftsWithEmployees.value : []).map((shift) => {
   const blocks = getShiftTimeBlocks(shift)
   const { start, end } = shiftBounds(shift)
   return {

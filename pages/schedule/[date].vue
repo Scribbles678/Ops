@@ -9,13 +9,11 @@
         :help="kpiHelp"
         :actions="newActions"
         :view="view"
-        :colors="colors"
         :can-take-attendance="canTakeAttendance"
         @attendance="openAttendance()"
         @go="goToDate"
         @save="saveSchedule()"
         @view="setView"
-        @colors="setColors"
       />
       <!-- Header -->
       <div v-else class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -339,7 +337,7 @@
             :read-only="viewOnly"
             :count="headcount"
             :attendance-note="attendanceNote"
-            :look="newLook ? colors : undefined"
+            :new-look="newLook"
             @add-assignment="handleAddAssignment"
             @addPTO="openPTOModal"
             @addShiftSwap="openShiftSwapModal"
@@ -703,7 +701,8 @@ import ShiftGroupedSchedule from '~/components/schedule/ShiftGroupedSchedule.vue
 import { toLocalISO, addDays } from '~/utils/localDate'
 import { describePto, formatTimeOfDay, MINUTES_IN_DAY, ptoTypeLabel, ptoTimeLabel } from '~/utils/ptoDisplay'
 import { downloadCsv } from '~/utils/csv'
-import { absencesOf, dayHeadcount } from '~/utils/dayHeadcount'
+import { absencesOf, dayHeadcount, presenceAt } from '~/utils/dayHeadcount'
+import { siteMinutes } from '~/utils/attendance'
 import { jobCoverage } from '~/utils/jobCoverage'
 import { canLead, canManageTeam } from '~/utils/roles'
 
@@ -1212,7 +1211,10 @@ const attendanceNote = computed(() => {
   const out: Record<string, string> = {}
   for (const c of attendance.checks.value) {
     if (c.kind !== 'shift' || !c.shift_id) continue
-    const ids = new Set(headcount.value.here.filter((p) => p.shiftId === c.shift_id).map((p) => p.id))
+    // As the attendance window counts: today, someone never marked who has gone for the day isn't waited for.
+    const now = siteMinutes(Date.now(), user.value?.team_timezone), marked = new Set(c.marks.map((m) => m.employee_id))
+    const ids = new Set(headcount.value.here.filter((p) => p.shiftId === c.shift_id
+      && (marked.has(p.id) || scheduleDate.value !== todayISO.value || presenceAt(shiftForEmployee(p.id), absencesOf(ptoByEmployeeId.value[p.id]), now) !== 'gone')).map((p) => p.id))
     out[c.shift_id] = `${c.marks.filter((m) => m.here_at && ids.has(m.employee_id)).length} of ${ids.size} here`
   }
   return out
@@ -1305,18 +1307,10 @@ const kpiHelp = computed(() => [
     : 'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the usual hours set for it in Team Setup.',
 ])
 
-// --- The new look: its views, its colors and what it says beside Save -----------------------------
+// --- The new look: its views and what it says beside Save -----------------------------------------
 const { targets: staffingTargets, error: targetsError, fetchTargets } = useStaffingTargets()
 const view = computed<'people' | 'jobs'>(() => (route.query.view === 'jobs' ? 'jobs' : 'people'))
 const setView = (to: string) => navigateTo({ path: route.path, query: to === 'jobs' ? { view: 'jobs' } : {} }, { replace: true })
-/** Each person's own pick, remembered on this device. */
-const colorsKey = `schedule:colors:${user.value?.id ?? ''}`
-const savedColors = (): string | null => { try { return localStorage.getItem(colorsKey) } catch { return null } }
-const colors = ref<'bright' | 'soft'>(newLook && savedColors() === 'soft' ? 'soft' : 'bright')
-const setColors = (to: 'bright' | 'soft') => {
-  colors.value = to
-  try { localStorage.setItem(colorsKey, to) } catch { /* not remembered, still works */ }
-}
 const coverage = computed(() => jobCoverage({
   employees: employees.value, jobFunctions: jobFunctions.value, shifts: scheduleData.value,
   staffingTargets: staffingTargets.value, slots: scheduleAssignmentsData.value, timeOff: ptoByEmployeeId.value,

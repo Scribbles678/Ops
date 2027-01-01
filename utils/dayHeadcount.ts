@@ -98,14 +98,34 @@ export function dayHeadcount(day: {
 const SLOT = 15
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 
-/** Inside their shift at this minute, and not off then: who a fire drill has to find. */
-export function inBuilding(shift: any, absences: PtoDescription[], nowMin: number): boolean {
-  if (!shift?.start_time || !shift?.end_time) return false
-  const start = minutes(shift.start_time)
-  let end = minutes(shift.end_time)
-  let now = nowMin
-  if (end <= start) { end += 1440; if (now < start) now += 1440 }
-  return now >= start && now < end && !absences.some((d) => d.startMin <= nowMin && nowMin < d.endMin)
+/**
+ * Where someone should be at this minute of the day, from their shift (a swap already in it)
+ * and their time off. `in`: here. `before`: their shift hasn't started. `out`: off now and due
+ * back or due in later today. `gone`: done for the day, because the shift is over or they
+ * left early.
+ */
+export type Presence = 'in' | 'before' | 'out' | 'gone'
+export function presenceAt(shift: any, absences: PtoDescription[], nowMin: number): Presence {
+  if (!shift?.start_time || !shift?.end_time) return 'gone'
+  const start = minutes(shift.start_time), end = minutes(shift.end_time)
+  const overnight = end <= start
+  // Between the end and the start of a night shift, it's the coming one that counts.
+  if (overnight ? nowMin >= end && nowMin < start : nowMin < start) return 'before'
+  if (!overnight && nowMin >= end) return 'gone'
+  let back = nowMin
+  for (let a; (a = absences.find((d) => d.startMin <= back && back < d.endMin));) back = a.endMin
+  if (back === nowMin) return 'in'
+  return back >= (overnight ? 1440 : end) ? 'gone' : 'out'
+}
+/** Inside their shift at this minute, and not off then. */
+export const inBuilding = (shift: any, absences: PtoDescription[], nowMin: number): boolean => presenceAt(shift, absences, nowMin) === 'in'
+
+/** "Lunch" or "Break", and when it ends, if the shift is on one at this minute. */
+export function pauseAt(shift: any, min: number): { name: string; until: number } | null {
+  for (const [name, from, to] of [['Lunch', shift?.lunch_start, shift?.lunch_end], ['Break', shift?.break_1_start, shift?.break_1_end], ['Break', shift?.break_2_start, shift?.break_2_end]]) {
+    if (from && to && minutes(from) <= min && min < minutes(to)) return { name, until: minutes(to) }
+  }
+  return null
 }
 
 /** What someone is on at a minute of the day, from the grid's slots: "Conveyor until 2:45 PM" needs both. */

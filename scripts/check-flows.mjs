@@ -592,9 +592,6 @@ const newSchedulePage = async () => {
   await save()
   say('new schedule: Remove takes the one that was pressed', day() === 'p1 j1 08:00-10:00, p2 j2 13:00-15:00', day())
 
-  await press(/^Soft$/)
-  await page.reload({ waitUntil: 'networkidle' })
-  say('new schedule: the colors are remembered', await comesTrue(async () => (await page.getByRole('button', { name: 'Soft', exact: true }).getAttribute('aria-pressed')) === 'true'))
   await press(/^By job$/)
   await page.getByText('1 of 2').first().waitFor({ timeout: 5000 })
   say('new schedule: By job says where a target is not met', (await page.getByText(/ of 2$/).count()) === 1)
@@ -603,45 +600,56 @@ const newSchedulePage = async () => {
   say('new schedule: another day stays on By job', true)
 }
 
-/** Take attendance, on made-up answers: one button, which shift, then one person at a time. */
+/** Take attendance at 2:25 PM on a made-up day: one button, which shift, and only the people who should be here then. */
 const takeAttendance = async () => {
   const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
-  const today = new Date().toLocaleDateString('en-CA')
-  // The second shift is always running, whatever time the check runs; the first never has just started.
-  const shifts = [['s1', 'Early', '00:00:00', '00:15:00'], ['s2', 'Long', '00:00:00', '23:59:00']].map(([id, name, start_time, end_time]) => ({ id, name, start_time, end_time, is_active: true }))
-  const people = [['p1', 'Ann', 's1'], ['p2', 'Bo', 's2'], ['p3', 'Cy', 's2']].map(([id, first_name, shift_id]) => ({ id, first_name, last_name: 'Able', shift_id, is_active: true }))
+  const now = '2030-01-07T20:25:00.000Z', today = '2030-01-07' // a Monday, 2:25 PM where the team is
+  await page.clock.setFixedTime(now)
+  const shifts = [['s7', '7AM', '07:00:00', '15:30:00'], ['s6', '6AM', '06:00:00', '14:00:00'], ['s12', '12pm', '12:00:00', '20:30:00'], ['s4', '4pm', '16:00:00', '20:30:00']].map(([id, name, start_time, end_time]) => ({ id, name, start_time, end_time, is_active: true }))
+  const people = [['Ann', 's7'], ['Bo', 's7'], ['Cy', 's7'], ['Di', 's7'], ['Ed', 's7'], ['Flo', 's12'], ['Gus', 's12'], ['Hal', 's6'], ['Ivy', 's4'], ['Joy', 's4']].map(([id, shift_id]) => ({ id, first_name: id, last_name: 'Able', shift_id, is_active: true }))
+  const off = (employee_id, pto_type, start_time = null, end_time = null) => ({ id: `o-${employee_id}`, employee_id, pto_date: today, pto_type, start_time, end_time })
+  const answers = {
+    '/api/employees': people, '/api/shifts': shifts,
+    // Bo left at noon, Cy is back at 3, Di called in, Flo comes at 3. Ed swapped to 4pm, Joy to 7AM.
+    [`/api/pto/${today}`]: [off('Bo', 'leave_early', '12:00:00'), off('Cy', 'partial', '13:00:00', '15:00:00'), off('Di', 'call_in'), off('Flo', 'arrive_late', '00:00:00', '15:00:00')],
+    [`/api/shift-swaps/${today}`]: [{ id: 'w1', employee_id: 'Ed', swap_date: today, original_shift_id: 's7', swapped_shift_id: 's4' }, { id: 'w2', employee_id: 'Joy', swap_date: today, original_shift_id: 's4', swapped_shift_id: 's7' }],
+  }
   const checks = [], sent = []
   await page.route((url) => /^\/api\/(employees|job-functions|shifts|staffing-targets|schedule|pto|shift-swaps|preferred-assignments|target-hours|attendance)(\/|$)/.test(url.pathname), (route) => {
     const { pathname } = new URL(route.request().url())
-    if (route.request().method() === 'GET') return route.fulfill({ json: pathname === '/api/employees' ? people : pathname === '/api/shifts' ? shifts : pathname === `/api/attendance/${today}` ? checks : [] })
+    if (route.request().method() === 'GET') return route.fulfill({ json: pathname === `/api/attendance/${today}` ? checks : answers[pathname] ?? [] })
     const body = JSON.parse(route.request().postData())
     sent.push(body)
     const id = body.check_id ?? `c-${body.shift_id}`
     let c = checks.find((x) => x.id === id)
-    if (!c) checks.push((c = { id, kind: body.kind, shift_id: body.shift_id ?? null, shift_name: null, shift_start: null, started_at: new Date().toISOString(), started_by_name: null, marks: [] }))
-    for (const m of body.marks) c.marks = [...c.marks.filter((x) => x.employee_id !== m.employee_id), { employee_id: m.employee_id, here_at: m.state === 'here' ? new Date().toISOString() : null, not_here_at: m.state === 'here' ? null : new Date().toISOString() }]
+    if (!c) checks.push((c = { id, kind: body.kind, shift_id: body.shift_id ?? null, shift_name: null, shift_start: null, started_at: now, started_by_name: null, marks: [] }))
+    for (const m of body.marks) c.marks = [...c.marks.filter((x) => x.employee_id !== m.employee_id), { employee_id: m.employee_id, here_at: m.state === 'here' ? now : null, not_here_at: m.state === 'here' ? null : now }]
     return route.fulfill({ json: c })
   })
   const dialog = page.getByRole('dialog')
   const press = (name) => dialog.getByRole('button', { name, exact: true }).click()
+  const asked = async () => (await dialog.getByRole('button', { name: /^Not here: / }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label').split(', ')[1]))).sort().join()
   for (const path of ['schedule', 'schedule-new']) {
     await page.goto(`${BASE}/${path}/${today}`, { waitUntil: 'networkidle' })
     say(`attendance: /${path} has one button for it`, await comesTrue(async () => (await page.getByRole('button', { name: /attendance|roll call/i }).count()) === 1))
   }
   await page.getByRole('button', { name: 'Take attendance' }).click()
-  const choices = await dialog.getByRole('button', { name: /person|people/ }).allInnerTexts()
-  say('attendance: it asks which shift, All last', choices.length === 3 && /^Early/.test(choices[0]) && /^Long/.test(choices[1]) && /^All/.test(choices[2]), choices.map((c) => c.split('\n')[0]).join(', '))
-  await press(/^Long/)
-  say('attendance: nobody can be marked all at once', !(await dialog.getByRole('button', { name: /are here/ }).count()) && (await dialog.getByRole('button', { name: /^Here:/ }).count()) === 2)
-  await press('Here: Able, Bo')
-  await press('Not here: Able, Cy')
+  const choices = (await dialog.getByRole('button').allInnerTexts()).slice(0, -1).map((t) => t.replace(/\s*\n\s*/g, ' | '))
+  say('attendance: every shift and All, with who should be here at this minute', choices.join('; ') === '6AM | 6 AM to 2 PM | Over; 7AM | 7 AM to 3:30 PM, 3 people; 12pm | 12 to 8:30 PM, 2 people; 4pm | 4 to 8:30 PM, 2 people | Not started; All | Everyone on shift right now, 3 people', choices.join('; '))
+  await press(/^7AM/)
+  say('attendance: a shift leaves out who left, who called in and who swapped away', (await asked()) === 'Ann,Joy', await asked())
+  say('attendance: and says who is due back and who has gone', await dialog.getByText('Approved, due 3:00 PM').isVisible() && await dialog.getByText('Gone for the day, not asked about: 1').isVisible())
+  say('attendance: nobody can be marked all at once', !(await dialog.getByRole('button', { name: /are here/ }).count()))
+  await press('Here: Able, Ann')
+  await press('Not here: Able, Joy')
   await comesTrue(() => sent.flatMap((b) => b.marks).length === 2)
-  say('attendance: each press is saved, for that shift', sent.every((b) => b.kind === 'shift' && b.shift_id === 's2') && sent.flatMap((b) => b.marks.map((m) => `${m.employee_id} ${m.state}`)).sort().join() === 'p2 here,p3 not_here', JSON.stringify(sent).slice(0, 200))
+  say('attendance: each press is saved, for that shift', sent.every((b) => b.kind === 'shift' && b.shift_id === 's7') && sent.flatMap((b) => b.marks.map((m) => `${m.employee_id} ${m.state}`)).sort().join() === 'Ann here,Joy not_here', JSON.stringify(sent).slice(0, 200))
   await press('Back to shifts')
-  say('attendance: back at the shifts, it says what was taken', await comesTrue(async () => /1 of 2 here/.test(await dialog.getByRole('button', { name: /^Long/ }).innerText())))
+  say('attendance: back at the shifts, it says what was taken', await comesTrue(async () => /1 of 3 here/.test(await dialog.getByRole('button', { name: /^7AM/ }).innerText())))
   sent.length = 0
   await press(/^All/)
-  await press('Here: Able, Bo')
+  say('attendance: All is who is on shift at this minute', (await asked()) === 'Ann,Gus,Joy', await asked())
+  await press('Here: Able, Ann')
   await comesTrue(() => sent.length === 1)
   say('attendance: All is a roll call of its own, never a stand-up', sent[0]?.kind === 'roll_call' && !!sent[0].check_id)
   await press('Done')
