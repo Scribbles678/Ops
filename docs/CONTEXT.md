@@ -77,6 +77,7 @@ scheduling-app-v2/
 ├── plugins/
 │   └── session.client.ts      # Any API 401 → "session ended" modal; reloads other tabs
 │                              #   when someone else signs in/out or the team changes
+├── error.vue                  # A page that isn't there, or a fault that stopped the whole page
 ├── components/
 │   ├── SessionEndedModal.vue  # "Your session ended — sign in again" over the current page
 │   ├── SitePill.vue           # The site being worked in, beside Logout on the home page; a

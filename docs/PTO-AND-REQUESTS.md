@@ -361,7 +361,8 @@ silently removes a working person from the board. There is no CHECK constraint o
 
 Staff have no logins; they use the kiosk. The request modal (`components/
 schedule-requests/RequestFormModal.vue`, mounted on `/display` and on the PTO
-calendar) has two tabs: **New request** and **Check my requests**. The second asks
+calendar) closes only by a button or Escape, so a tap beside it loses nothing typed, and
+opens on the first day that can still be asked for. It has two sides: **New request** and **Check my requests**. The second asks
 for the employee's **UPI** — a numeric identifier kept on `employees.upi`
 (migration 020, digits only, unique per team, set in Team Setup → Employees &
 Training → Add/Edit) — and shows that person's requests: upcoming plus the last

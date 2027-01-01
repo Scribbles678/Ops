@@ -351,237 +351,130 @@
           />
         </div>
       </div>
-
-      <!-- PTO Modal -->
-      <div v-if="showPTOModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
-          <h3 class="text-xl font-bold mb-4">Add Absence</h3>
-          <div class="space-y-3">
-            <div v-if="resolvedPtoRecord" class="p-3 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-800">
-              Absence already exists for this employee on {{ formatDate(scheduleDate) }}.
-              Update the details below or use Cancel PTO if they are working.
-            </div>
-            <div v-if="ptoModalCallIn" class="p-3 bg-orange-50 border border-orange-200 rounded-md text-sm text-orange-800">
-              Marked as called in that day. A call-in already covers the whole day, so other
-              time off can't be added — use CI on their row to change or remove the call-in.
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
-              <input v-model="ptoForm.pto_date" type="date" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
-            </div>
-            <div class="flex items-center gap-2">
-              <input id="full_day" v-model="ptoForm.full_day" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded" />
-              <label for="full_day" class="text-sm text-gray-700">Full day</label>
-            </div>
-            <div class="grid grid-cols-2 gap-3" v-if="!ptoForm.full_day">
-              <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Start</label>
-                <input v-model="ptoForm.start_time" type="time" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">End</label>
-                <input v-model="ptoForm.end_time" type="time" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
-              </div>
-            </div>
-            <!-- Planned or unplanned (pto_days.is_unplanned, migration 037) — Site Metrics.
-                 A day off an approved request created was asked for ahead: planned. -->
-            <fieldset v-if="!resolvedPtoRecord?.from_request" class="rounded-md border border-gray-200 px-3 py-2">
-              <legend class="px-1 text-sm font-medium text-gray-700">Was this arranged ahead?</legend>
-              <label class="flex items-start gap-2 py-1.5 cursor-pointer">
-                <input v-model="ptoForm.is_unplanned" type="radio" :value="false" class="mt-0.5 h-4 w-4" />
-                <span>
-                  <span class="block text-sm font-medium text-gray-800">Planned</span>
-                  <span class="block text-xs text-gray-500">Agreed before the day, e.g. asked a lead in person</span>
-                </span>
-              </label>
-              <label class="flex items-start gap-2 py-1.5 cursor-pointer">
-                <input v-model="ptoForm.is_unplanned" type="radio" :value="true" class="mt-0.5 h-4 w-4" />
-                <span>
-                  <span class="block text-sm font-medium text-gray-800">Unplanned</span>
-                  <span class="block text-xs text-gray-500">Same day with no notice: went home sick, came in late</span>
-                </span>
-              </label>
-            </fieldset>
-            <p v-else class="text-xs text-gray-500">
-              {{ resolvedPtoRecord.from_request_unplanned
-                ? 'Asked for through the request form on the day itself, so it counts as unplanned.'
-                : 'Asked for ahead through the request form, so it counts as planned.' }}
-            </p>
-            <!-- Protected sick time is for employees: hidden for a contractor, unless this
-                 entry already has it (so it can be taken off). -->
-            <label v-if="!isContractor(ptoForm.employee_id) || resolvedPtoRecord?.is_protected_sick" class="flex items-start gap-2 cursor-pointer">
-              <input v-model="ptoForm.is_protected_sick" type="checkbox" class="mt-0.5 h-4 w-4" />
-              <span>
-                <span class="block text-sm font-medium text-gray-800">Protected sick time</span>
-                <span class="block text-xs text-gray-500">They're using their protected sick time for this.</span>
-              </span>
-            </label>
-            <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
-              <button
-                v-if="resolvedPtoRecord"
-                type="button"
-                @click="deleteCurrentPTO"
-                class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 mr-auto"
-              >
-                Cancel PTO
-              </button>
-              <button type="button" @click="closePTOModal" class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">
-                Close
-              </button>
-              <button type="button" @click="savePTO" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-                Save PTO
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Call-In Modal -->
-      <div v-if="showCallInModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
-          <h3 class="text-xl font-bold mb-4">Mark as Call-In</h3>
-          <div class="space-y-3">
-            <div v-if="resolvedCallInRecord" class="p-3 bg-orange-50 border border-orange-200 rounded-md text-sm text-orange-800">
-              This employee is already marked as called in on {{ formatDate(scheduleDate) }}.
-              Update the note below or use Remove Call-In to clear.
-            </div>
-            <div v-if="callInReplaces.length" class="p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-900">
-              A call-in covers the whole day, so it replaces the time off they already have:
-              <strong>{{ callInReplaces.join('; ') }}</strong>.
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
-              <input v-model="callInForm.pto_date" type="date" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>
-              <input v-model="callInForm.notes" type="text" placeholder="e.g. sick, family emergency" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
-            </div>
-            <!-- Migration 037. A call-in is always an unplanned absence; this marks it as protected
-                 sick time — employees only (shown for a contractor only if it's already set). -->
-            <label v-if="!isContractor(callInForm.employee_id) || resolvedCallInRecord?.is_protected_sick" class="flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 cursor-pointer">
-              <input v-model="callInForm.is_protected_sick" type="checkbox" class="mt-0.5 h-4 w-4" />
-              <span>
-                <span class="block text-sm font-medium text-gray-800">Protected sick time</span>
-                <span class="block text-xs text-gray-500">Still counted as an unplanned absence. Their record shows the day as protected sick time.</span>
-              </span>
-            </label>
-            <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
-              <button
-                v-if="resolvedCallInRecord"
-                type="button"
-                @click="deleteCurrentCallIn"
-                class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 mr-auto"
-              >
-                Remove Call-In
-              </button>
-              <button type="button" @click="closeCallInModal" class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">
-                Close
-              </button>
-              <button type="button" @click="saveCallIn" class="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700">
-                Save Call-In
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Notification Modal — above the other popups (z-60), so an error raised
-           while one is open (e.g. a failed shift swap) isn't hidden behind it. -->
-      <div v-if="showNotificationModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
-        <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-xl font-bold text-gray-800">{{ notificationType === 'success' ? '✅ Success' : '❌ Error' }}</h3>
-            <button @click="closeNotificationModal" class="text-gray-400 hover:text-gray-600">
-              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-          <div :class="notificationType === 'success' ? 'bg-green-50 border border-green-200 rounded-lg p-4 mb-4' : 'bg-red-50 border border-red-200 rounded-lg p-4 mb-4'">
-            <p :class="notificationType === 'success' ? 'text-green-800' : 'text-red-800'" class="text-sm">{{ notificationMessage }}</p>
-          </div>
-          <div class="flex justify-end">
-            <button
-              @click="closeNotificationModal"
-              :class="notificationType === 'success' ? 'px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium' : 'px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium'"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Shift Swap Modal -->
-      <div v-if="showShiftSwapModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
-          <h3 class="text-xl font-bold mb-4">Shift Swap</h3>
-          <div class="space-y-3">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Employee</label>
-              <input 
-                :value="selectedSwapEmployee ? `${selectedSwapEmployee.first_name} ${selectedSwapEmployee.last_name}` : ''" 
-                type="text" 
-                disabled
-                class="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100" 
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
-              <input v-model="shiftSwapForm.swap_date" type="date" class="w-full px-3 py-2 border border-gray-300 rounded-md" />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Original Shift</label>
-              <input 
-                :value="getShiftName(shiftSwapForm.original_shift_id)" 
-                type="text" 
-                disabled
-                class="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100" 
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Swap To Shift</label>
-              <select v-model="shiftSwapForm.swapped_shift_id" class="w-full px-3 py-2 border border-gray-300 rounded-md">
-                <option value="">Select a shift...</option>
-                <option 
-                  v-for="shift in scheduleData" 
-                  :key="shift.id" 
-                  :value="shift.id"
-                  :disabled="shift.id === shiftSwapForm.original_shift_id"
-                >
-                  {{ shift.name }}
-                </option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>
-              <textarea v-model="shiftSwapForm.notes" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-md"></textarea>
-            </div>
-            <div v-if="swapEmployeeHasAssignments" class="p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800">
-              They already have assignments today. Changing or removing their swap clears those,
-              so you can assign them on the right shift afterwards.
-            </div>
-            <div class="flex justify-end gap-2 pt-2">
-              <button @click="closeShiftSwapModal" class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button 
-                v-if="existingShiftSwap"
-                @click="deleteShiftSwap" 
-                class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-              >
-                Remove Swap
-              </button>
-              <button 
-                @click="saveShiftSwap" 
-                :disabled="!shiftSwapForm.swapped_shift_id"
-                class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {{ existingShiftSwap ? 'Update Swap' : 'Save Swap' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
+
+    <UiModal v-if="showPTOModal" :busy="windowBusy" :title="`Time off: ${nameOf(ptoForm.employee_id)}`" @close="closePTOModal">
+      <form id="pto-form" class="space-y-3" @submit.prevent="once(savePTO)">
+        <p v-if="resolvedPtoRecord" class="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          They already have time off on {{ formatDate(scheduleDate) }}. Change it here, or cancel it if they're working.
+        </p>
+        <p v-if="ptoModalCallIn" class="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+          Marked as called in that day. A call-in covers the whole day, so other time off can't be
+          added. Use CI on their row to change or remove the call-in.
+        </p>
+        <div>
+          <label for="pto-date" class="field-label">Date</label>
+          <input id="pto-date" v-model="ptoForm.pto_date" type="date" class="field" />
+        </div>
+        <UiCheck v-model="ptoForm.full_day" label="Full day" />
+        <div v-if="!ptoForm.full_day" class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="pto-start" class="field-label">Off from</label>
+            <input id="pto-start" v-model="ptoForm.start_time" type="time" class="field" />
+          </div>
+          <div>
+            <label for="pto-end" class="field-label">Until</label>
+            <input id="pto-end" v-model="ptoForm.end_time" type="time" class="field" />
+          </div>
+        </div>
+        <!-- Planned or unplanned (pto_days.is_unplanned, migration 037) — Site Metrics.
+             A day off an approved request created was asked for ahead: planned. -->
+        <fieldset v-if="!resolvedPtoRecord?.from_request">
+          <legend class="field-label !mb-0">Was this arranged ahead?</legend>
+          <UiCheck v-model="ptoForm.is_unplanned" type="radio" name="pto-planned" :value="false" label="Planned" hint="Agreed before the day, e.g. asked a lead in person" />
+          <UiCheck v-model="ptoForm.is_unplanned" type="radio" name="pto-planned" :value="true" label="Unplanned" hint="Same day with no notice: went home sick, came in late" />
+        </fieldset>
+        <p v-else class="text-[13px] text-gray-600">
+          {{ resolvedPtoRecord.from_request_unplanned
+            ? 'Asked for through the request form on the day itself, so it counts as unplanned.'
+            : 'Asked for ahead through the request form, so it counts as planned.' }}
+        </p>
+        <!-- Protected sick time is for employees: hidden for a contractor, unless this
+             entry already has it (so it can be taken off). -->
+        <UiCheck
+          v-if="!isContractor(ptoForm.employee_id) || resolvedPtoRecord?.is_protected_sick"
+          v-model="ptoForm.is_protected_sick"
+          label="Protected sick time"
+          hint="They're using their protected sick time for this."
+        />
+      </form>
+      <template #footer>
+        <button v-if="resolvedPtoRecord" type="button" class="btn-danger mr-auto" :disabled="windowBusy" @click="once(deleteCurrentPTO)">Cancel time off</button>
+        <button type="button" class="btn-line" @click="closePTOModal">Close</button>
+        <button type="submit" form="pto-form" class="btn-main" :disabled="windowBusy">Save</button>
+      </template>
+    </UiModal>
+
+    <UiModal v-if="showCallInModal" :busy="windowBusy" :title="`Call-in: ${nameOf(callInForm.employee_id)}`" @close="closeCallInModal">
+      <form id="call-in-form" class="space-y-3" @submit.prevent="once(saveCallIn)">
+        <p v-if="resolvedCallInRecord" class="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+          Already marked as called in on {{ formatDate(scheduleDate) }}.
+        </p>
+        <p v-if="callInReplaces.length" class="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+          A call-in covers the whole day, so it replaces the time off they already have:
+          <strong>{{ callInReplaces.join('; ') }}</strong>.
+        </p>
+        <div>
+          <label for="call-in-date" class="field-label">Date</label>
+          <input id="call-in-date" v-model="callInForm.pto_date" type="date" class="field" />
+        </div>
+        <div>
+          <label for="call-in-note" class="field-label">Note (optional)</label>
+          <input id="call-in-note" v-model="callInForm.notes" type="text" class="field" />
+        </div>
+        <!-- Migration 037. A call-in is always an unplanned absence; this marks it as protected
+             sick time — employees only (shown for a contractor only if it's already set). -->
+        <UiCheck
+          v-if="!isContractor(callInForm.employee_id) || resolvedCallInRecord?.is_protected_sick"
+          v-model="callInForm.is_protected_sick"
+          label="Protected sick time"
+          hint="Still counts as unplanned. Their record shows the day as protected sick time."
+        />
+      </form>
+      <template #footer>
+        <button v-if="resolvedCallInRecord" type="button" class="btn-danger mr-auto" :disabled="windowBusy" @click="once(deleteCurrentCallIn)">Remove call-in</button>
+        <button type="button" class="btn-line" @click="closeCallInModal">Close</button>
+        <button type="submit" form="call-in-form" class="btn-main" :disabled="windowBusy">Save</button>
+      </template>
+    </UiModal>
+
+    <UiModal v-if="showShiftSwapModal" :busy="windowBusy" title="Shift swap" @close="closeShiftSwapModal">
+      <form id="swap-form" class="space-y-3" @submit.prevent="once(saveShiftSwap)">
+        <p class="text-sm text-gray-900">
+          <b>{{ selectedSwapEmployee ? `${selectedSwapEmployee.first_name} ${selectedSwapEmployee.last_name}` : '' }}</b>, usually on {{ getShiftName(shiftSwapForm.original_shift_id) }}
+        </p>
+        <div>
+          <label for="swap-date" class="field-label">Date</label>
+          <input id="swap-date" v-model="shiftSwapForm.swap_date" type="date" class="field" />
+        </div>
+        <div>
+          <label for="swap-shift" class="field-label">Works instead</label>
+          <select id="swap-shift" v-model="shiftSwapForm.swapped_shift_id" class="field">
+            <option value="">Pick a shift</option>
+            <option v-for="shift in scheduleData" :key="shift.id" :value="shift.id" :disabled="shift.id === shiftSwapForm.original_shift_id">{{ shift.name }}</option>
+          </select>
+        </div>
+        <div>
+          <label for="swap-note" class="field-label">Note (optional)</label>
+          <textarea id="swap-note" v-model="shiftSwapForm.notes" rows="2" class="field"></textarea>
+        </div>
+        <p v-if="swapEmployeeHasAssignments" class="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+          They already have jobs today. Changing or removing their swap clears those, so you can
+          put them on the right shift afterwards.
+        </p>
+      </form>
+      <template #footer>
+        <button v-if="existingShiftSwap" type="button" class="btn-danger mr-auto" :disabled="windowBusy" @click="once(deleteShiftSwap)">Remove swap</button>
+        <button type="button" class="btn-line" @click="closeShiftSwapModal">Close</button>
+        <button type="submit" form="swap-form" class="btn-main" :disabled="windowBusy || !shiftSwapForm.swapped_shift_id">Save</button>
+      </template>
+    </UiModal>
+
+    <!-- Above the other windows, so an error raised while one is open isn't hidden behind it. -->
+    <UiModal v-if="showNotificationModal" :title="notificationType === 'success' ? 'Done' : 'That didn\'t work'" layer="top" @close="closeNotificationModal">
+      <p class="text-sm text-gray-900" :role="notificationType === 'error' ? 'alert' : 'status'">{{ notificationMessage }}</p>
+      <template #footer><button type="button" data-autofocus class="btn-main" @click="closeNotificationModal">OK</button></template>
+    </UiModal>
 
     <ScheduleAttendanceWindow
       v-if="takingAttendance"
@@ -640,62 +533,29 @@
     />
 
     <!-- Export historical schedule -->
-    <div
-      v-if="showExportModal"
-      class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-      @click.self="showExportModal = false"
-    >
-      <div class="bg-white rounded-xl shadow-2xl max-w-md w-full">
-        <div class="p-6">
-          <div class="flex justify-between items-center mb-1">
-            <h2 class="text-xl font-bold text-gray-900">Export Schedule</h2>
-            <button @click="showExportModal = false" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
-          </div>
-          <p class="text-sm text-gray-500 mb-4">
-            Download any past or upcoming schedule as a CSV, one row per assignment.
-          </p>
-
-          <div class="grid grid-cols-2 gap-3 mb-3">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">From</label>
-              <input
-                v-model="exportFrom"
-                type="date"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">To</label>
-              <input
-                v-model="exportTo"
-                type="date"
-                :min="exportFrom"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-900"
-              />
-            </div>
-          </div>
-
-          <div class="flex flex-wrap gap-2 mb-4">
-            <button type="button" @click="setExportRange('day')" class="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-600 hover:bg-gray-50">This day</button>
-            <button type="button" @click="setExportRange('week')" class="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-600 hover:bg-gray-50">Last 7 days</button>
-            <button type="button" @click="setExportRange('month')" class="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-600 hover:bg-gray-50">Last 30 days</button>
-            <button type="button" @click="setExportRange('year')" class="px-2.5 py-1 text-xs rounded border border-gray-300 text-gray-600 hover:bg-gray-50">Last 12 months</button>
-          </div>
-
-          <div v-if="exportError" class="bg-red-50 border border-red-200 rounded-md p-3 mb-3">
-            <p class="text-sm text-red-600">{{ exportError }}</p>
-          </div>
-
-          <button
-            @click="downloadScheduleCsv"
-            :disabled="exporting || !exportFrom || !exportTo"
-            class="w-full px-4 py-2.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 font-medium"
-          >
-            {{ exporting ? 'Preparing...' : 'Download CSV' }}
-          </button>
+    <UiModal v-if="showExportModal" title="Download the schedule" :busy="exporting" @close="showExportModal = false">
+      <form id="export-form" class="space-y-3" @submit.prevent="downloadScheduleCsv">
+        <p class="text-sm text-gray-700">A CSV for Excel, one row per person and job.</p>
+        <div class="flex flex-wrap gap-2">
+          <button v-for="[key, label] in EXPORT_RANGES" :key="key" type="button" class="btn-line" @click="setExportRange(key)">{{ label }}</button>
         </div>
-      </div>
-    </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="export-from" class="field-label">From</label>
+            <input id="export-from" v-model="exportFrom" type="date" class="field" />
+          </div>
+          <div>
+            <label for="export-to" class="field-label">To</label>
+            <input id="export-to" v-model="exportTo" type="date" :min="exportFrom" class="field" />
+          </div>
+        </div>
+        <p v-if="exportError" role="alert" class="form-error">{{ exportError }}</p>
+      </form>
+      <template #footer>
+        <button type="button" class="btn-line" :disabled="exporting" @click="showExportModal = false">Cancel</button>
+        <button type="submit" form="export-form" class="btn-main" :disabled="exporting || !exportFrom || !exportTo">{{ exporting ? 'Preparing…' : 'Download' }}</button>
+      </template>
+    </UiModal>
   </div>
 </template>
 
@@ -772,6 +632,7 @@ const exportTo = ref('')
 const toDateStr = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+const EXPORT_RANGES = [['day', 'This day'], ['week', 'Last 7 days'], ['month', 'Last 30 days'], ['year', 'Last 12 months']] as const
 const setExportRange = (preset: 'day' | 'week' | 'month' | 'year') => {
   const end = scheduleDate.value || toDateStr(new Date())
   if (preset === 'day') {
@@ -1339,7 +1200,7 @@ const pausesOf = (employeeId: string) => {
 }
 const newActions = computed(() => [
   ...(firstLoadDone.value && !absencesFailed.value ? [{ label: 'Print', run: printDay }] : []),
-  { label: 'Export CSV', run: () => { showExportModal.value = true } },
+  { label: 'Download', run: () => { showExportModal.value = true } },
 ])
 const savedAt = ref('')
 const saveState = computed<{ text: string; kind: 'quiet' | 'act' | 'good' | 'bad' | 'busy' }>(() => {
@@ -1822,6 +1683,18 @@ const ptoFieldsFromForm = (prior: any) => {
     return { pto_type: 'arrive_late', start_time: '00:00:00', end_time: f.end_time + ':00' }
   }
   return { pto_type: 'partial', start_time: f.start_time + ':00', end_time: f.end_time + ':00' }
+}
+
+const nameOf = (id: string | null) => {
+  const e = employees.value?.find((p: any) => p.id === id) as any
+  return e ? `${e.first_name} ${e.last_name}` : ''
+}
+/** The time off, call-in and swap windows: a second press while the first is still saving does nothing. */
+const windowBusy = ref(false)
+const once = async (save: () => Promise<unknown>) => {
+  if (windowBusy.value) return
+  windowBusy.value = true
+  try { await save() } finally { windowBusy.value = false }
 }
 
 const savePTO = async () => {

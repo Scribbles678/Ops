@@ -19,7 +19,8 @@ thing to do is on screen without scrolling; everything else waits behind a click
 4. **One main button per screen or window** (`btn-main`). Everything else is `btn-line`.
    Red (`btn-danger`) only destroys or writes off. A link reads as a link (`link`).
 5. **Fingers:** 44 px tall on a phone, 36 px from 640 px. Text in boxes is 16 px on a phone
-   (iPhones zoom in on less). The classes do both.
+   (iPhones zoom in on less). A tablet is pressed with a finger too, so it keeps 44 px at any
+   width. The classes do all of it.
 6. **Few words.** One short line under a title at most. How something is worked out goes
    behind the ⓘ (`UiHelpButton`). No sentence that repeats what the screen already shows.
    The ⓘ is the only way this app explains something: the same icon, once, beside the title,
@@ -49,7 +50,8 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiStatTile` | a headline number; with `action` the whole tile opens what it counts | Overview |
 | `UiBadge` | a status in a word: `good` `act` `bad` `info` `none` | Orders |
 | `UiLoadState` | Loading… / why it failed + Try again | every read |
-| `UiModal`, `UiConfirmDialog` | windows. Never `alert()` or `confirm()` | |
+| `UiModal`, `UiConfirmDialog` | windows, every one of them. `size` is `sm` `md` `lg` `wide` `xl`; the buttons go in the `footer` slot. Never `alert()` or `confirm()`, never a window made by hand | the request form |
+| `UiCheck` | a tick box, or one of a few choices (`type="radio"`), the whole line pressed; `hint` is the line under it | Schedule's time-off window |
 | `UiNumberBox` | a number that saves on its own | Count, Setup |
 | `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
 | `PrintSheet` | a printed page: only its slot, letter landscape, `one-page` to shrink a near fit. Never says why someone is off | Schedule, PTO calendar |

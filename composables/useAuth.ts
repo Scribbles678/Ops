@@ -170,10 +170,12 @@ export const useAuth = () => {
   const switchTeam = (teamId: string) => {
     const here = new URL(window.location.href)
     const tab = here.searchParams.get('tab')
+    // One supply's page is the old site's: the new site hasn't got it, so go to its list.
+    const page = here.pathname.replace(/^(\/supplies)\/.+/, '$1')
     const form = document.createElement('form')
     form.method = 'POST'
     form.action = '/api/auth/switch-team'
-    for (const [name, value] of [['team_id', teamId], ['return_to', here.pathname + (tab ? `?tab=${encodeURIComponent(tab)}` : '')]]) {
+    for (const [name, value] of [['team_id', teamId], ['return_to', page + (tab ? `?tab=${encodeURIComponent(tab)}` : '')]]) {
       const input = document.createElement('input')
       input.type = 'hidden'
       input.name = name!

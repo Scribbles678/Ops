@@ -46,6 +46,10 @@
     @apply block w-full min-w-0 rounded-lg border border-gray-500 bg-white px-3 py-2 text-base text-gray-900 placeholder:text-gray-500 sm:text-sm;
     @apply min-h-[44px] focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-gray-100 sm:min-h-[36px] sm:py-1.5;
   }
+  /* A tablet, the wall one included, is wide but still pressed with a finger. */
+  @media (pointer: coarse) {
+    .btn-main, .btn-line, .btn-danger, .field { min-height: 44px; }
+  }
   .field-label { @apply mb-1 block text-sm font-medium text-gray-700; }
   .panel { @apply rounded-lg border border-gray-200 bg-white; }
   .form-error { @apply rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800; }
