@@ -18,7 +18,7 @@ const SLOT_MIN = 15
 
 /** `need` is null where nobody asks for anyone. */
 export interface JobHour { on: number; need: number | null; short: boolean }
-/** One stretch somebody is on the job. `job` is said only inside a group: "Meter 3". */
+/** One stretch somebody is on the job, in 15-minute slots of the day. `job` is said only inside a group: "Meter 3". */
 export interface JobStretch { id: string; name: string; job: string; from: number; to: number }
 export interface JobRow {
   id: string
@@ -28,10 +28,20 @@ export interface JobRow {
   /** "10 AM to 12 PM", for each stretch of short hours. */
   shortAt: string[]
   people: JobStretch[]
+  /** Meter 1, Meter 2…: who is on each, all day. Empty for every other job. */
+  stations: { name: string; blocks: StationBlock[] }[]
   /** "Meter 3, 9 to 10 AM": one numbered station with two people on it. */
   doubled: string[]
 }
-export interface JobCoverage { hours: string[]; rows: JobRow[] }
+export interface StationBlock { from: number; to: number; names: string[] }
+export interface JobCoverage {
+  hours: string[]
+  /** The slot `hours` starts at. */
+  start: number
+  rows: JobRow[]
+  /** Every job there is to look at, with a row this day or not. */
+  jobs: { id: string; name: string; color: string }[]
+}
 
 const span = (fromSlot: number, toSlot: number) => clockRange(fromSlot * SLOT_MIN, toSlot * SLOT_MIN)
 
@@ -47,6 +57,12 @@ function stretches(length: number, is: (i: number) => boolean): [number, number]
   return out
 }
 
+/** One station's day, cut wherever who is on it changes, so two people at once are one block with two names. */
+function stationBlocks(people: JobStretch[]): StationBlock[] {
+  const cuts = [...new Set(people.flatMap((p) => [p.from, p.to]))].sort((a, b) => a - b)
+  return cuts.slice(0, -1).map((from, i) => ({ from, to: cuts[i + 1]!, names: people.filter((p) => p.from <= from && from < p.to).map((p) => p.name) })).filter((b) => b.names.length)
+}
+
 export function jobCoverage(day: {
   employees: any[]
   jobFunctions: any[]
@@ -55,6 +71,8 @@ export function jobCoverage(day: {
   /** The grid: employee → "HH:MM" → { assignment }. */
   slots: Record<string, any>
   timeOff: Record<string, any[]>
+  /** Job id → its daily Target Hours. A job with some has a row even with nobody on it. */
+  targetHours?: Record<string, number>
 }): JobCoverage {
   const { functions } = prepare({
     employees: [], jobFunctions: day.jobFunctions, shifts: day.shifts, training: {},
@@ -62,7 +80,7 @@ export function jobCoverage(day: {
   })
   const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
   const timed = day.shifts.filter((s) => s?.start_time && s?.end_time)
-  if (!timed.length) return { hours: [], rows: [] }
+  if (!timed.length) return { hours: [], start: 0, rows: [], jobs: [] }
   const firstHour = Math.floor(Math.min(...timed.map((s) => minutes(s.start_time))) / 60)
   const lastHour = Math.ceil(Math.max(...timed.map((s) => minutes(s.end_time))) / 60)
   const counts = functions[0]?.mustCover
@@ -90,8 +108,9 @@ export function jobCoverage(day: {
     }
   }
 
-  const rows: JobRow[] = []
+  const rows: JobRow[] = [], jobs: JobCoverage['jobs'] = []
   for (const job of day.jobFunctions.filter((j) => rowOf(j) === j)) {
+    const name = job.is_active === false ? `${job.name} (inactive)` : job.name, color = job.color_code || '#9ca3af'
     const mine = people.filter((p) => p.row === job.id).sort((a, b) => a.from - b.from || a.name.localeCompare(b.name))
     const wanted = functions.filter((f) => f.id === job.id || rowOf(f).id === job.id)
     const need = (s: number) => wanted.reduce((sum, f) => sum + (f.demand[s] ?? 0), 0)
@@ -105,13 +124,19 @@ export function jobCoverage(day: {
       const at = Math.min(...(counted.length ? counted : asked).map(on)), wants = need(asked[0]!)
       hours.push({ on: at, need: wants, short: counted.length > 0 && at < wants })
     }
-    if (!mine.length && hours.every((h) => h.need === null)) continue
-    const numbered = [...new Set(mine.map((p) => p.job))].filter((name) => name !== job.name)
+    if (mine.length || job.is_active !== false) jobs.push({ id: job.id, name, color })
+    if (!mine.length && hours.every((h) => h.need === null) && !day.targetHours?.[job.id]) continue
+    const numbered = [...new Set(mine.map((p) => p.job))].filter((n) => n !== job.name)
+    const all = [...new Set([...day.jobFunctions.filter((j) => j !== job && j.is_active !== false && rowOf(j) === job).map((j) => j.name), ...numbered])]
+    const stationNames = all.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    // Somebody on plain "Meter", with no number, still has a line.
+    if (all.length && mine.some((p) => p.job === job.name)) stationNames.push(job.name)
     rows.push({
-      id: job.id, name: job.is_active === false ? `${job.name} (inactive)` : job.name, color: job.color_code || '#9ca3af', hours, people: mine,
+      id: job.id, name, color, hours, people: mine,
+      stations: stationNames.map((n) => ({ name: n, blocks: stationBlocks(mine.filter((p) => p.job === n)) })),
       shortAt: stretches(hours.length, (i) => hours[i]!.short).map(([a, b]) => span((firstHour + a) * SLOTS_PER_HOUR, (firstHour + b) * SLOTS_PER_HOUR)),
-      doubled: numbered.flatMap((name) => stretches(SLOTS_PER_DAY, (s) => mine.filter((p) => p.job === name && p.from <= s && s < p.to).length > 1).map(([a, b]) => `${name}, ${span(a, b)}`)),
+      doubled: numbered.flatMap((n) => stretches(SLOTS_PER_DAY, (s) => mine.filter((p) => p.job === n && p.from <= s && s < p.to).length > 1).map(([a, b]) => `${n}, ${span(a, b)}`)),
     })
   }
-  return { hours: Array.from({ length: lastHour - firstHour }, (_, i) => clockText((firstHour + i) * 60)), rows }
+  return { hours: Array.from({ length: lastHour - firstHour }, (_, i) => clockText((firstHour + i) * 60)), start: firstHour * SLOTS_PER_HOUR, rows, jobs }
 }

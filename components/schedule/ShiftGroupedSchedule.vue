@@ -5,6 +5,7 @@
       v-if="newLook"
       :sections="sections"
       :color-of="getJobFunctionColor"
+      :read-only="readOnly"
       @toggle="toggleShift"
       @assign="openFromTimeline"
       @time-off="emit('addPTO', $event)"

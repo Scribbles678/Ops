@@ -88,8 +88,8 @@ npm run dev
 | `/` | Home - navigation to all features |
 | `/login` | Login page |
 | `/schedule/tomorrow` | Create Schedule: build or copy a day and see it before saving; staffing targets and required assignments are tabs (`?tab=`) |
-| `/schedule/[date]` | View/edit schedule for a specific date |
-| `/schedule-new/[date]` | The same schedule in its new look, on trial |
+| `/schedule/[date]` | View/edit schedule for a specific date: by person, or by job (`?view=jobs`) |
+| `/schedule-old/[date]` | The same schedule in its old look, hidden: nothing links to it |
 | `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a target), job functions, shifts, target hours (`?tab=`) |
 | `/training` | Redirects to `/details?tab=employees` |
 | `/pto-calendar` | PTO calendar (week/month) + request approval workflow |

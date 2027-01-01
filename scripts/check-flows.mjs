@@ -358,7 +358,7 @@ const viewOnlyFromScratch = async () => {
   }
   say('view only: nothing to press or type in on any tab', !found.length, found.slice(0, 4).join('; '))
   say('view only: the pages ask for nothing they may not have', !refused.length, refused.slice(0, 3).join(' '))
-  for (const path of ['/', '/details', '/employee-overview', '/schedule/tomorrow', '/schedule-new/2030-01-07', '/pto-calendar', '/display']) {
+  for (const path of ['/', '/details', '/employee-overview', '/schedule/tomorrow', '/schedule/2030-01-07', '/schedule-old/2030-01-07', '/pto-calendar', '/display']) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' })
     const now = new URL(page.url()).pathname
     if (now !== '/supplies') say(`view only: ${path} goes back to Supplies`, false, now)
@@ -566,7 +566,7 @@ const newSchedulePage = async () => {
   const save = async () => { await page.getByRole('button', { name: /^(Save|Try again)$/ }).click(); await comesTrue(saidSo) }
   const windowButton = (name) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
 
-  await page.goto(`${BASE}/schedule-new/${DAY}`, { waitUntil: 'networkidle' })
+  await page.goto(`${BASE}/schedule/${DAY}`, { waitUntil: 'networkidle' })
   say('new schedule: opened, nothing to save', await comesTrue(() => page.getByText('All saved').isVisible()))
   await press(/^Ann Able: Pick, 8 AM to 12 PM/)
   await page.getByLabel('To', { exact: true }).fill('10:00')
@@ -595,9 +595,16 @@ const newSchedulePage = async () => {
   await press(/^By job$/)
   await page.getByText('1 of 2').first().waitFor({ timeout: 5000 })
   say('new schedule: By job says where a target is not met', (await page.getByText(/ of 2$/).count()) === 1)
+  const pick = page.getByRole('group', { name: 'Job' }).getByRole('button', { name: 'Pick' })
+  await pick.click()
+  const line = page.locator('.panel > div').filter({ hasText: 'Able, Ann' })
+  say('new schedule: one job shows who is on it, when, and their lunch', await comesTrue(async () => (await line.innerText()).includes('8 to 10 AM')) && await line.getByText('Lunch, 12 to 12:30 PM').count() === 1, await line.innerText())
+  say('new schedule: and nobody who is on another job', !(await page.getByText('Baker, Bo').count()))
   await press(/^The day after$/)
-  await page.waitForURL(`**/schedule-new/${NEXT}?view=jobs`, { timeout: 10000 })
-  say('new schedule: another day stays on By job', true)
+  await page.waitForURL(`**/schedule/${NEXT}?view=jobs&job=j1`, { timeout: 10000 })
+  say('new schedule: another day stays on that job', await comesTrue(() => page.getByText('Nobody is on Pick this day.').isVisible()))
+  await page.goto(`${BASE}/schedule-new/${DAY}`, { waitUntil: 'networkidle' })
+  say('new schedule: the address it was tried out at still opens it', await comesTrue(() => page.getByText('All saved').isVisible()))
 }
 
 /** Take attendance at 2:25 PM on a made-up day: one button, which shift, and only the people who should be here then. */
@@ -629,7 +636,7 @@ const takeAttendance = async () => {
   const dialog = page.getByRole('dialog')
   const press = (name) => dialog.getByRole('button', { name, exact: true }).click()
   const asked = async () => (await dialog.getByRole('button', { name: /^Not here: / }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label').split(', ')[1]))).sort().join()
-  for (const path of ['schedule', 'schedule-new']) {
+  for (const path of ['schedule-old', 'schedule']) {
     await page.goto(`${BASE}/${path}/${today}`, { waitUntil: 'networkidle' })
     say(`attendance: /${path} has one button for it`, await comesTrue(async () => (await page.getByRole('button', { name: /attendance|roll call/i }).count()) === 1))
   }

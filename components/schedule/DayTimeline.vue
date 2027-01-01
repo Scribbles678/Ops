@@ -30,11 +30,12 @@
           </div>
         </div>
         <div v-for="r in s.rows" :key="r.person.id" class="border-t border-gray-200 px-3 pb-2 sm:px-4 lg:flex lg:items-center lg:py-1">
-          <button type="button" class="link !my-0 block min-w-0 truncate text-left text-sm font-semibold max-lg:!min-h-[36px] max-lg:w-full lg:w-[168px] lg:flex-none lg:pr-3" @click="picked = { person: r.person, section: s, row: r }">{{ r.person.last_name }}, {{ r.person.first_name }}</button>
+          <span v-if="readOnly" class="block min-w-0 truncate py-1.5 text-sm font-semibold text-gray-900 lg:w-[168px] lg:flex-none lg:py-0 lg:pr-3">{{ r.person.last_name }}, {{ r.person.first_name }}</span>
+          <button v-else type="button" class="link !my-0 block min-w-0 truncate text-left text-sm font-semibold max-lg:!min-h-[36px] max-lg:w-full lg:w-[168px] lg:flex-none lg:pr-3" @click="picked = { person: r.person, section: s, row: r }">{{ r.person.last_name }}, {{ r.person.first_name }}</button>
           <div class="relative h-11 min-w-0 flex-1 sm:h-9">
             <span v-for="p in s.pauses" :key="p.from" class="absolute inset-y-0 flex items-center justify-center overflow-hidden rounded bg-gray-200 text-xs text-gray-700" :style="place(p, s)"><span :class="p.label ? 'max-sm:hidden' : 'sr-only'">{{ p.label || 'Break' }}</span></span>
             <button
-              v-for="g in r.empty"
+              v-for="g in readOnly ? [] : r.empty"
               :key="`e${g.from}`"
               type="button"
               class="absolute inset-y-0 rounded-md border border-dashed border-gray-300 bg-white hover:border-blue-600 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
@@ -42,15 +43,18 @@
               :aria-label="`${r.person.first_name} ${r.person.last_name}: no job ${clockRange(s.start + g.from * 15, s.start + g.to * 15)}. Add one`"
               @click="addAt($event, r, g, s)"
             />
-            <button
+            <component
+              :is="readOnly ? 'span' : 'button'"
               v-for="b in r.jobs"
               :key="`j${b.from}`"
-              type="button"
-              class="absolute inset-y-0 overflow-hidden whitespace-nowrap rounded-md border px-1 text-left text-xs font-semibold hover:brightness-95 focus:outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 sm:px-2 sm:text-[13px]"
+              :type="readOnly ? undefined : 'button'"
+              class="absolute inset-y-0 overflow-hidden whitespace-nowrap rounded-md border px-1 text-left text-xs font-semibold focus:outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 sm:px-2 sm:text-[13px]"
+              :class="readOnly ? 'flex items-center' : 'hover:brightness-95'"
               :style="{ ...place(b, s), ...paint(b.label) }"
-              :aria-label="`${r.person.first_name} ${r.person.last_name}: ${b.label}, ${clockRange(s.start + b.from * 15, s.start + b.to * 15)}. Change it`"
-              @click="emit('assign', r.person, s.shift, b.from, b.to, true)"
-            >{{ b.label }}</button>
+              :aria-label="readOnly ? undefined : `${r.person.first_name} ${r.person.last_name}: ${b.label}, ${clockRange(s.start + b.from * 15, s.start + b.to * 15)}. Change it`"
+              :title="readOnly ? `${b.label}, ${clockRange(s.start + b.from * 15, s.start + b.to * 15)}` : undefined"
+              @click="!readOnly && emit('assign', r.person, s.shift, b.from, b.to, true)"
+            >{{ b.label }}<span v-if="readOnly" class="sr-only">, {{ clockRange(s.start + b.from * 15, s.start + b.to * 15) }}</span></component>
             <!-- Over the jobs and see-through: a job that clashes with their time off still shows, and can still be pressed. -->
             <span v-for="a in r.away" :key="`a${a.from}`" class="pointer-events-none absolute inset-y-0 flex items-center overflow-hidden rounded-md border border-dashed border-gray-500 bg-gray-100/80 px-2 text-xs text-gray-800 sm:text-[13px]" :style="place(a, s)"><span class="truncate rounded bg-gray-100 px-1">{{ a.label }}</span></span>
           </div>
@@ -102,7 +106,7 @@ export interface TimelineSection {
   rows: TimelineRow[]
 }
 
-const props = defineProps<{ sections: TimelineSection[]; colorOf: (job: string) => string }>()
+const props = defineProps<{ sections: TimelineSection[]; colorOf: (job: string) => string; /** View only: nothing to press. */ readOnly?: boolean }>()
 const emit = defineEmits<{
   toggle: [shift: any]
   /** `existing`: a job was pressed, not an empty stretch. */

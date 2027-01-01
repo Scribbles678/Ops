@@ -42,6 +42,8 @@ const PEOPLE = {
   admin: [flag('email', 'admin@example.com'), flag('password', 'admin123')],
 }
 const press = (name) => (p) => p.getByRole('button', { name }).locator('visible=true').first().click({ timeout: 5000 })
+/** By job on the Schedule page: the first job in the table. */
+const oneJob = (p) => p.locator('.panel button.link').first().click({ timeout: 5000 })
 /** Today as the browser has it: attendance is only for that day. */
 const TODAY = new Date().toLocaleDateString('en-CA')
 const DATE = flag('date', new Date().toISOString().slice(0, 10))
@@ -105,7 +107,7 @@ const SCREENS = [
   ['view only setup', 'viewer', '/supplies?tab=supplies&view=setup'], ['view only vendors', 'viewer', '/supplies?tab=supplies&view=vendors'],
   ['view only one supply', 'viewer', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
   ['view only reports', 'viewer', '/supplies?tab=reports'], ['view only site metrics', 'viewer', '/site-metrics'],
-  ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only outlook', 'engineer', '/staffing-outlook'],
+  ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only schedule, one job', 'engineer', `/schedule/${DATE}?view=jobs`, oneJob], ['view only outlook', 'engineer', '/staffing-outlook'],
   ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/Create user/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
   ['settings what each role can do', 'admin', '/settings?tab=users', press(/^What each role can do/)],
   ['home', 'admin', '/'], ['sign in', null, '/login'],
@@ -117,12 +119,10 @@ const SCREENS = [
   ['create schedule preview', 'admin', '/schedule/tomorrow', async (p) => { await p.getByRole('button', { name: 'Build schedule' }).click(); await p.getByText('Not saved yet').waitFor({ timeout: 15000 }); await p.getByRole('button', { name: 'Which jobs?' }).click({ timeout: 3000 }).catch(() => {}) }],
   ['targets', 'admin', '/schedule/tomorrow?tab=targets'], ['targets one job', 'admin', '/schedule/tomorrow?tab=targets', async (p) => { const job = p.locator('main button[aria-expanded], section button[aria-expanded]').first(); if (await job.isVisible()) await job.click() }],
   ['required assignments', 'admin', '/schedule/tomorrow?tab=required'], ['required assignments add', 'admin', '/schedule/tomorrow?tab=required', async (p) => { await press(/^Add$/)(p); await p.locator('#required-person').selectOption({ index: 1 }); await press(/^Use other times$/)(p) }],
-  ['schedule day', 'admin', `/schedule/${DATE}`],
-  // The new look, on trial (docs/SCHEDULE-PAGE.md).
-  ['new schedule day', 'admin', `/schedule-new/${DATE}`],
-  ['new schedule day, by job', 'admin', `/schedule-new/${DATE}?view=jobs`], ['new schedule day, one job', 'admin', `/schedule-new/${DATE}?view=jobs`, (p) => p.locator('.panel button.link').first().click()],
-  ['new schedule day, a job pressed', 'admin', `/schedule-new/${DATE}`, press(/Change it$/)], ['new schedule day, a person', 'admin', `/schedule-new/${DATE}`, press(/^Smith, /)],
-  ['attendance, which shift', 'admin', `/schedule-new/${TODAY}`, press(/^Take attendance$/)], ['attendance, a shift', 'admin', `/schedule-new/${TODAY}`, async (p) => { await press(/^Take attendance$/)(p); await p.getByRole('dialog').getByRole('button', { name: /^(?!Cancel)/ }).first().click() }],
+  ['schedule day', 'admin', `/schedule/${DATE}`], ['old schedule day', 'admin', `/schedule-old/${DATE}`],
+  ['schedule day, by job', 'admin', `/schedule/${DATE}?view=jobs`], ['schedule day, one job', 'admin', `/schedule/${DATE}?view=jobs`, oneJob],
+  ['schedule day, a job pressed', 'admin', `/schedule/${DATE}`, press(/Change it$/)], ['schedule day, a person', 'admin', `/schedule/${DATE}`, press(/^Smith, /)],
+  ['attendance, which shift', 'admin', `/schedule/${TODAY}`, press(/^Take attendance$/)], ['attendance, a shift', 'admin', `/schedule/${TODAY}`, async (p) => { await press(/^Take attendance$/)(p); await p.getByRole('dialog').getByRole('button', { name: /^(?!Cancel)/ }).first().click() }],
   ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['old targets address', 'admin', '/admin/business-rules'],
 ]
 
@@ -130,7 +130,7 @@ const SCREENS = [
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['view only schedule day', 'settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'schedule day', 'pto calendar', 'display board']
+const NOT_YET = ['settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'old schedule day', 'pto calendar', 'display board']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}

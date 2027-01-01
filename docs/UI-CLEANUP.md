@@ -25,9 +25,9 @@ never an app-wide restyle.
 | Staffing Outlook | Dec 26, 2026 | Two tabs, five tiles, three tables and a CSV to one calendar and the day you pick. Words on the first screen 933 to 453, height on a phone 4,255 to 1,484 px. Short now means the Staffing Targets can't be met, whatever the reason (Michael). Canvas: <https://claude.ai/artifact/K3dHYSKEyXDj4dFKSxgHuq> |
 | Site Metrics | Dec 26, 2026 | Three menus instead of four kinds of control. The Teams table folds on a phone (it was 760 px wide in 356). A year is charted by month: 52 weekly bars with overlapping dates before. Tiles say what they're compared with, and past a goal in words. The mock site found the target total that contradicted itself |
 | Create Schedule | Jan 1, 2027 | Four cards, a separate Rules & Targets page and a results window became one page with three tabs. You see the day before it's saved; it used to be saved first. The preview is the schedule itself and one line on what's short: a list of who changed was "too noisy" (Michael). Targets fold on a phone instead of scrolling. Mock-ups: <https://claude.ai/artifact/HRSBhxZdcFAbYPVkaqcfB8> and <https://claude.ai/artifact/1huFLzUpDpYQskeRvcyeE8> |
+| View/Edit Schedule | Jan 1, 2027 | A grid of 15-minute boxes that scrolled sideways became a line per person that fits any screen, 320 px up. The job dashboard (nine-pixel text, scrolled too) became By job: every job against its targets, and a line per person for the job you pick. Tried on its own card first; the old look is kept, hidden ([SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md)) |
 
-**Next**, in this order: View/Edit Schedule (unreadable on a phone; its replacement is on trial at
-`/schedule-new/<date>` beside it, [SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md)), Settings › Users and
+**Next**, in this order: Settings › Users and
 Teams, Training Matrix, PTO Calendar and the display board on the smallest
 phones, Site Metrics' team table on a phone (a site with two
 teams or more). They are the `NOT_YET` list in

@@ -316,8 +316,13 @@
       <ScheduleJobCoverage
         v-else-if="newLook && view === 'jobs'"
         :coverage="coverage"
+        :job="jobShown"
         :hours="Object.fromEntries(jobFunctionHours.map((j) => [j.id === 'meter-group' ? meterRowId : j.id, j.hours]))"
+        :target-hours="targetsByRow"
+        :pauses-of="pausesOf"
         :targets-error="!!targetsError"
+        :view-only="viewOnly"
+        @job="showJob"
         @retry="fetchTargets()"
       />
 
@@ -714,12 +719,13 @@ import { canLead, canManageTeam } from '~/utils/roles'
 const { viewOnly, user, myTeams } = useAuth()
 
 /**
- * The new look, on trial beside the old page (docs/SCHEDULE-PAGE.md): the same page under a
- * second address, so loading, saving, attendance and time off are one thing. Only what is
- * drawn differs.
+ * The old look is hidden since Jan 2027 but kept, at /schedule-old/<date> with no link to it
+ * (docs/SCHEDULE-PAGE.md): the same page under a second address, so loading, saving,
+ * attendance and time off are one thing. Only what is drawn differs. /schedule-new is where
+ * the new look was on trial; somebody may have kept the address.
  */
-definePageMeta({ alias: '/schedule-new/:date' })
-const newLook = useRoute().path.startsWith('/schedule-new/')
+definePageMeta({ alias: ['/schedule-new/:date', '/schedule-old/:date'] })
+const newLook = !useRoute().path.startsWith('/schedule-old/')
 
 // Use real composables instead of mock data
 const { 
@@ -986,7 +992,7 @@ const scheduleDate = ref('')
  */
 const goToDate = async (date: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date === scheduleDate.value) return
-  await navigateTo(newLook ? { path: `/schedule-new/${date}`, query: route.query } : `/schedule/${date}`)
+  await navigateTo(newLook ? { path: `/schedule/${date}`, query: route.query } : `/schedule-old/${date}`)
 }
 
 // "Today" is the browser's own calendar day — the same one the home page links to.
@@ -1303,7 +1309,7 @@ const kpiHelp = computed(() => [
   'Unassigned: people working that day with no job yet.',
   'Shifts: the ones with somebody on them. One kept only for shift swaps is not counted.',
   newLook
-    ? 'By job: how many people are on each job, hour by hour. Orange is fewer than your staffing targets ask for at some point in that hour; breaks and lunch don\'t count as short. Hours are what this day\'s schedule gives the job. Breaks are usually not in them, so they add up to less than Labor hours.'
+    ? `By job: how many people are on each job, hour by hour. Pick a job to see who, and when.${viewOnly.value ? '' : ' Orange is fewer than your staffing targets ask for at some point in that hour; breaks and lunch don\'t count as short.'} Hours are what this day's schedule gives the job. Breaks are usually not in them, so they add up to less than Labor hours. "32 of 40" is against the Target Hours set in Team Setup.`
     : 'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the usual hours set for it in Team Setup.',
 ])
 
@@ -1311,12 +1317,26 @@ const kpiHelp = computed(() => [
 const { targets: staffingTargets, error: targetsError, fetchTargets } = useStaffingTargets()
 const view = computed<'people' | 'jobs'>(() => (route.query.view === 'jobs' ? 'jobs' : 'people'))
 const setView = (to: string) => navigateTo({ path: route.path, query: to === 'jobs' ? { view: 'jobs' } : {} }, { replace: true })
+/** One job's own lines in By job (?job=); '' is all of them. */
+const jobShown = computed(() => (typeof route.query.job === 'string' ? route.query.job : ''))
+const showJob = (id: string) => navigateTo({ path: route.path, query: { view: 'jobs', ...(id ? { job: id } : {}) } }, { replace: true })
 const coverage = computed(() => jobCoverage({
   employees: employees.value, jobFunctions: jobFunctions.value, shifts: scheduleData.value,
   staffingTargets: staffingTargets.value, slots: scheduleAssignmentsData.value, timeOff: ptoByEmployeeId.value,
+  targetHours: targetsByRow.value,
 }))
 /** jobFunctionHours adds every meter up under a made-up id; By job has them under the Meter job. */
 const meterRowId = computed(() => jobFunctions.value.find((j: any) => j.name === 'Meter')?.id ?? 'meter-group')
+/** Target Hours by By job's rows, where one is set. */
+const targetsByRow = computed<Record<string, number>>(() => Object.fromEntries(jobFunctions.value
+  .map((j: any) => [j.id, Number(getTargetHours(j.id === meterRowId.value ? 'meter-group' : j.id))] as [string, number]).filter(([, h]) => h > 0)))
+/** Someone's breaks and lunch that day, in 15-minute slots. */
+const pausesOf = (employeeId: string) => {
+  const s = shiftForEmployee(employeeId)
+  const slot = (t: string) => timeToMinutes(t.substring(0, 5)) / 15
+  return ([['Break', s?.break_1_start, s?.break_1_end], ['Break', s?.break_2_start, s?.break_2_end], ['Lunch', s?.lunch_start, s?.lunch_end]] as [string, string, string][])
+    .filter(([, from, to]) => from && to).map(([label, from, to]) => ({ label, from: slot(from), to: slot(to) }))
+}
 const newActions = computed(() => [
   ...(firstLoadDone.value && !absencesFailed.value ? [{ label: 'Print', run: printDay }] : []),
   { label: 'Export CSV', run: () => { showExportModal.value = true } },

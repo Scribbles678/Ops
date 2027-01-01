@@ -4,9 +4,10 @@
 -->
 <template>
   <div>
-    <UiPageHeader title="Schedule" :back="{ to: '/', label: 'Back to Home' }" :actions="actions" class="!mb-3">
+    <ViewOnlyNav v-if="livesHere" path="/schedule" class="mb-2" />
+    <UiPageHeader title="Schedule" :badge="viewOnly ? 'View only' : ''" :back="livesHere ? null : { to: '/', label: 'Back to Home' }" :actions="actions" class="!mb-3">
       <template #title><UiHelpButton class="ml-1 align-middle" title="What these numbers mean" :how="help" /></template>
-      <template #side>
+      <template v-if="!viewOnly" #side>
         <div class="ml-auto flex shrink-0 items-center gap-3">
           <span class="text-right text-sm max-sm:hidden" :class="TONES[saveState.kind]" role="status">{{ saveState.kind === 'bad' ? 'Not saved' : saveState.text }}</span>
           <button type="button" :class="unsaved ? 'btn-main' : 'btn-line'" :disabled="saveState.kind === 'busy'" @click="emit('save')">{{ saveState.kind === 'bad' ? 'Try again' : 'Save' }}</button>
@@ -36,6 +37,7 @@
 
 <script setup lang="ts">
 import { addDays, toLocalISO } from '~/utils/localDate'
+import { homePath } from '~/utils/roles'
 import type { PageAction } from '~/components/ui/PageHeader.vue'
 
 const props = defineProps<{
@@ -49,6 +51,10 @@ const props = defineProps<{
   canTakeAttendance: boolean
 }>()
 const emit = defineEmits<{ go: [date: string]; save: []; attendance: []; view: [key: string] }>()
+
+const { user, viewOnly } = useAuth()
+/** A View only account with just this page has no home page to go back to. */
+const livesHere = computed(() => homePath(user.value).startsWith('/schedule/'))
 
 const TONES = { quiet: 'text-gray-600', busy: 'text-gray-600', act: 'text-orange-900', good: 'text-green-800', bad: 'font-semibold text-red-800' }
 const unsaved = computed(() => props.saveState.kind === 'act' || props.saveState.kind === 'bad')

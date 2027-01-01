@@ -15,8 +15,8 @@ const grid = (...stretches) => {
   for (const [assignment, from, to] of stretches) for (let m = min(from); m < min(to); m += 15) out[`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`] = { assignment }
   return out
 }
-const look = (slots, { jobs = [job('pick', 'Pick')], targets = [], timeOff = {}, shifts = [day] } = {}) => jobCoverage({
-  employees: Object.keys(slots).map(person), jobFunctions: jobs, shifts, staffingTargets: targets, slots, timeOff,
+const look = (slots, { jobs = [job('pick', 'Pick')], targets = [], timeOff = {}, shifts = [day], targetHours } = {}) => jobCoverage({
+  employees: Object.keys(slots).map(person), jobFunctions: jobs, shifts, staffingTargets: targets, slots, timeOff, targetHours,
 })
 const row = (c, id) => c.rows.find((r) => r.id === id)
 const on = (r) => r.hours.map((h) => h.on)
@@ -48,9 +48,16 @@ test('Meter 1, Meter 2… are one Meter job, and two people on one meter is said
   assert.deepEqual(c.rows.map((r) => r.id), ['m'])
   assert.deepEqual(on(row(c, 'm')), [2, 2, 1, 1])
   assert.deepEqual(row(c, 'm').doubled, ['Meter 1, 9 to 10 AM'])
+  // Each meter's day, in 15-minute slots: 32 is 8 AM.
+  assert.deepEqual(row(c, 'm').stations, [
+    { name: 'Meter 1', blocks: [{ from: 32, to: 36, names: ['X, a'] }, { from: 36, to: 40, names: ['X, a', 'X, b'] }, { from: 40, to: 48, names: ['X, a'] }] },
+    { name: 'Meter 2', blocks: [{ from: 32, to: 36, names: ['X, b'] }] },
+  ])
 })
 
 test('a job nobody is on and nobody asks for is left out; no shifts, no table', () => {
   assert.deepEqual(look({ a: {} }).rows, [])
-  assert.deepEqual(look({ a: grid(['Pick', '08:00', '12:00']) }, { shifts: [] }), { hours: [], rows: [] })
+  assert.deepEqual(look({ a: {} }).jobs.map((j) => j.name), ['Pick']) // it can still be picked
+  assert.deepEqual(look({ a: {} }, { targetHours: { pick: 40 } }).rows.map((r) => r.id), ['pick'])
+  assert.deepEqual(look({ a: grid(['Pick', '08:00', '12:00']) }, { shifts: [] }), { hours: [], start: 0, rows: [], jobs: [] })
 })

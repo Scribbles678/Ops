@@ -5,28 +5,32 @@ The grid is `components/schedule/ShiftGroupedSchedule.vue`. Building a schedule 
 [SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md); time off is [PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md);
 what View only accounts see here is [ROLES.md](./ROLES.md).
 
-## The new look, on trial
+## The new look, and the old one
 
-`/schedule-new/<date>`, from its own Home card (**Schedule, new look**), since Jan 1, 2027. Michael
-wanted to use it before choosing: **the old page stays as it is until he decides**. He tried bright
-job colors beside soft ones and kept bright, with no switch. Still his to decide: keep it or not, and
-whether the daily Target Hours can go (the new page doesn't show them, the old one does).
+Michael tried the new look on its own Home card on Jan 1, 2027, liked it more, and made it the
+Schedule page the same day: `/schedule/<date>`, for everyone, View only accounts included. **The old
+look is hidden "for now", not deleted**: `/schedule-old/<date>`, Team Leads and up, with nothing
+linking to it. `/schedule-new/<date>`, where it was on trial, still opens the page. Ask him before
+deleting the old drawing. He tried bright job colors beside soft ones and kept bright, with no switch.
 
-- **It is the same page file** (an alias; `newLook` in the script). Loading, saving, the two-leads
-  question, attendance, printing and the time-off windows are shared, and it edits the real
-  schedule. Only the drawing differs: `NewHeader`, `DayTimeline`, `JobCoverage`, and
-  `ShiftGroupedSchedule` with `newLook`. If it stays, delete the old drawing; if it goes, delete these.
+- **It is one page file** (aliases; `newLook` in the script). Loading, saving, the two-leads
+  question, attendance, printing and the time-off windows are shared. Only the drawing differs:
+  `NewHeader`, `DayTimeline`, `JobCoverage`, and `ShiftGroupedSchedule` with `newLook`. When the old
+  look goes, delete its drawing and the `newLook` switches.
 - **People**: a line per person, jobs as blocks. Press a name for Time off, Called in, Swap shift or
   Clear the day; press a job or an empty stretch to set it. Changing a job's times moves or shortens
   that block. **Remove this job** takes only the block that was pressed.
-- **By job** (`?view=jobs`, `utils/jobCoverage.ts`): people on each job, hour by hour. Where a
-  Staffing Target asks for people the hour counts at its thinnest moment, and orange means fewer
-  than asked. The targets are read by the builder's own `prepare()`, so breaks and lunch are not
-  short here either. Hours with no target show the most people at once. "Meter 1", "Meter 2" are one
-  Meter row, and two people on one meter is said.
+- **By job** (`?view=jobs`, `utils/jobCoverage.ts`) is the old page's job dashboard, which Michael
+  wants kept. **All jobs**: people on each job, hour by hour. Where a Staffing Target asks for people
+  the hour counts at its thinnest moment, and orange means fewer than asked. The targets are read by
+  the builder's own `prepare()`, so breaks and lunch are not short here either. Hours with no target
+  show the most people at once. **Hours** are the day's, "32 of 40" where the job has Target Hours.
+- **One job** (`&job=<id>`, kept when the day changes): a line for each person on it that day, with
+  when, and their breaks and lunch in gray. "Meter 1", "Meter 2" are one Meter job with a line for each
+  meter and who is on it; two people on one meter is red. It is drawn in % of the day, so it
+  never scrolls sideways; below 1024 px the times are words beside the name.
 - **Beside Save**: what isn't saved yet, when it saved, or why it didn't. No window to close.
-- **Team Leads and up.** View only accounts keep the old page: `mayOpen` (`utils/roles.ts`) sends
-  them home from this address. That has to be opened up before the old page can go.
+- **View only** accounts see both views with nothing to press that saves, and nothing about Staffing Targets.
 
 ## The tiles
 
@@ -120,6 +124,6 @@ these pages hang on walls.
 ## Tests
 
 `tests/headcount.test.mjs` (counting, lateness, fire drill, by hand),
-`tests/job-coverage.test.mjs` (By job, by hand), the new look in a browser
+`tests/job-coverage.test.mjs` (By job, by hand), the page in a browser
 (`newSchedulePage` in `scripts/check-flows.mjs`), taking attendance there (`takeAttendance`) and
 `tests/attendance.test.mjs` (the API: marks, history, two leads saving one day).
