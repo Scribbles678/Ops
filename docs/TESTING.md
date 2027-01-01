@@ -17,7 +17,7 @@ your database or a running dev server. Run it before every commit; the tiers are
 closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
 a date to Save: the preview, Shuffle, Fix it, targets, required assignments, copying and two leads saving
 at once, on made-up answers, so they save nothing. That what the preview calls short is what the
-builder left short is `tests/short-times.test.mjs`. `uploadTheErrorLog` drops an error log in, pastes the same one,
+builder left short is `tests/short-times.test.mjs`. `tests/employee-overview.test.mjs` reads the Employee Overview as a Supervisor and as a Team Lead, attendance day by day and what To look at lists; `noteStaysWithThePerson` checks a half-written note is never saved on somebody else. `uploadTheErrorLog` drops an error log in, pastes the same one,
 answers the questions, saves, and undoes it ([ERROR-LOG.md](./ERROR-LOG.md)). `newSchedulePage`
 edits a day on the new Schedule page and `takeAttendance` goes through a stand-up and All at 2:25 PM on a made-up day, to see that only people who should be here then are asked about.
 
@@ -30,7 +30,7 @@ long each and failed at random.
 boxes, tables, windows, browser pop-ups and hover tooltips that are made by hand, and `npm run check`
 fails when one of those numbers goes up, naming the files. Use the piece
 ([UI-STANDARD.md](./UI-STANDARD.md)); when a hand-made one goes, lower its number. Same for
-`TYPE_ERRORS` in `scripts/check.mjs` (91 since Jan 1, 2027, 168 before): both only go down.
+`TYPE_ERRORS` in `scripts/check.mjs` (84 since Jan 1, 2027, 168 before): both only go down.
 
 **Documents go in the same commit as the code.** `scripts/check-docs.mjs` knows which document
 covers which part of the app. Git runs it before every commit (`.githooks/commit-msg`), for a

@@ -66,7 +66,7 @@ mounted.** Today the live homes are:
 | Supplies Management | `pages/supplies/index.vue` (five tabs) and `components/supplies/` — see [SUPPLIES.md](./SUPPLIES.md) |
 | Staffing Outlook (Oct 2026) | `pages/staffing-outlook.vue`, `components/staffing-outlook/` (Calendar, DayPanel); the counting → `utils/staffingGaps.ts`; its rows and words → `server/utils/staffingOutlook.ts`; the ⓘ → `utils/staffingOutlookDisplay.ts`; holidays → `server/utils/closedDays.ts` — see [STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md) |
 | Site Metrics (Oct 2026) | `pages/site-metrics.vue`; the team rows → `components/site-metrics/TeamTable.vue`, the absence chart → `AbsenceChart.vue`, settings → `SettingsModal.vue`, the ⓘ "how it's worked out" windows → `HelpButton.vue` → shared `components/ui/HelpButton.vue` (text in `utils/siteMetricsHelp.ts`) — see [SITE-METRICS.md](./SITE-METRICS.md) |
-| Employee Overview | `components/employee/Overview.vue` (+ `OverviewHeader.vue`), rendered by `pages/employee-overview.vue`; API `server/api/employees/[id]/overview.get.ts`; absence rates from `getPersonAbsenceRates()` in `server/utils/siteMetrics.ts` |
+| Employee Overview | `pages/employee-overview.vue` with the tabs in `components/employee/` and `utils/employeeOverview.ts`; API `server/api/employees/[id]/overview.get.ts`; absence rates from `getPersonAbsenceRates()` in `server/utils/siteMetrics.ts` |
 | Change log | `components/audit/ChangeLogModal.vue` |
 | The schedule assignment modal | `components/schedule/ShiftGroupedSchedule.vue` |
 

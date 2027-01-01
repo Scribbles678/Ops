@@ -110,3 +110,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Settings: all four tabs | Jan 1, 2027 |
 | Team Setup: all five tabs | Jan 1, 2027 |
 | Display board | Jan 1, 2027 |
+| Employee Overview: all four tabs and its windows | Jan 1, 2027 |

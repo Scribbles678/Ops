@@ -46,7 +46,7 @@ and, ticked, removes them. The tick is off when it's a lot, which usually means 
 ## The rate
 
 `utils/errorRate.ts` (pure, tested by hand in `tests/error-log.test.mjs`), fed by
-`personErrorRate()` in `server/utils/errorLog.ts`. Never work one out anywhere else.
+`personErrorRate()` in `server/utils/errorLog.ts`. Never work one out anywhere else. The Employee Overview has the rate as one of its four numbers, and by job on its Work and errors tab.
 
 - **Errors on a job ÷ scheduled hours on that job × 100**, for jobs the team has an error on.
   Scheduled, not worked: a move the schedule never got counts for the wrong job.

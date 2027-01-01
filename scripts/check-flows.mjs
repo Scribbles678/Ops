@@ -694,6 +694,30 @@ const takeAttendance = async () => {
   say('attendance: Done closes it', !(await dialog.count()))
 }
 
+/** A half-written note stays with the person it is about: it used to be saved on whoever was looked up next. */
+const noteStaysWithThePerson = async () => {
+  const { page, context } = await signIn(null, 'manager@lakeside.mock.example.com')
+  const people = (await (await context.request.get(`${BASE}/api/employees`)).json()).filter((e) => e.is_active)
+  const [, , a, b] = people
+  const look = async (e) => {
+    await page.getByRole('combobox', { name: 'Find a person' }).fill(`${e.first_name} ${e.last_name}`)
+    await page.getByRole('option', { name: `${e.last_name}, ${e.first_name}` }).first().click()
+    await page.getByText(`Write a note about ${e.first_name} ${e.last_name}`).waitFor()
+  }
+  await page.goto(`${BASE}/employee-overview?employee=${a.id}&tab=notes`, { waitUntil: 'networkidle' })
+  const note = page.getByLabel('Note', { exact: true })
+  await note.fill('Half a note')
+  await look(b)
+  say('overview: a half-written note does not follow to the next person', (await note.inputValue()) === '')
+  await note.fill('About the second person')
+  await page.getByRole('button', { name: 'Save note' }).click()
+  await page.getByText('About the second person').waitFor()
+  await look(a)
+  say('overview: and is still there when you come back', (await note.inputValue()) === 'Half a note')
+  const notes = async (e) => (await (await context.request.get(`${BASE}/api/performance/notes?employee_id=${e.id}`)).json()).map((n) => n.body).join()
+  say('overview: the saved one is on the right person only', (await notes(a)) === '' && (await notes(b)) === 'About the second person')
+}
+
 /** A supervisor drops the error log in, answers what's asked, saves, sees it on the person, and takes it back. */
 const uploadTheErrorLog = async () => {
   const { page, context } = await signIn(null, 'manager@lakeside.mock.example.com')
@@ -710,7 +734,7 @@ const uploadTheErrorLog = async () => {
     await page.getByText('Drag the Excel file here').dispatchEvent('drop', { dataTransfer: data })
     await settle(page, 1500)
   }
-  await page.goto(`${BASE}/employee-overview?employee=${a.id}`, { waitUntil: 'networkidle' })
+  await page.goto(`${BASE}/employee-overview?employee=${a.id}&tab=work`, { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Upload errors' }).click()
   await drop('Name,Date,Error Type,Operation\nx,1/2/2026,y,z', 'renamed.csv')
   say('error log: a missing column is named, and nothing saved', await page.getByText('This has no "Username" column').isVisible())
@@ -735,7 +759,7 @@ const uploadTheErrorLog = async () => {
   await page.getByRole('button', { name: 'Back' }).click()
   await page.getByRole('button', { name: 'Copy paste entire sheet' }).click()
   await page.getByLabel('Paste the sheet here').fill(text.replaceAll(',', '\t'))
-  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
   await settle(page, 1500)
   say('error log: pasted instead of dropped, it reads the same', await nothingNew())
   await page.getByRole('button', { name: 'Back' }).click()
@@ -795,7 +819,7 @@ const leadTimeFromASupply = async () => {
   say("supply: and it's the same for the vendor's other supplies", await seen(arrives('13 working days')))
 }
 
-const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog]
+const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog, noteStaysWithThePerson]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

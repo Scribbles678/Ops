@@ -11,8 +11,8 @@ Michael tried the new look on its own Home card on Jan 1, 2027, liked it more, a
 Schedule page the same day: `/schedule/<date>`, for everyone, View only accounts included. **The old
 look is hidden "for now", not deleted**: `/schedule-old/<date>`, Team Leads and up, with nothing
 linking to it. `/schedule-new/<date>`, where it was on trial, still opens the page. Ask him before
-deleting the old drawing. He tried bright job colors beside soft ones and kept bright, with no switch. Its buttons and cards carry their own
-classes: the app's styles no longer have them.
+deleting the old drawing. He tried bright job colors beside soft ones and kept bright, with no switch. The old
+look's buttons and cards carry their own classes: the app's styles no longer have them.
 
 - **It is one page file** (aliases; `newLook` in the script). Loading, saving, the two-leads
   question, attendance, printing and the time-off windows are shared. Only the drawing differs:
@@ -114,7 +114,8 @@ only ever covers the supervisor's own team.
   a lead who starts late makes nobody late. 5 minutes 59 is still 5; "over 5" starts at 6.
 - An approved late arrival is due when it says. A day off or a call-in recorded that day takes
   the mark out of the history.
-- It shows on the Employee Overview under **Start of shift**. A supervisor can remove a wrong
+- It shows on the Employee Overview's **Attendance** tab, day by day and beside the team
+  ([PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md#employee-overview)). A supervisor can remove a wrong
   mark (change log). No attendance point is ever given by the app.
 - **Without Wi-Fi** (`composables/useAttendance.ts`) marks stay on the device and are sent again
   until saved. They carry how long ago they were pressed, not a time: a tablet's clock can be

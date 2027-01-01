@@ -1,11 +1,14 @@
 import { query, transaction } from '../../../utils/db'
 import { requireTeamLead, getTeamFilter } from '../../../utils/authorize'
 import { logChange, employeeDisplayName, describeNote } from '../../../utils/auditLog'
+import { BY_SUPERVISOR } from '../../../utils/performanceNotes'
+import { canManageTeam } from '../../../../utils/roles'
 
 const CATEGORIES = ['positive', 'coaching', 'concern', 'general']
 
 /**
- * Edit a performance note (fix a typo, reclassify). ADMIN ONLY, team-scoped.
+ * Edit a performance note (fix a typo, reclassify). Team Lead and up, team-scoped; a
+ * supervisor's note isn't there for a lead.
  *
  * created_by is never reassigned — the original author stays on the record even
  * when another admin edits it, so review material keeps an honest attribution.
@@ -17,13 +20,13 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   const existing = await query<any>(
-    'SELECT id, employee_id, note_date::text AS note_date, category, body, tag, team_id FROM performance_notes WHERE id = $1',
+    `SELECT pn.id, pn.employee_id, pn.note_date::text AS note_date, pn.category, pn.body, pn.tag, pn.team_id,
+            ${BY_SUPERVISOR} AS supervisors_only
+     FROM performance_notes pn LEFT JOIN user_profiles u ON u.id = pn.created_by WHERE pn.id = $1`,
     [id]
   )
-  if (!existing.rows[0]) {
-    throw createError({ statusCode: 404, message: 'Note not found' })
-  }
-  if (teamId && existing.rows[0].team_id !== teamId) {
+  const { supervisors_only, ...before } = existing.rows[0] ?? {}
+  if (!before.id || (teamId && before.team_id !== teamId) || (supervisors_only && !canManageTeam(user))) {
     throw createError({ statusCode: 404, message: 'Note not found' })
   }
 
@@ -67,7 +70,6 @@ export default defineEventHandler(async (event) => {
        RETURNING id, employee_id, note_date::text AS note_date, category, body, tag, updated_at`,
       values
     )
-    const before = existing.rows[0]
     const after = result.rows[0]
     const who = await employeeDisplayName(client, before.employee_id)
     const changed = ['body', 'category', 'note_date'].filter((k) => String(before[k] ?? '') !== String(after[k] ?? ''))

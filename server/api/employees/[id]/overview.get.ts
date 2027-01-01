@@ -5,6 +5,7 @@ import { getPricedAbsences, isUnplannedAbsence } from '../../../utils/ptoUsage'
 import { canLead, canManageTeam } from '../../../../utils/roles'
 import { attendanceHistory } from '../../../utils/attendance'
 import { teamToday, teamTimeZone, dateOnly } from '../../../utils/teamTime'
+import { BY_SUPERVISOR } from '../../../utils/performanceNotes'
 import { LEAVE_COLUMNS } from '../../../utils/leave'
 import { getPersonAbsenceRates } from '../../../utils/siteMetrics'
 import { personErrorRate } from '../../../utils/errorLog'
@@ -101,7 +102,7 @@ export default defineEventHandler(async (event) => {
     [employeeId, employee.team_id]
   )).rows
 
-  const [mixResult, totalsResult, trainingResult, benchResult, requestResult, rates] = await Promise.all([
+  const [mixResult, totalsResult, trainingResult, requestResult, rates] = await Promise.all([
     // Work mix: hours + days per job function
     query<any>(
       `SELECT jf.id, jf.name, jf.color_code,
@@ -130,19 +131,6 @@ export default defineEventHandler(async (event) => {
 
     // How many functions they're trained on ("Functions worked … of N trained").
     query<any>(`SELECT COUNT(*)::int AS trained FROM employee_training WHERE employee_id = $1`, [employeeId]),
-
-    // Team benchmark: the average number of functions active staff worked in the period
-    query<any>(
-      `SELECT ROUND(AVG(worked)::numeric, 2) AS avg_worked
-       FROM (
-         SELECT e.id,
-           (SELECT COUNT(DISTINCT a.job_function_id) FROM (${ASSIGNMENTS_UNION}) a
-             WHERE a.employee_id = e.id AND a.schedule_date BETWEEN $1 AND $2) AS worked
-         FROM employees e
-         WHERE e.is_active AND ($3::uuid IS NULL OR e.team_id = $3::uuid)
-       ) x`,
-      [from, to, teamId]
-    ),
 
     // Requests: status counts, notice given, and the raw rows for the log. The day it
     // was asked for is the SITE's date: on the server's UTC clock an evening request
@@ -206,12 +194,6 @@ export default defineEventHandler(async (event) => {
         .sort((a, b) => b.hours - a.hours || b.count - a.count),
     }
   }
-  // Unplanned only: a Friday booked off weeks ahead isn't a pattern worth flagging.
-  const unplannedByWeekday = [0, 0, 0, 0, 0, 0, 0] // Sun..Sat
-  for (const a of unplannedTaken) {
-    const [y, m, d] = a.date.split('-').map(Number)
-    unplannedByWeekday[new Date(y, m - 1, d).getDay()]++
-  }
   const absenceHours = sumHours(taken)
   const callIns = taken.filter((a) => a.kind === 'call_in').length
 
@@ -263,8 +245,6 @@ export default defineEventHandler(async (event) => {
       })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
 
-  const bench = benchResult.rows[0] ?? {}
-
   // --- Performance: errors + notes (ADMIN ONLY) -----------------------------
   // Team Lead and above (utils/roles.ts) — the same line the write endpoints draw.
   // Everyone past requireTeamLead meets it now; the check stays so the review
@@ -307,7 +287,8 @@ export default defineEventHandler(async (event) => {
       query<any>(
         `SELECT pn.id, pn.note_date::text AS note_date, pn.category, pn.body, pn.tag,
                 pn.created_at, pn.updated_at,
-                COALESCE(u.full_name, u.username, 'Unknown') AS author
+                COALESCE(u.full_name, u.username, 'Unknown') AS author,
+                ${BY_SUPERVISOR} AS supervisors_only
          FROM performance_notes pn
          LEFT JOIN user_profiles u ON u.id = pn.created_by
          WHERE pn.employee_id = $1 AND pn.note_date BETWEEN $2 AND $3
@@ -318,8 +299,10 @@ export default defineEventHandler(async (event) => {
     ])
 
     // Tally quick-add tags so repeat incidents are countable, which free text isn't.
+    // A Team Lead is told how many notes the supervisors wrote, and nothing else about them.
+    const notes = canManageTeam(user) ? noteRows.rows : noteRows.rows.filter((n: any) => !n.supervisors_only)
     const tagCounts: Record<string, number> = {}
-    for (const n of noteRows.rows) {
+    for (const n of notes) {
       if (n.tag) tagCounts[n.tag] = (tagCounts[n.tag] ?? 0) + 1
     }
 
@@ -327,7 +310,8 @@ export default defineEventHandler(async (event) => {
       // Per 100 scheduled hours, beside the team's; null until an error log is uploaded.
       rate,
       errors: errorRows.rows,
-      notes: noteRows.rows,
+      notes,
+      hiddenNotes: noteRows.rows.length - notes.length,
       tagCounts: Object.entries(tagCounts)
         .map(([tag, count]) => ({ tag, count }))
         .sort((a, b) => b.count - a.count),
@@ -338,8 +322,10 @@ export default defineEventHandler(async (event) => {
     canSeePerformance: isAdmin,
     performance,
     attendancePoints,
-    // Stand-ups missed or come to late (migration 049): Supervisors and up; null hides it.
-    standUps: canManageTeam(user) ? await attendanceHistory({ query }, { teamId: teamId ?? viewerTeam, employeeId, from, to, timeZone }) : null,
+    // Stand-ups (migration 049): Supervisors and up; null hides it.
+    standUps: canManageTeam(user)
+      ? await attendanceHistory({ query }, { teamId: teamId ?? viewerTeam, employeeId, from, to, today: todayStr, startDate: employee.start_date, lastDay: employee.left_on, timeZone })
+      : null,
     timeZone,
     employee: {
       id: employee.id,
@@ -387,13 +373,9 @@ export default defineEventHandler(async (event) => {
       bookedCount: booked.length,
     },
     workMix,
-    skills: {
-      teamAvgWorked: bench.avg_worked != null ? Number(bench.avg_worked) : null,
-    },
     attendance: {
       planned: timeOffGroup(plannedTaken),
       unplanned: timeOffGroup(unplannedTaken),
-      unplannedByWeekday,
       totalHours: absenceHours,
       requestsSubmitted: requests.length,
       requestsApproved: approved.length,
