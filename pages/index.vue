@@ -131,9 +131,10 @@
         </NuxtLink>
 
         <!-- Staffing Outlook (docs/STAFFING-OUTLOOK.md): the days ahead that can't meet the
-             Staffing Targets, and who's off. Team Leads and above. -->
+             Staffing Targets, and who's off. Team Leads and above. Hidden for now: see
+             SHOW_STAFFING_OUTLOOK below. -->
         <NuxtLink
-          v-if="canSeeOutlook(user)"
+          v-if="SHOW_STAFFING_OUTLOOK && canSeeOutlook(user)"
           to="/staffing-outlook"
           class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
         >
@@ -252,6 +253,10 @@ import { toLocalISO } from '~/utils/localDate'
 import { canUseSupplies, canSeeSupplies, canSeeSchedule, canSeeOutlook, canViewSiteMetrics, canLead } from '~/utils/roles'
 
 const { user, viewOnly, logout } = useAuth()
+
+// Michael, Jan 1, 2027: not wanted on this page for now, but keep it. The page itself still
+// works at /staffing-outlook; true brings the card back.
+const SHOW_STAFFING_OUTLOOK = false
 
 // Local calendar date, not UTC — from 7pm Central toISOString() already says tomorrow.
 const today = computed(() => toLocalISO(new Date()))
