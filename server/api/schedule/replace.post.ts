@@ -1,4 +1,4 @@
-import { transaction } from '../../utils/db'
+import { query, transaction } from '../../utils/db'
 import { requireTeamLead, getWriteTeamId } from '../../utils/authorize'
 import { assertScheduleRowsOnTeam } from '../../utils/teamOwnership'
 import { recordScheduleSave } from '../../utils/scheduleSaves'
@@ -90,9 +90,11 @@ export default defineEventHandler(async (event) => {
         } catch (insertErr: any) {
           const dbMsg = insertErr?.message || String(insertErr)
           console.error(`[schedule-replace] Assignment ${i + 1} failed:`, insertErr)
+          // Whose row it was: "not trained for this job" helps nobody without the name.
+          const who = (await query('SELECT first_name, last_name FROM employees WHERE id = $1 AND team_id = $2', [employee_id, teamId]).catch(() => null))?.rows[0]
           throw createError({
             statusCode: 500,
-            message: `Assignment ${i + 1} of ${assignments.length} failed: ${dbMsg}`
+            message: `Assignment ${i + 1} of ${assignments.length}${who ? ` (${who.first_name} ${who.last_name}, ${start_time}–${end_time})` : ''} failed: ${dbMsg}`
           })
         }
       }

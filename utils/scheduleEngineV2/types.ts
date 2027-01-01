@@ -115,6 +115,8 @@ export type FixPlace = 'rules-and-targets' | 'required-assignments' | 'employees
 export interface EngineAction {
   message: string
   fix?: FixPlace
+  /** Whose required assignment it is, so the page can open that one. */
+  employeeId?: string
 }
 
 export interface EngineGap {

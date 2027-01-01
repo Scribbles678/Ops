@@ -58,17 +58,32 @@ test('the schedule: saved whole, copied, changed, and refused whole', { skip }, 
   const bad = await lead('POST', '/api/schedule/replace', { date: day(), assignments: [rows[0], row(made.sam, made.pack, '07:00', '11:00')] })
   assert.ok(bad.status >= 400 && bad.status < 600)
   eq(ok(await lead('GET', `/api/schedule/${day()}`)).length, 3)
-  ok(await lead('POST', '/api/schedule/copy', { from_date: day(), to_date: day(1) }))
+  // A copy is only shown; what was shown is then saved like any other day.
+  const copy = ok(await lead('GET', `/api/schedule/copy?from=${day()}&to=${day(1)}`))
+  eq(copy.rows.length, 3)
+  eq(ok(await lead('GET', `/api/schedule/${day(1)}`)).length, 0)
+  ok(await lead('POST', '/api/schedule/replace', { date: day(1), assignments: copy.rows.map((r) => ({ ...r, schedule_date: day(1) })), seen_ids: [] }))
   const copied = ok(await lead('GET', `/api/schedule/${day(1)}`))
   eq(copied.length, 3)
+  eq(ok(await lead('GET', `/api/schedule/copy?from=${day(20)}&to=${day(1)}`)).source_empty, true)
   ok(await lead('DELETE', `/api/schedule/${day(1)}`))
   eq(ok(await lead('GET', `/api/schedule/${day(1)}`)).length, 0)
 })
 
 test('copy: never onto a day that has passed', { skip }, async () => {
-  const r = await lead('POST', '/api/schedule/copy', { from_date: day(), to_date: '2020-01-06' })
+  const r = await lead('GET', `/api/schedule/copy?from=${day()}&to=2020-01-06`)
   eq(r.status, 400)
   assert.match(r.body.message, /has passed/)
+})
+
+test('the next day to schedule: past closed weekends and holidays', { skip }, async () => {
+  const before = ok(await lead('GET', '/api/schedule/calendar'))
+  assert.ok(before.next > before.today && ![0, 6].includes(new Date(`${before.next}T12:00:00Z`).getUTCDay()), before.next)
+  await db.query("INSERT INTO supply_closed_days (site_id, day, name) SELECT site_id, $2, 'Inventory day' FROM teams WHERE id = (SELECT team_id FROM employees WHERE id = $1)", [made.sam, before.next])
+  const after = ok(await lead('GET', '/api/schedule/calendar'))
+  assert.ok(after.next > before.next)
+  assert.deepEqual(after.closed_days, [{ day: before.next, name: 'Inventory day' }])
+  eq((await kiosk('GET', '/api/schedule/calendar')).status, 403)
 })
 
 test('a required assignment: saved whole, or refused with the reason', { skip }, async () => {

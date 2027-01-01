@@ -83,15 +83,19 @@ const SCREENS = [
   ['home', 'admin', '/'], ['sign in', null, '/login'],
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
-  ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['create schedule', 'admin', '/schedule/tomorrow'], ['schedule day', 'admin', `/schedule/${DATE}`],
-  ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['staffing targets', 'admin', '/admin/business-rules'],
+  ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['create schedule', 'admin', '/schedule/tomorrow'],
+  ['create schedule preview', 'admin', '/schedule/tomorrow', async (p) => { await p.getByRole('button', { name: 'Build schedule' }).click(); await p.getByText('Not saved yet').waitFor({ timeout: 15000 }); await p.getByRole('button', { name: 'Which jobs?' }).click({ timeout: 3000 }).catch(() => {}) }],
+  ['targets', 'admin', '/schedule/tomorrow?tab=targets'], ['targets one job', 'admin', '/schedule/tomorrow?tab=targets', async (p) => { const job = p.locator('main button[aria-expanded], section button[aria-expanded]').first(); if (await job.isVisible()) await job.click() }],
+  ['required assignments', 'admin', '/schedule/tomorrow?tab=required'], ['required assignments add', 'admin', '/schedule/tomorrow?tab=required', async (p) => { await press(/^Add$/)(p); await p.locator('#required-person').selectOption({ index: 1 }); await press(/^Use other times$/)(p) }],
+  ['schedule day', 'admin', `/schedule/${DATE}`],
+  ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['old targets address', 'admin', '/admin/business-rules'],
 ]
 
 /**
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['view only schedule day', 'settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'schedule day', 'staffing targets', 'pto calendar', 'display board']
+const NOT_YET = ['view only schedule day', 'settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'schedule day', 'pto calendar', 'display board']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}

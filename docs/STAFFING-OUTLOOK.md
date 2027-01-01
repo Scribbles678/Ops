@@ -53,7 +53,8 @@ builder never filled a place this calls impossible, and left the same number emp
 - **The line under the title**: how many of the working days shown are short.
 - **Short every day, even with everyone in**: gaps the targets leave with nobody off and
   everyone on their own shift, once, with the shift that leaves or starts there. They're in
-  every day's number too. The way to close one is a shift or a target.
+  every day's number too. The way to close one is a shift or a target; the link goes to Create
+  Schedule's Targets tab.
 - **The calendar**: five weeks, Monday to Friday plus the team's open weekend days, the same at
   every width. A day says how many are off and how many short at its worst moment. **Orange**
   is a day that is short in a way it wouldn't be with everyone in. Days gone by are left empty.

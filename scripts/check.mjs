@@ -29,7 +29,7 @@ const ROOT = tidy(fileURLToPath(new URL('..', import.meta.url)))
 // Under the real node_modules (it may be a link): the build resolves packages from its folder.
 const WORK = `${tidy(realpathSync(`${ROOT}/node_modules`))}/.cache/check-${createHash('sha1').update(ROOT).digest('hex').slice(0, 8)}`
 /** The errors vue-tsc already reports. Lower it when you fix some; never raise it. */
-const TYPE_ERRORS = 191
+const TYPE_ERRORS = 182
 const SCREENS = !process.argv.includes('--skip-screens')
 
 const run = (cmd, args, env = {}) => new Promise((resolve) => {
@@ -81,7 +81,7 @@ try {
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
   const [documents, math, appTypes, serverTypes, build] = await Promise.all([
     run('node', ['scripts/check-docs.mjs']),
-    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/headcount.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs']),
+    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/headcount.test.mjs', 'tests/short-times.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
@@ -151,6 +151,8 @@ try {
   report('going over the time-off limits', overLimits.code === 0, tests(overLimits.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {
+    // Without targets there is no build, so no preview to look at.
+    await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"INSERT INTO staffing_targets (job_function_id, hour_start, headcount, team_id) SELECT j.id, make_time(h, 0, 0), 2, j.team_id FROM job_functions j JOIN teams t ON t.id = j.team_id, generate_series(8, 15) h WHERE t.name = \'Default Team\' AND j.name !~ \'^Meter [0-9]+$\' ON CONFLICT DO NOTHING"'])
     const screens = await run('node', ['scripts/check-screens.mjs', '--base', url, '--password', NEW_INSTALL.ADMIN_PASSWORD])
     report('every screen, eight widths', screens.code === 0, screens.out)
     // After, not beside: it changes the data the screens show.
