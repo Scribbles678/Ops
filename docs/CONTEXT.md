@@ -154,8 +154,7 @@ scheduling-app-v2/
 │   ├── useJobFunctions.ts         # Job function CRUD + meter grouping helpers
 │   ├── useSchedule.ts             # Shifts, assignments, daily targets, batch ops
 │   ├── useLaborCalculations.ts    # Hours math, staffing status, time formatting
-│   ├── useBusinessRules.ts        # Legacy business rule CRUD (superseded by staffing targets)
-│   ├── useStaffingTargets.ts      # Staffing targets CRUD (headcount per function per hour)
+│   ├── useStaffingTargets.ts      # Loads the staffing targets (headcount per function per hour)
 │   ├── usePreferredAssignments.ts # Employee-job function preferences/requirements (AM/PM aware)
 │   ├── usePTO.ts                  # PTO record management
 │   ├── useScheduleRequests.ts     # Unified PTO/leave-early/shift-swap request workflow
@@ -184,10 +183,9 @@ scheduling-app-v2/
 │   │   ├── employees/         # CRUD + training endpoints + [id]/overview
 │   │   ├── job-functions/     # CRUD
 │   │   ├── shifts/            # CRUD
-│   │   ├── staffing-targets/  # GET (by team), POST (bulk upsert), [id].delete
+│   │   ├── staffing-targets/  # GET (by team), POST (bulk upsert)
 │   │   ├── daily-targets/     # Get by date, upsert
 │   │   ├── target-hours/      # Get/save default target hours
-│   │   ├── business-rules/    # CRUD (legacy)
 │   │   ├── preferred-assignments/ # CRUD
 │   │   ├── pto/               # Get by date, create, edit in place, delete, availability.
 │   │   │                      #   Writes refuse time off the person already has
@@ -384,7 +382,7 @@ teams (multi-tenant root)
   ├── staffing_targets (headcount per job function per hour — drives Automated Builder)
   ├── daily_targets (per date per job function)
   ├── target_hours (default hours per job function)
-  └── business_rules (legacy staffing rules — superseded by staffing_targets)
+  └── business_rules (legacy staffing rules — superseded by staffing_targets; no code reads it)
 
 password_reset_tokens (→ user_profiles)
 schedule_assignments_archive / daily_targets_archive (frozen history; nothing writes here since migration 014)

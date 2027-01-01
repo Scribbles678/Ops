@@ -62,23 +62,6 @@ export const usePreferredAssignments = () => {
     }
   }
 
-  const isPreferredAssignment = (employeeId: string, jobFunctionId: string) =>
-    preferredAssignments.value.some(
-      (pa) => pa.employee_id === employeeId && pa.job_function_id === jobFunctionId
-    )
-
-  const isRequiredAssignment = (employeeId: string, jobFunctionId: string) =>
-    preferredAssignments.value.some(
-      (pa) => pa.employee_id === employeeId && pa.job_function_id === jobFunctionId && pa.is_required
-    )
-
-  const getAssignmentPriority = (employeeId: string, jobFunctionId: string) => {
-    const pa = preferredAssignments.value.find(
-      (p) => p.employee_id === employeeId && p.job_function_id === jobFunctionId
-    )
-    return pa?.priority ?? 0
-  }
-
   const getPreferredAssignmentsMap = () => {
     const map: Record<string, Record<string, any>> = {}
     for (const pa of preferredAssignments.value) {
@@ -96,9 +79,6 @@ export const usePreferredAssignments = () => {
     createPreferredAssignment,
     updatePreferredAssignment,
     deletePreferredAssignment,
-    isPreferredAssignment,
-    isRequiredAssignment,
-    getAssignmentPriority,
     getPreferredAssignmentsMap,
   }
 }

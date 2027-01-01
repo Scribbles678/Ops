@@ -113,8 +113,7 @@ scheduling-app-v2/
 │   ├── useEmployees.ts           # Employee CRUD + training
 │   ├── useJobFunctions.ts        # Job function CRUD
 │   ├── useSchedule.ts            # Schedule assignments CRUD
-│   ├── useStaffingTargets.ts     # Staffing targets CRUD
-│   ├── useBusinessRules.ts       # Legacy business rules
+│   ├── useStaffingTargets.ts     # Loads the staffing targets
 │   ├── usePreferredAssignments.ts # Required/preferred assignments
 │   ├── usePTO.ts                 # PTO management
 │   ├── useScheduleRequests.ts    # Unified PTO/leave-early/shift-swap requests
