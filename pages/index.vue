@@ -1,23 +1,26 @@
-<!-- Home: every page this account may open, in groups. The bar above says where you're working. -->
+<!-- Home: the app's name, then every page this account may open, in groups. The bar above says where you're working. -->
 <template>
   <main class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-[1120px] space-y-6 px-4 py-5 sm:px-6 sm:py-8">
-      <h1 class="sr-only">Home</h1>
+      <header class="text-center sm:pb-2">
+        <h1 class="text-2xl font-bold text-gray-900 sm:text-4xl">{{ APP_NAME }}</h1>
+        <p class="mt-1 text-sm text-gray-600 sm:mt-2 sm:text-lg">{{ APP_TAGLINE }}</p>
+      </header>
       <section v-for="g in groups" :key="g.title" :aria-labelledby="`home-${g.title}`">
         <h2 :id="`home-${g.title}`" class="mb-2.5 text-[15px] font-semibold text-gray-700">{{ g.title }}</h2>
-        <div class="grid gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+        <div class="grid gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3">
           <NuxtLink
             v-for="c in g.cards"
             :key="c.to"
             :to="c.to"
-            class="panel flex items-center gap-3 p-3 hover:border-blue-400 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-4"
+            class="panel flex items-center gap-3 p-3 shadow-sm sm:min-h-[clamp(160px,19vh,300px)] sm:flex-col sm:justify-center sm:text-center hover:border-blue-400 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-4"
           >
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg" :class="c.color">
-              <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="ICONS[c.icon]" /></svg>
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full sm:h-16 sm:w-16" :class="c.color">
+              <svg class="h-6 w-6 sm:h-9 sm:w-9" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="ICONS[c.icon]" /></svg>
             </span>
             <span class="min-w-0">
-              <span class="block text-[15px] font-semibold text-gray-900">{{ c.name }}</span>
-              <span class="block text-[13px] leading-snug text-gray-600">{{ c.note }}</span>
+              <span class="block text-[15px] font-semibold text-gray-900 sm:text-lg">{{ c.name }}</span>
+              <span class="block text-[13px] leading-snug text-gray-600 sm:text-sm">{{ c.note }}</span>
             </span>
           </NuxtLink>
         </div>
@@ -27,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import { APP_NAME, APP_TAGLINE } from '~/utils/appName'
 import { toLocalISO } from '~/utils/localDate'
 import { canUseSupplies, canSeeSupplies, canSeeSchedule, canSeeOutlook, canViewSiteMetrics, canLead } from '~/utils/roles'
 

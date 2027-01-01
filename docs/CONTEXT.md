@@ -32,7 +32,8 @@ scheduling-app-v2/
 ├── app.vue                    # Root component (renders <NuxtPage />)
 ├── nuxt.config.ts             # Nuxt config (SSR off, Tailwind, runtime config)
 ├── pages/
-│   ├── index.vue              # Home: a card per page the account may open, in groups
+│   ├── index.vue              # Home: the app's name, large, then a card per page the account
+│   │                          #   may open, in groups. Tall cards; short rows on a phone
 │   ├── login.vue              # Email/password login
 │   ├── reset-password.vue     # Two-step password reset (request + token)
 │   ├── training.vue           # REDIRECT only → /details?tab=employees (the matrix moved
