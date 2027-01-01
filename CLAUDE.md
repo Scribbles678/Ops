@@ -2,7 +2,7 @@
 description: scheduling-app-v2 project context, architecture, and coding standards
 alwaysApply: true
 ---
-# CLAUDE.md — DC Operations Hub
+# CLAUDE.md — Operations Hub
 
 Guidance for working in this repo. Keep this file tight and high-signal; put depth in `docs/`.
 **Every change updates the matching `docs/` file in the same commit** (and this file, when architecture, the data model or the builder changes). Git refuses a commit that doesn't: section 6 below.

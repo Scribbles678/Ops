@@ -1,4 +1,4 @@
-# DC Operations Hub
+# Operations Hub
 
 A web-based scheduling application for distribution center operations. Built with Nuxt 4, Vue 3, PostgreSQL, and Tailwind CSS. Runs as a Docker container with no external service dependencies.
 

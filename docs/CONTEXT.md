@@ -1,4 +1,4 @@
-# Project Context: DC Operations Hub (scheduling-app-v2)
+# Project Context: Operations Hub (scheduling-app-v2)
 
 The name people see is in `utils/appName.ts` (until Jan 2027: Operations Scheduling Tool). The server,
 database and Kubernetes names keep `scheduling`.
