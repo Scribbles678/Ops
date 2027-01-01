@@ -60,10 +60,6 @@ export interface EngineFunction {
   demand: Int16Array
   /** Assigned headcount per slot. Length SLOTS_PER_DAY. */
   covered: Int16Array
-  /** Per-slot ceiling; null = unlimited. */
-  maxHeadcount: number | null
-  /** Preferred sink for surplus labour. */
-  isOverflow: boolean
   /**
    * 1 where a shortfall COUNTS; 0 inside any shift's break or lunch window. The
    * floor does not expect a job staffed through a 15-minute break or lunch, so
@@ -93,7 +89,6 @@ export type AssignmentReason =
   | 'required-pin'
   | 'coverage'
   | 'surplus-under-target'
-  | 'surplus-overflow'
   | 'surplus-continuation'
 
 /** Why a slot could not be covered. Answers "why is this cell empty?". */
@@ -105,7 +100,6 @@ export type GapCause =
   /** People are trained, but none of them is on the floor at that time. */
   | 'no-one-trained-on-shift'
   | 'all-trained-busy'
-  | 'capped'
   | 'no-availability'
 
 /** Where in the app a person goes to fix an action. The review modal links there. */

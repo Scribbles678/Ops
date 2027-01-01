@@ -259,8 +259,6 @@ export function prepare(input: PrepareInput): PreparedInput {
       name: j.name,
       demand: demandByFn.get(j.id) ?? new Int16Array(SLOTS_PER_DAY),
       covered: new Int16Array(SLOTS_PER_DAY),
-      maxHeadcount: j.max_headcount == null ? null : Number(j.max_headcount),
-      isOverflow: !!j.surplus_overflow,
       // Read-only, and the same for every job.
       mustCover,
       scarcity: 1,

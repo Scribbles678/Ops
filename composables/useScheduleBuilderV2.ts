@@ -70,7 +70,6 @@ const SHUFFLES = 5
 /** Why a job went short, in a few words. Too few people on the floor needs no reason. */
 const SHORT_REASON: Partial<Record<GapCause, string>> = {
   'all-trained-busy': 'everyone trained was on other work',
-  capped: 'at its max people',
   'no-availability': 'trained people were free for under 30 minutes',
   'no-one-trained-on-shift': 'no one trained is on shift then',
 }

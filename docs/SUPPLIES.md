@@ -206,7 +206,7 @@ proposed and approved by him on Oct 25. Ask him before adding another.
 | Supply | | Vendor | |
 |---|---|---|---|
 | Name | required, unique at the site ignoring case | Name | required, unique at the site |
-| Description | optional | Typical lead time *(approved)* | business days, whole number 0–365 |
+| Description | optional | Lead time *(approved)* | business days, whole number 0–365; empty = worked out from the last three deliveries |
 | Vendor | required, one of the site's vendors | Contact *(approved)* | name, phone, email |
 | Vendor part # / SAP part # | optional | Website / ordering link *(approved)* | linked; `https://` added if missing |
 | UofM | required — what min, max, MoQ, usage and price count in; a **dropdown of the site's units** (starts as each, box, case, roll, pack, bundle, pallet, carton — edit it in **Settings**, below) | Account number *(approved)* | optional |
@@ -372,7 +372,7 @@ is **no price box**: each line takes the supply's **current price** as the **pri
 supply with no price makes an unpriced line, flagged on the order). The **confirmed ETA**
 (Michael's wording, Oct 25; the column is still `confirmed_arrival`) can be added when the
 order is placed or later; **every change to it is kept** and shown on the order ("ETA:
-confirmed Wed Oct 28 · moved to Fri Oct 30"). An open order past its ETA (or, with none, the vendor's usual lead time) is **overdue**
+confirmed Wed Oct 28 · moved to Fri Oct 30"). An open order past its ETA (or, with none, the vendor's planning lead time) is **overdue**
 (red, listed first); one with no ETA says "ETA not confirmed" (amber).
 
 **Receiving.** "Receive" records what arrived and the day it came, line by line (prefilled
@@ -527,10 +527,14 @@ gathers the rows; every screen below reads the same outlook.
   morning, usage comes off on working days, never below 0. A second line assumes nothing
   on order arrives. **Below min** and **runs out** are the first days below the min and
   at 0.
-- **Planning lead time** (`planningLeadTime`): the **slowest** of the vendor's last three
-  received orders (placed → received, business days) — the slowest, not the average,
-  because running out is the expensive mistake. Until three exist, the slower of those
-  and the vendor's typical lead time; with neither, 5 days (shown as "not set").
+- **Planning lead time** (`planningLeadTime`): the number typed for the vendor, used until
+  someone changes it (Michael, Jan 1, 2027, because some vendors' lead times move around; until
+  then three received orders overruled it). One number per vendor, for everything it sells: in
+  Setup → Vendors, or **Edit** on any of its supplies' pages. Left empty, it's the **slowest** of
+  the vendor's last three received orders (placed → received, business days) — the slowest, not
+  the average, because running out is the expensive mistake; with neither, 5 days (shown as a
+  guess). A typed number faster than the last three deliveries isn't corrected, so the supply's
+  page says what those took.
 - **Order by**: the day on hand + on order comes down to min; or, when the min is too low to
   warn in time, the last day an order would still land before it runs out.
 - **Status** (`assessSupply`), most urgent first:
@@ -566,7 +570,7 @@ B's panels"; now the Overview, `components/supplies/OverviewTab.vue`, `GET /api/
 `components/supplies/SupplyChart.vue`, `GET /api/supplies/:id/outlook`): vendor, selling unit and
 part numbers under the name; a notice when the min is too low or the counts disagree with the daily
 usage; five facts (on hand and when it was counted, on order, runs out and when to order by, used a
-day, takes to arrive; min and max too when there's no chart to show them; the description if it has one);
+day, lead time; min and max too when there's no chart to show them; the description if it has one); **Edit**, for the min, max, daily usage and the vendor's lead time;
 the chart (1 / 2 / 3 months; solid where it comes from counts and
 deliveries, dashed projected, dotted grey without the delivery, min–max band, count dots,
 today, order-by, below-min and run-out markers; hover or tap any day for its number); and

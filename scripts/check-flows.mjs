@@ -776,7 +776,26 @@ const changeSite = async () => {
 
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog]
+/** Edit on a supply's page: the lead time is its vendor's, so the vendor's other supplies get it too. */
+const leadTimeFromASupply = async () => {
+  const { page } = await signIn()
+  const { supplies } = await (await page.request.get(`${BASE}/api/supply-outlook`)).json()
+  const [one, other] = supplies.filter((s) => s.vendor_name.startsWith('OfficeLine'))
+  const arrives = (text) => page.locator('dl div', { hasText: 'Lead time' }).getByText(text)
+  await page.goto(`${BASE}/supplies/${one.id}`, { waitUntil: 'networkidle', timeout: 60000 })
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Lead time', { exact: true }).fill('13')
+  await page.getByLabel('Max', { exact: true }).fill('0')
+  await page.getByRole('button', { name: 'Save' }).click()
+  say('supply: a max below the min is refused, and the lead time with it', await seen(page.getByRole('alert')) && (await (await page.request.get(`${BASE}/api/supply-vendors`)).json()).find((v) => v.id === one.vendor_id).lead_time_days !== 13)
+  await page.getByLabel('Max', { exact: true }).fill(String(one.max_qty))
+  await page.getByRole('button', { name: 'Save' }).click()
+  say('supply: Edit changes the lead time', await seen(arrives('13 working days')))
+  await page.goto(`${BASE}/supplies/${other.id}`, { waitUntil: 'networkidle' })
+  say("supply: and it's the same for the vendor's other supplies", await seen(arrives('13 working days')))
+}
+
+const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

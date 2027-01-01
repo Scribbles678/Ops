@@ -242,8 +242,7 @@ surplus labor is deployed so workers aren't idle, and over-target staffing is
 reported rather than suppressed.
 
 Inputs: `staffing_targets` + `employee_training` + `preferred_assignments` +
-`shifts` (with lunch/break times) + `job_functions` (incl. `max_headcount`,
-`surplus_overflow`) + `pto_days` and `shift_swaps` for the
+`shifts` (with lunch/break times) + `job_functions` + `pto_days` and `shift_swaps` for the
 target date.
 
 Outputs: `{ schedule, actions, warnings, errors, gaps, overTarget }` — reviewed in a

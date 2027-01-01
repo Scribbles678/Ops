@@ -185,8 +185,7 @@ anything (0 blocks on every measured day). The letters are kept so older notes
 still line up.
 
 **Phase F — surplus deployment.** Targets are a MINIMUM, not a cap. Remaining labour
-goes to under-target functions, then `surplus_overflow` sinks, then continuation of
-something they already do. **Zero-target functions are eligible** — in V1, anyone
+goes to under-target functions, then continuation of something they already do. **Zero-target functions are eligible** — in V1, anyone
 trained only on such a function (TL, coordinator) got a silently empty day.
 
 **The smoothing pass** (`smooth.ts`, Dec 2026) — reworks *who* does what, before the
@@ -197,7 +196,7 @@ merge. See [The smoothing pass](#the-smoothing-pass).
 **Phase H — gaps, over-target, explanations.** Every gap gets a *cause*, not just a
 flag: `floor-short` (more work than people on the floor — no schedule can fix it) /
 `no-one-trained` (nobody on the team is trained for the job; also raised as a thing
-to fix) / `no-one-trained-on-shift` / `all-trained-busy` / `capped` /
+to fix) / `no-one-trained-on-shift` / `all-trained-busy` /
 `no-availability`. Until Sep 2026 the first two shared the third's name, so "nobody
 is trained for this at all" was hidden inside the unavoidable total.
 This relies on an `originallyFree` snapshot taken before any assignment — without it
@@ -254,8 +253,7 @@ A job whose target is **zero** at that hour (Locus after 19:00) costs a little p
 minutes: somebody with half an hour left finishes where they are, somebody with longer goes
 to a job that is running. Before, about 8 hours a day went to closed jobs.
 
-Rules it keeps: required assignments never move; max people at once is respected; spare
-people still go to a "send spare people here first" job; blocks stay 30 minutes or more; the
+Rules it keeps: required assignments never move; blocks stay 30 minutes or more; the
 result depends on the data alone, past schedules included (whole-number prices, no
 randomness, no clock).
 
@@ -343,13 +341,25 @@ reads them.
 
 ## Job function settings the builder uses
 
-Team Setup → Job Functions → Edit holds only settings that change a build:
-**Max people at once** (`max_headcount`: phases D and
-F stop adding people at that number; required assignments are placed regardless),
-**Send spare people here first** (`surplus_overflow`: phase F's preferred sink) and
-**Active** (inactive jobs are left out of the build and the targets grid).
+Only one: **Active** (inactive jobs are left out of the build and the targets grid).
+Adding a job asks for a name and a color; Edit adds Active.
 
-Removed from the form, columns left in place and unread: **Staffing priority** in Dec 2026
+Removed from the form and the builder in Jan 2027, columns left in place and unread:
+**Max people at once** (`max_headcount`) and **Send spare people here first**
+(`surplus_overflow`). None of the 47 jobs on the four dev teams had either one set.
+Measured on the dev data: a limit equal to the top target on every job left 12 of 42
+people with 21 hours of nothing to do (0 without limits). "Spare first" on Projects took
+it from 11 to 34 hours a day; raising its Staffing Target by 4 from 12:00 to 16:00 took it
+to 24.5, so targets cover that need. With neither set, builds are the same as before, block
+for block (300 made-up days and five real ones). Before this goes live somewhere, list the jobs it changes:
+
+```sql
+SELECT t.name AS team, j.name AS job, j.max_headcount, j.surplus_overflow
+FROM job_functions j JOIN teams t ON t.id = j.team_id
+WHERE j.max_headcount IS NOT NULL OR j.surplus_overflow;
+```
+
+Also removed from the form, columns left in place and unread: **Staffing priority** in Dec 2026
 ([why](#why-staffing-priorities-were-removed)), and in Sep 2026
 **Productivity rate / unit of measure** (nothing used them), **Exclude from
 staffing targets grid** (`exclude_from_targets`: it only hid the job's row — any
@@ -380,7 +390,7 @@ inputs, measured before removal:
 
 Total coverage was a tie, but the period engine let the functions the floor ranks
 highest go short: priority was only a score term there, where this engine fills in
-strict priority order. It also ignored `surplus_overflow` (it checked "keep doing
+strict priority order. It also ignored `surplus_overflow` (a setting since removed; it checked "keep doing
 what they already do" first, and almost everyone already had a function).
 
 **The trade that came back with it:** this engine moved 11–16 people a day to a

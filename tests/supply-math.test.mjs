@@ -196,10 +196,13 @@ test('To order: whole cases, at least one, at least the minimum order', () => {
   eq(toOrder(20, 0, { ...cases, order_unit_size: null }), null)
 })
 
-test('lead time: the slowest of the last three, or the vendor\'s own until there are three', () => {
+test('lead time: the number typed for the vendor, or else the slowest of the last three', () => {
   const o = (n) => ({ ordered_on: MON, received_on: M.addWorkingDays(MON, n) })
-  assert.deepEqual(M.planningLeadTime([o(3), o(6), o(4), o(20)], 5), { days: 6, basis: 'recent', recent: [3, 6, 4] })
-  eq(M.planningLeadTime([o(3)], 5).days, 5)
+  assert.deepEqual(M.planningLeadTime([o(3), o(6), o(4), o(20)], null), { days: 6, basis: 'recent', recent: [3, 6, 4] })
+  // Typed: used whatever the deliveries did, slower or faster, and they're still told.
+  assert.deepEqual(M.planningLeadTime([o(3), o(6), o(4)], 5), { days: 5, basis: 'vendor', recent: [3, 6, 4] })
+  eq(M.planningLeadTime([o(3)], 9).days, 9)
+  eq(M.planningLeadTime([o(3)], 0).days, 0)
   eq(M.planningLeadTime([], null).days, M.ASSUMED_LEAD_TIME_DAYS)
   // Ordered Wed Dec 23, received Mon Dec 28, closed Thursday and Friday: one working day.
   eq(M.planningLeadTime([{ ordered_on: '2026-12-23', received_on: '2026-12-28' }], null, CHRISTMAS).days, 1)
@@ -262,4 +265,13 @@ test('Coming says what to do in words, not only in color', () => {
   assert.deepEqual(c({ ...next, runs_out_no_delivery: '2026-12-29' }).at(-1), { text: 'Runs out first', bad: true })
   eq(c({ ...next, runs_out_no_delivery: '2026-12-31' }).length, 1, 'it comes that morning')
   eq(c({ ...next, lasts_days: 0, runs_out_no_delivery: '2026-12-26' }).length, 1, 'already out: Lasts says so')
+})
+
+test('what a vendor really took reads oldest first, and one delivery reads right', () => {
+  const recent = [9, 11, 8]
+  eq(S.lastDeliveriesText(recent), 'The last 3 deliveries took 8, 11 and 9 working days')
+  eq(S.lastDeliveriesText(recent, true), 'last 3 took 8, 11 and 9')
+  eq(S.lastDeliveriesText([4, 3]), 'The last 2 deliveries took 3 and 4 working days')
+  eq(S.lastDeliveriesText([1]), 'The last delivery took 1 working day')
+  assert.deepEqual(recent, [9, 11, 8], 'left as it was')
 })
