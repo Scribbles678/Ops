@@ -353,8 +353,8 @@ wrong entry and the right one) and **046** (what one bar of the stock battery st
 until a Supervisor changes it) ship with the Supplies screens and are additive too. Then:
 
 3. In Settings → Users, create each site's coordinator with the role **Supplies
-   Coordinator** (home team: any team at the site). Supervisors see a new **Supplies
-   Management** card on the home page.
+   Coordinator** (home team: any team at the site). Supervisors see a new **Supplies**
+   card on the home page.
 4. The coordinator (or a supervisor) enters the site's vendors, then its supplies, on the
    Supplies page. There is no import; nothing else needs data before the counts and
    orders arrive in a later release.

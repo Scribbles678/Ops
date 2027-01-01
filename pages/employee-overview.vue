@@ -7,7 +7,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <UiPageHeader title="Employee Overview" :back="{ to: '/', label: 'Back to Home' }" :actions="actions" />
+      <UiPageHeader title="Employee Overview" :back="homeLink(user)" :actions="actions" />
 
       <section class="panel mb-4 space-y-3 p-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -63,9 +63,11 @@ import { downloadCsv } from '~/utils/csv'
 import { absenceHelp, fmtPoints, ON_TIME_HELP, onTimePct, OVERVIEW_PERIODS, OVERVIEW_TABS, periodRange, type NoteDraft, type OverviewData, type OverviewPeriod, type OverviewTab, type PointFor, type Removal } from '~/utils/employeeOverview'
 import { overviewRows } from '~/utils/employeeOverviewCsv'
 import { MIN_HOURS } from '~/utils/errorRate'
-import { canManageTeam } from '~/utils/roles'
+import { canManageTeam, homeLink } from '~/utils/roles'
 import { countOf, fmtPct } from '~/utils/siteMetricsDisplay'
 import { dayLabel } from '~/utils/supplyMath'
+
+useHead({ title: 'Employee Overview' })
 
 const route = useRoute()
 const router = useRouter()

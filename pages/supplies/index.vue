@@ -1,13 +1,11 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <!-- A Supplies Coordinator, or a View only account with just this page, has no home page
-           (utils/roles.ts homePath), so they get their account and sign-out here instead. -->
       <UiPageHeader
         title="Supplies"
         :subtitle="site?.name"
         :badge="viewOnly ? 'View only' : ''"
-        :back="livesHere ? null : { to: '/', label: 'Home' }"
+        :back="homeLink(user)"
         :actions="actions"
       />
       <UiLoadState :state="state" :message="loadError" @retry="loadSite" />
@@ -23,13 +21,12 @@
 
       <SuppliesRequestFormWindow v-if="requestOpen" @close="requestOpen = false" @sent="requestsVersion++" />
       <SuppliesSettingsWindow v-if="settingsOpen" @close="settingsOpen = false" />
-      <UiConfirmDialog v-if="loggingOut" title="Log out?" confirm-label="Log out" @confirm="logout()" @cancel="loggingOut = false" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { canLead, homePath } from '~/utils/roles'
+import { canLead, homeLink } from '~/utils/roles'
 import { useSupplyData } from '~/composables/useSupplyData'
 import { errorText } from '~/utils/supplyFormat'
 import { SuppliesOverviewTab, SuppliesCountTab, SuppliesOrdersTab, SuppliesStockTab, SuppliesReportsTab } from '#components'
@@ -46,18 +43,15 @@ import type { PageAction } from '~/components/ui/PageHeader.vue'
  */
 useHead({ title: 'Supplies' })
 
-const { user, viewOnly, logout } = useAuth()
-const livesHere = computed(() => homePath(user.value) === '/supplies')
+const { user, viewOnly } = useAuth()
 const requestOpen = ref(false)
 const settingsOpen = ref(false)
-const loggingOut = ref(false)
 const { requestsVersion } = useSupplyData()
 
 const actions = computed<PageAction[]>(() => [
   ...(state.value === 'ready' && !viewOnly.value ? [{ label: 'Settings', run: () => { settingsOpen.value = true } }] : []),
   // Supervisors ask the coordinator for things too; the coordinator doesn't ask themself.
   ...(state.value === 'ready' && canLead(user.value) ? [{ label: 'Request a purchase', run: () => { requestOpen.value = true } }] : []),
-  ...(livesHere.value ? [{ label: 'My account', to: '/settings' }, { label: 'Log out', run: () => { loggingOut.value = true } }] : []),
 ])
 
 // Leaving mid-save waits for it; leaving with a failed save asks first.

@@ -14,7 +14,7 @@
 <template>
   <div
     class="fixed inset-0 flex items-center justify-center bg-black/50 p-2 sm:p-4"
-    :class="layer === 'top' ? 'z-[60]' : 'z-50'"
+    :class="LAYERS[layer]"
     @click.self="closeOnBackdrop && !busy && emit('close')"
   >
     <div
@@ -23,7 +23,7 @@
       aria-modal="true"
       :aria-labelledby="titleId"
       class="flex max-h-full w-full min-w-0 flex-col rounded-xl bg-white shadow-2xl"
-      :class="size === 'xl' ? 'max-w-4xl' : size === 'lg' ? 'max-w-lg' : size === 'sm' ? 'max-w-sm' : 'max-w-md'"
+      :class="size === 'xl' ? 'max-w-4xl' : size === 'wide' ? 'max-w-2xl' : size === 'lg' ? 'max-w-lg' : size === 'sm' ? 'max-w-sm' : 'max-w-md'"
       @keydown="onKeydown"
       @focusin="onFocusIn"
     >
@@ -47,13 +47,14 @@ const openWindows: symbol[] = []
 const props = withDefaults(defineProps<{
   title: string
   busy?: boolean
-  size?: 'sm' | 'md' | 'lg' | 'xl'
+  size?: 'sm' | 'md' | 'lg' | 'wide' | 'xl'
   closeOnBackdrop?: boolean
-  /** 'top' sits above other windows (a confirm opened from a form). */
-  layer?: 'normal' | 'top'
+  /** 'top' sits above other windows (a confirm opened from a form); 'front' above everything (signing in again). */
+  layer?: 'normal' | 'top' | 'front'
 }>(), { busy: false, size: 'md', closeOnBackdrop: false, layer: 'normal' })
 const emit = defineEmits<{ close: [] }>()
 
+const LAYERS = { normal: 'z-50', top: 'z-[60]', front: 'z-[100]' }
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
 let opener: HTMLElement | null = null

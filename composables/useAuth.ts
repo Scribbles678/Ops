@@ -43,13 +43,15 @@ export interface TeamOption {
   /** The team's site (migration 029); null = not in a site yet. */
   site_id: string | null
   site_name: string | null
+  /** How many teams the site has: with one, the bar says only the site. */
+  site_teams: number | null
   /** View only accounts: the pages they may open there. */
   pages?: string[]
 }
 
 // Global reactive state - shallowRef avoids Nuxt context dependency
 const currentUser = shallowRef<AppUser | null>(null)
-/** Every team the signed-in account may work in; more than one shows the team switcher. */
+/** Every team the signed-in account may work in; more than one and the bar's site menu can change it. */
 const myTeams = shallowRef<TeamOption[]>([])
 const authLoading = shallowRef(false)
 /**
@@ -165,15 +167,17 @@ export const useAuth = () => {
    * about unsaved edits BEFORE anything changes — cancel and nothing switched. The
    * server re-issues this browser's session and sends it back to this page (only a
    * `tab` kept: an id in the address would belong to the old team); the page then
-   * tells this browser's other tabs (components/TeamBar.vue).
+   * tells this browser's other tabs (components/AppBar.vue).
    */
   const switchTeam = (teamId: string) => {
     const here = new URL(window.location.href)
     const tab = here.searchParams.get('tab')
+    // One supply's page is the old site's: the new site hasn't got it, so go to its list.
+    const page = here.pathname.replace(/^(\/supplies)\/.+/, '$1')
     const form = document.createElement('form')
     form.method = 'POST'
     form.action = '/api/auth/switch-team'
-    for (const [name, value] of [['team_id', teamId], ['return_to', here.pathname + (tab ? `?tab=${encodeURIComponent(tab)}` : '')]]) {
+    for (const [name, value] of [['team_id', teamId], ['return_to', page + (tab ? `?tab=${encodeURIComponent(tab)}` : '')]]) {
       const input = document.createElement('input')
       input.type = 'hidden'
       input.name = name!

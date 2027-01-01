@@ -8,9 +8,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <!-- A View only account with just this page has no home page (utils/roles.ts homePath),
-           so it gets its account and sign-out here instead. -->
-      <UiPageHeader title="Site Metrics" :badge="viewOnly ? 'View only' : ''" :back="livesHere ? null : { to: '/', label: 'Home' }" :actions="actions" />
+      <UiPageHeader title="Site Metrics" :badge="viewOnly ? 'View only' : ''" :back="homeLink(user)" :actions="actions" />
 
       <p v-if="!allowed" class="form-error">Site Metrics is for Supervisors, Site Managers and Super Admins.</p>
       <template v-else>
@@ -104,14 +102,13 @@
     </div>
 
     <SiteMetricsSettingsModal v-if="showSettings && m" :metrics="m" @close="showSettings = false" @saved="onSettingsSaved" />
-    <UiConfirmDialog v-if="loggingOut" title="Log out?" confirm-label="Log out" @confirm="logout()" @cancel="loggingOut = false" />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { SiteMetricsPage } from '~/utils/siteMetricsTypes'
 import type { HelpTopic } from '~/utils/siteMetricsHelp'
-import { canViewSiteMetrics, homePath } from '~/utils/roles'
+import { canViewSiteMetrics, homeLink } from '~/utils/roles'
 import { getTZISODate } from '~/utils/localDate'
 import { WEEKDAYS } from '~/utils/requestRuleSettings'
 import { downloadCsv } from '~/utils/csv'
@@ -121,9 +118,7 @@ import {
 
 useHead({ title: 'Site Metrics' })
 
-const { user, viewOnly, logout } = useAuth()
-const livesHere = computed(() => homePath(user.value) === '/site-metrics')
-const loggingOut = ref(false)
+const { user, viewOnly } = useAuth()
 const allowed = computed(() => canViewSiteMetrics(user.value))
 const picked = (e: Event) => (e.target as HTMLSelectElement).value
 
@@ -224,7 +219,6 @@ const onSettingsSaved = () => {
 const actions = computed(() => [
   ...(m.value && !loadError.value ? [{ label: 'Download CSV', run: downloadReport }] : []),
   ...(m.value?.canEditSettings ? [{ label: 'Settings', run: () => { showSettings.value = true } }] : []),
-  ...(livesHere.value ? [{ label: 'My account', to: '/settings' }, { label: 'Log out', run: () => { loggingOut.value = true } }] : []),
 ])
 
 // ---- What's shown ---------------------------------------------------------------------------

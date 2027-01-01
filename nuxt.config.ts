@@ -1,3 +1,5 @@
+import { APP_NAME, APP_TAGLINE } from './utils/appName'
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -16,9 +18,9 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      title: 'Operations Scheduling Tool',
+      title: APP_NAME,
       meta: [
-        { name: 'description', content: 'Distribution Center Scheduling Application' },
+        { name: 'description', content: APP_TAGLINE },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       ],
     },
@@ -30,7 +32,7 @@ export default defineNuxtConfig({
     jwtSecret: process.env.JWT_SECRET || '',
     appUrl: process.env.APP_URL || 'http://localhost:3000',
     public: {
-      appName: 'Operations Scheduling Tool',
+      appName: APP_NAME,
     },
   },
 

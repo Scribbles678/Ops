@@ -133,6 +133,8 @@
 import { textColorOn } from '~/utils/textColor'
 import { describePto, ptoTimeToMinutes, subtractPto } from '~/utils/ptoDisplay'
 
+useHead({ title: 'Display board' })
+
 const { formatTime, formatDate } = useLaborCalculations()
 const {
   scheduleAssignments: assignments,

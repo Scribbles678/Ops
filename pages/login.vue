@@ -1,106 +1,23 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center px-4" style="background-color: #2E4AED">
-    <div class="max-w-md w-full">
-      <!-- Logo/Title Section -->
-      <div class="text-center mb-8">
-        <img src="/abbott_full_logo.png" alt="Abbott" class="mx-auto h-auto max-h-14 mb-4 object-contain" />
-        <h1 class="text-3xl font-bold text-white mb-2">Operations Planner</h1>
-        <p class="text-blue-200">Secure Access Portal</p>
+  <SignInCard title="Sign in">
+    <form class="space-y-4" @submit.prevent="handleLogin">
+      <div>
+        <label for="email" class="field-label">Email</label>
+        <input id="email" v-model="email" type="email" required autocomplete="email" class="field" :disabled="loading" />
       </div>
-
-      <!-- Auth Card -->
-      <div class="bg-white rounded-lg shadow-xl p-8">
-        <div class="text-center mb-6">
-          <h2 class="text-2xl font-bold text-gray-900">Welcome Back</h2>
-          <p class="text-sm text-gray-600 mt-1">
-            Sign in to your account
-          </p>
-        </div>
-
-        <form @submit.prevent="handleLogin" class="space-y-4">
-          <!-- Email Field -->
-          <div>
-            <label for="email" class="block text-sm font-medium text-gray-700 mb-2">
-              Email
-            </label>
-            <input
-              id="email"
-              v-model="email"
-              type="email"
-              required
-              placeholder="you@example.com"
-              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              :disabled="loading"
-              autocomplete="email"
-            />
-          </div>
-
-          <!-- Password Field -->
-          <div>
-            <label for="password" class="block text-sm font-medium text-gray-700 mb-2">
-              Password
-            </label>
-            <div class="relative">
-              <input
-                id="password"
-                v-model="password"
-                :type="showPassword ? 'text' : 'password'"
-                required
-                placeholder="••••••••"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 pr-10"
-                :disabled="loading"
-                autocomplete="current-password"
-              />
-              <button
-                type="button"
-                @click="showPassword = !showPassword"
-                class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
-                :disabled="loading"
-              >
-                <svg v-if="showPassword" class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                </svg>
-                <svg v-else class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- Error Message -->
-          <div v-if="error" class="bg-red-50 border border-red-200 rounded-md p-3">
-            <p class="text-sm text-red-600">{{ error }}</p>
-          </div>
-
-          <!-- Submit Button -->
-          <button
-            type="submit"
-            :disabled="loading || !email || !password"
-            class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <svg v-if="loading" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
-            {{ loading ? 'Signing in...' : 'Sign In' }}
-          </button>
-        </form>
-
-        <!-- Footer -->
-        <div class="mt-6 text-center">
-          <p class="text-xs text-gray-500">
-            Authorized personnel only. All access is logged and monitored.
-          </p>
-          <p class="text-xs text-gray-400 mt-2">
-            Need an account? Contact your administrator. <NuxtLink to="/reset-password" class="text-white underline hover:text-blue-200">Forgot your password?</NuxtLink>
-          </p>
-          <!-- Deploy canary: bump this on each release to confirm the pipeline shipped it -->
-          <p class="text-xs text-gray-300 mt-3"></p>
+      <div>
+        <label for="password" class="field-label">Password</label>
+        <div class="flex gap-2">
+          <input id="password" v-model="password" :type="showPassword ? 'text' : 'password'" required autocomplete="current-password" class="field" :disabled="loading" />
+          <button type="button" class="btn-line" :aria-label="showPassword ? 'Hide the password' : 'Show the password'" @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
         </div>
       </div>
-    </div>
-  </div>
+      <p v-if="error" role="alert" class="form-error">{{ error }}</p>
+      <button type="submit" :disabled="loading || !email || !password" class="btn-main w-full">{{ loading ? 'Signing in…' : 'Sign in' }}</button>
+    </form>
+    <p class="mt-4 text-center"><NuxtLink to="/reset-password" class="link text-sm">Forgot your password?</NuxtLink></p>
+    <p class="mt-4 text-center text-[13px] text-gray-600">Need an account? Ask your supervisor. Authorized personnel only: all access is logged.</p>
+  </SignInCard>
 </template>
 
 <script setup lang="ts">
@@ -108,7 +25,7 @@ import { homePath } from '~/utils/roles'
 
 // Prevent this page from being indexed
 useHead({
-  title: 'Login - Operations Scheduler',
+  title: 'Sign in',
   meta: [
     { name: 'robots', content: 'noindex, nofollow' }
   ]

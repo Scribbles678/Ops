@@ -7,7 +7,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <ViewOnlyNav path="/staffing-outlook" class="mb-3" />
+      <NuxtLink v-if="homeLink(user)" to="/" class="link text-sm">← Home</NuxtLink>
       <div class="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div class="min-w-0">
           <h1 class="flex flex-wrap items-center gap-x-2 text-xl font-bold text-gray-900 sm:text-2xl">
@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { canSeeOutlook } from '~/utils/roles'
+import { canSeeOutlook, homeLink } from '~/utils/roles'
 import { OUTLOOK_HELP, outlookMonthDay } from '~/utils/staffingOutlookDisplay'
 import type { StaffingOutlook } from '~/utils/staffingOutlookTypes'
 

@@ -1,53 +1,27 @@
 <template>
-  <div
-    v-if="sessionEnded"
-    class="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="session-ended-title"
-  >
-    <form class="bg-white rounded-lg shadow-xl w-full max-w-sm p-5 space-y-3" @submit.prevent="signIn">
-      <h2 id="session-ended-title" class="text-lg font-semibold text-gray-900">
-        {{ onDisplay ? 'This display needs to sign in' : 'Your session ended' }}
-      </h2>
-      <p class="text-sm text-gray-600">
+  <!-- No way out of it but signing in: Escape and the backdrop do nothing. -->
+  <UiModal v-if="sessionEnded" :title="onDisplay ? 'This display needs to sign in' : 'Your session ended'" size="sm" layer="front" :busy="busy">
+    <form id="session-form" class="space-y-3" @submit.prevent="signIn">
+      <p class="text-sm text-gray-700">
         {{ onDisplay
           ? "Sign in with this site's kiosk account."
           : "Sign in again to carry on. This page stays as it is, so anything you haven't saved is still here." }}
       </p>
       <div>
-        <label for="session-email" class="block text-sm font-medium text-gray-700 mb-1">Email</label>
-        <input
-          id="session-email"
-          v-model="email"
-          type="email"
-          required
-          autocomplete="username"
-          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
+        <label for="session-email" class="field-label">Email</label>
+        <input id="session-email" v-model="email" type="email" required autocomplete="username" class="field" />
       </div>
       <div>
-        <label for="session-password" class="block text-sm font-medium text-gray-700 mb-1">Password</label>
-        <input
-          id="session-password"
-          v-model="password"
-          type="password"
-          required
-          autocomplete="current-password"
-          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
+        <label for="session-password" class="field-label">Password</label>
+        <input id="session-password" v-model="password" type="password" required autocomplete="current-password" class="field" :data-autofocus="email ? '' : undefined" />
       </div>
-      <p v-if="error" role="alert" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-        {{ error }}
-      </p>
-      <div class="flex items-center justify-between gap-3 pt-1">
-        <a href="/login" class="text-sm text-gray-600 hover:text-gray-800 underline">Go to the sign-in page</a>
-        <button type="submit" :disabled="busy" class="btn-primary disabled:opacity-50">
-          {{ busy ? 'Signing in…' : 'Sign in' }}
-        </button>
-      </div>
+      <p v-if="error" role="alert" class="form-error">{{ error }}</p>
     </form>
-  </div>
+    <template #footer>
+      <a href="/login" class="link mr-auto text-sm">Go to the sign-in page</a>
+      <button type="submit" form="session-form" :disabled="busy" class="btn-main">{{ busy ? 'Signing in…' : 'Sign in' }}</button>
+    </template>
+  </UiModal>
 </template>
 
 <script setup lang="ts">

@@ -66,6 +66,8 @@ import { canLead, canManageTeam, homePath, viewPageAt, VIEW_PAGES } from '~/util
  * Request Rules asks first (useLeaveGuard; RequestRulesTab marks the registry).
  * The global middleware has already loaded the signed-in user.
  */
+useHead({ title: 'Settings' })
+
 type SettingsTab = 'account' | 'rules' | 'users' | 'teams'
 
 const route = useRoute()

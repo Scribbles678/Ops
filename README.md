@@ -1,4 +1,4 @@
-# Operations Scheduling Tool
+# DC Operations Hub
 
 A web-based scheduling application for distribution center operations. Built with Nuxt 4, Vue 3, PostgreSQL, and Tailwind CSS. Runs as a Docker container with no external service dependencies.
 
@@ -20,7 +20,7 @@ A web-based scheduling application for distribution center operations. Built wit
 - **Copy Schedule** - Replace a target day with today's schedule, trimmed around that day's time off and leaving swapped people off by name
 - **Staff self-service** - From the kiosk, an employee types their UPI to see their own requests and whether they were approved
 - **Display Mode** - Wall-mounted iPad/TV board of today's schedule, auto-refreshing every 2 min, sized for reading at a distance
-- **Multi-Tenant Teams** - Data isolation by team enforced on every request and by same-team foreign keys in the database; an account with no team is refused all data. Each team has its own time zone, rules and weekend days. A Supervisor or Team Lead can be given extra teams and switches between them (home page, or the bar at the top of every page)
+- **Multi-Tenant Teams** - Data isolation by team enforced on every request and by same-team foreign keys in the database; an account with no team is refused all data. Each team has its own time zone, rules and weekend days. A Supervisor or Team Lead can be given extra teams and changes between them in the bar at the top of every page
 - **Sites** - A Super Admin groups teams into sites (Settings → Teams). Site-wide data — so far only Supplies Management — is shared by every team at the site
 - **Supplies Management** - Each site's operating supplies, run by a Supplies Coordinator and watched by supervisors: the **weekly count** on a phone (expected against counted, safe through lost Wi-Fi), **orders** the count builds by itself, deliveries and vendors' dates, **purchase requests**, a run-out projection and chart for every supply, monthly reports and a full change log ([docs/SUPPLIES.md](docs/SUPPLIES.md))
 - **Authentication** - JWT-based auth with HttpOnly cookies; five exclusive roles (Super Admin, Supervisor, Team Lead / Coordinator, Supplies Coordinator, Kiosk) — an account with no role can do nothing. A password change or reset signs the account out everywhere and is recorded in the change log

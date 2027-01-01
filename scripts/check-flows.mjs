@@ -12,6 +12,9 @@ import { freemem } from 'node:os'
 
 const at = process.argv.indexOf('--base')
 const BASE = at > 0 ? process.argv[at + 1] : 'http://localhost:3000'
+const pw = process.argv.indexOf('--password')
+/** The Super Admin's, for the bar's list of every site: scripts/check.mjs makes that account. */
+const ADMIN_PASSWORD = pw > 0 ? process.argv[pw + 1] : 'admin123'
 const { chromium } = await import('playwright-core').catch(() => { console.error('Run: npm i --no-save playwright-core'); process.exit(1) })
 const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => existsSync(p))
 const browser = await chromium.launch({ executablePath, headless: true })
@@ -22,12 +25,12 @@ const say = (what, ok, detail = '') => {
   console.log(`  ${ok ? 'ok      ' : 'NOT OK  '}${what}${detail ? ` (${detail})` : ''}`)
 }
 let people = 0
-const signIn = async (phone, email = 'supplies@mock.dc.example.com') => {
+const signIn = async (phone, email = 'supplies@mock.dc.example.com', password = 'testpass123') => {
   const context = await browser.newContext({
     viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: !!phone, hasTouch: !!phone,
     extraHTTPHeaders: { 'x-real-ip': `10.70.0.${++people}` },
   })
-  await context.request.post(`${BASE}/api/auth/login`, { data: { email, password: 'testpass123' }, maxRetries: 2 })
+  await context.request.post(`${BASE}/api/auth/login`, { data: { email, password }, maxRetries: 2 })
   const page = await context.newPage()
   page.on('pageerror', (e) => say('no script errors', false, e.message.split('\n')[0]))
   return { page, context }
@@ -766,6 +769,35 @@ const uploadTheErrorLog = async () => {
   say('error log: undone, it is gone', !(await page.getByText('Underpick x2').count()) && !(await page.getByText('Last upload').count()))
 }
 
+/** The bar: one list changes site and team together, from a page the new site hasn't got. */
+const changeSite = async () => {
+  const { context, page } = await signIn(null, 'supervisor@mock.dc.example.com')
+  const home = async () => (await page.getByRole('link', { name: /, home$/ }).count()) === 1
+  await page.goto(`${BASE}/details`, { waitUntil: 'networkidle' })
+  say('bar: one team, so its name and nothing to press', await seen(page.locator('header').getByText('Mock DC')) && !(await page.getByRole('button', { name: /Change site or team/ }).count()) && await home())
+  await context.close()
+  const { page: boss } = await signIn(null, 'admin@example.com', ADMIN_PASSWORD)
+  const menu = boss.getByRole('button', { name: /Change site or team/ }), teams = boss.getByRole('group', { name: 'Sites and teams' })
+  const go = async (site, team) => {
+    await menu.click()
+    await teams.getByRole('region', { name: site }).getByRole('button', { name: team }).click()
+    await boss.waitForURL(/supplies$/, { timeout: 15000 })
+    await boss.waitForLoadState('networkidle')
+  }
+  await boss.goto(`${BASE}/supplies`, { waitUntil: 'networkidle' })
+  await go('Mock DC', 'Days')
+  say('bar: picking a team names it and its site', await comesTrue(async () => /Mock DC\s*Days/.test(await menu.innerText())), await menu.innerText())
+  await boss.goto(`${BASE}/supplies?tab=supplies`, { waitUntil: 'networkidle' })
+  await boss.locator('a[href^="/supplies/"]').first().click()
+  await boss.waitForURL(/supplies\/[0-9a-f-]{36}/)
+  await go(/Lakeside/, 'Returns')
+  say("bar: from one supply's page, the other site's list, not an error", /Lakeside/.test(await menu.innerText()) && !(await boss.getByText(/not found/i).count()))
+  await boss.getByRole('button', { name: /Admin/ }).click()
+  await boss.getByRole('button', { name: 'Log out' }).click()
+  await boss.getByRole('dialog').getByRole('button', { name: 'Log out' }).click()
+  say('bar: Log out asks, then signs out', await boss.waitForURL(/login/, { timeout: 15000 }).then(() => true, () => false))
+}
+
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
 /** Edit on a supply's page: the lead time is its vendor's, so the vendor's other supplies get it too. */
@@ -787,7 +819,7 @@ const leadTimeFromASupply = async () => {
   say("supply: and it's the same for the vendor's other supplies", await seen(arrives('13 working days')))
 }
 
-const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog, noteStaysWithThePerson]
+const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog, noteStaysWithThePerson]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

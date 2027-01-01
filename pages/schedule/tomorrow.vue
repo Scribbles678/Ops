@@ -74,6 +74,8 @@ import { addDays, isCalendarDate, toLocalISO } from '~/utils/localDate'
 import { isWorkingDay, type WeekendKey } from '~/utils/requestRuleSettings'
 import { outlookDate } from '~/utils/staffingOutlookDisplay'
 
+useHead({ title: 'Create Schedule' })
+
 const TABS = [
   { key: 'schedule', label: 'Schedule' },
   { key: 'targets', label: 'Targets' },
