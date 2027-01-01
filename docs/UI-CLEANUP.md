@@ -36,7 +36,7 @@ never an app-wide restyle.
 
 Each page gets its ⓘ (`UiHelpButton`) as it's cleaned up, in place of its hover tooltips and
 paragraphs. Done: Supplies, Site Metrics, Employee Overview, Staffing Outlook, Settings › Users
-and My account (roles), the Schedule's number tiles (Dec 2026) Create Schedule's targets, and Team Setup's Training Matrix and Daily hours goal. Still without one:
+and My account (roles), the Schedule's number tiles (Dec 2026), Create Schedule's targets, and Team Setup's Training Matrix and Daily hours goal. Still without one:
 Purchase requests.
 
 ## What Michael wants

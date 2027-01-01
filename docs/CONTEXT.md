@@ -141,11 +141,6 @@ scheduling-app-v2/
 │   │                                 #   inline by pages/employee-overview.vue; was a modal
 │   │                                 #   until Sep 2026 — every old button now links there
 │   ├── schedule/
-│   │   ├── AssignmentModal.vue       # Create/edit assignment with validation
-│   │   ├── HorizontalSchedule.vue    # Horizontal timeline view
-│   │   ├── LaborHoursPanel.vue       # Scheduled vs required hours per job function
-│   │   ├── ScheduleGrid15Min.vue     # Dense 15-min grid editor (rows=employees, cols=time)
-│   │   ├── ShiftBasedSchedule.vue    # Shift-oriented schedule view
 │   │   └── ShiftGroupedSchedule.vue  # Grouped by shift schedule view
 │   └── schedule-requests/
 │       ├── RequestFormModal.vue      # Submit PTO/leave-early/shift-swap request

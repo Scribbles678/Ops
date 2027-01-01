@@ -11,7 +11,8 @@ Michael tried the new look on its own Home card on Jan 1, 2027, liked it more, a
 Schedule page the same day: `/schedule/<date>`, for everyone, View only accounts included. **The old
 look is hidden "for now", not deleted**: `/schedule-old/<date>`, Team Leads and up, with nothing
 linking to it. `/schedule-new/<date>`, where it was on trial, still opens the page. Ask him before
-deleting the old drawing. He tried bright job colors beside soft ones and kept bright, with no switch.
+deleting the old drawing. He tried bright job colors beside soft ones and kept bright, with no switch. Its buttons and cards carry their own
+classes: the app's styles no longer have them.
 
 - **It is one page file** (aliases; `newLook` in the script). Loading, saving, the two-leads
   question, attendance, printing and the time-off windows are shared. Only the drawing differs:

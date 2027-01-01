@@ -30,7 +30,7 @@
             v-if="!viewOnly"
             @click="saveSchedule()"
             :disabled="isSaving"
-            class="btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center text-sm px-3 py-1.5"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center text-sm px-3 py-1.5"
           >
             <svg v-if="isSaving" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -42,7 +42,7 @@
           <button type="button" class="btn-line" :disabled="!firstLoadDone || absencesFailed" @click="printDay()">Print</button>
           <button
             @click="showExportModal = true"
-            class="btn-secondary text-sm px-3 py-1.5 flex items-center"
+            class="bg-gray-600 hover:bg-gray-700 text-white font-semibold rounded-lg transition duration-200 text-sm px-3 py-1.5 flex items-center"
           >
             Export CSV
           </button>
@@ -73,7 +73,7 @@
       <!-- Date Selector and Job Function Breakdown Row -->
       <div v-if="!newLook" class="flex flex-col lg:flex-row gap-3 mb-2 items-stretch">
         <!-- Date Selector (Left Side) -->
-        <div class="card flex-shrink-0 w-full lg:w-[320px]">
+        <div class="bg-white rounded-lg shadow-md p-4 md:p-6 border border-gray-200 flex-shrink-0 w-full lg:w-[320px]">
           <div class="p-2.5">
             <h2 class="text-base font-bold text-gray-800 mb-2">Select Schedule Date</h2>
             <div class="flex items-center space-x-2">
@@ -128,7 +128,7 @@
              min-w-0 keeps this card inside the page, level with the schedule below:
              a long day scrolls inside the card instead of pushing the page wider. -->
         <div class="flex-1 min-w-0">
-          <div class="card mb-0 h-full">
+          <div class="bg-white rounded-lg shadow-md p-4 md:p-6 border border-gray-200 mb-0 h-full">
             <div class="flex items-center mb-2 p-2">
               <div class="flex flex-wrap gap-1.5">
                 <button
@@ -283,7 +283,7 @@
       </div>
 
       <!-- Save Progress Indicator -->
-      <div v-if="isSaving && !newLook" class="card mb-6 bg-blue-50 border-blue-200">
+      <div v-if="isSaving && !newLook" class="bg-blue-50 rounded-lg shadow-md p-4 md:p-6 border border-blue-200 mb-6">
         <div class="flex items-center space-x-4">
           <svg class="animate-spin h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -301,17 +301,9 @@
 
 
       <!-- Shift-Based Schedule Layout -->
-      <div v-if="loading" class="card text-center py-8">
-        <p class="text-gray-600">Loading schedule data...</p>
-      </div>
-      
-      <div v-else-if="error" class="card text-center py-8">
-        <p class="text-red-600">Error loading schedule: {{ error }}</p>
-      </div>
-      
-      <div v-else-if="!employees.length" class="card text-center py-8">
-        <p class="text-gray-600">No employees found.{{ viewOnly ? '' : ' Please add employees first.' }}</p>
-      </div>
+      <p v-if="loading" class="panel px-4 py-6 text-center text-sm text-gray-600">Loading…</p>
+      <p v-else-if="error" role="alert" class="form-error">Couldn't load the schedule: {{ error }}</p>
+      <p v-else-if="!employees.length" class="panel px-4 py-6 text-center text-sm text-gray-600">Nobody on this team yet.{{ viewOnly ? '' : ' Add people in Team Setup, Employees.' }}</p>
       
       <ScheduleJobCoverage
         v-else-if="newLook && view === 'jobs'"

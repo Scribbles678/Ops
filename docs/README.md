@@ -68,7 +68,7 @@ mounted.** Today the live homes are:
 | Site Metrics (Oct 2026) | `pages/site-metrics.vue`; the team rows → `components/site-metrics/TeamTable.vue`, the absence chart → `AbsenceChart.vue`, settings → `SettingsModal.vue`, the ⓘ "how it's worked out" windows → `HelpButton.vue` → shared `components/ui/HelpButton.vue` (text in `utils/siteMetricsHelp.ts`) — see [SITE-METRICS.md](./SITE-METRICS.md) |
 | Employee Overview | `components/employee/Overview.vue` (+ `OverviewHeader.vue`), rendered by `pages/employee-overview.vue`; API `server/api/employees/[id]/overview.get.ts`; absence rates from `getPersonAbsenceRates()` in `server/utils/siteMetrics.ts` |
 | Change log | `components/audit/ChangeLogModal.vue` |
-| The schedule assignment modal | `components/schedule/ShiftGroupedSchedule.vue` (not `AssignmentModal.vue`) |
+| The schedule assignment modal | `components/schedule/ShiftGroupedSchedule.vue` |
 
 ## Abbott Labs Brand Colors
 
