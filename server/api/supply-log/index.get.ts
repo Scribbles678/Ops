@@ -1,9 +1,9 @@
 import { query } from '../../utils/db'
-import { requireSuperAdmin, getSiteFilter } from '../../utils/authorize'
+import { requireSupervisor, getSiteFilter } from '../../utils/authorize'
 
 /**
  * The Supplies change log, newest first (migration 034; Supplies → Change log).
- * SUPER ADMINS ONLY, site-scoped: it's the record of the coordinator's work. Read-only — there is deliberately no
+ * SUPERVISORS AND SUPER ADMINS ONLY, site-scoped. Read-only — there is deliberately no
  * way to edit or delete an entry through the API.
  *
  * Query params: area (supply | vendor | count | order | request | settings), limit (default 25,
@@ -12,7 +12,7 @@ import { requireSuperAdmin, getSiteFilter } from '../../utils/authorize'
 const AREAS = ['supply', 'vendor', 'count', 'order', 'request', 'settings']
 
 export default defineEventHandler(async (event) => {
-  const user = requireSuperAdmin(event)
+  const user = requireSupervisor(event)
   const siteId = getSiteFilter(user)
   const p = getQuery(event)
 

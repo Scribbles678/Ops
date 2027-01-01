@@ -1,7 +1,7 @@
 /**
  * The Supplies change log (migration 034; docs/SUPPLIES.md → Change log): every action
  * in Supplies Management — vendors, supplies, the dropdown lists, settings, counts,
- * orders and deliveries — with who did it and a sentence anyone can read as is.
+ * orders and deliveries — with who did it and a sentence a supervisor can read as is.
  *
  * Call `logSupplyActivity` INSIDE the transaction that makes the change, with that
  * transaction's client, so an action and its entry can never come apart. The sentence

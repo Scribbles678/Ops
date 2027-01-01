@@ -1,7 +1,7 @@
 /**
- * Purchase requests (docs/SUPPLIES.md phase 6; migration 040). Team Leads and
- * up ask the site's Supplies Coordinator to buy something; the coordinator (or a
- * Super Admin covering) marks it Ordered — with the date it's due, if known — then
+ * Purchase requests (docs/SUPPLIES.md phase 6; migration 040). Supervisors and Team
+ * Leads ask the site's Supplies Coordinator to buy something; the coordinator (or a
+ * supervisor covering) marks it Ordered — with the date it's due, if known — then
  * Received, or Declines it with a reason. Site-wide, never deleted, every step in the
  * Supplies change log (area 'request'). Each says who it's for (migration 044), so the
  * coordinator knows who to hand it to when it comes.

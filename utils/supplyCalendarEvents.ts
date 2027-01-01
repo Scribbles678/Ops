@@ -1,6 +1,6 @@
 /**
  * The Supplies calendars' entries, in one place (docs/SUPPLIES.md): the coordinator's
- * Overview (components/supplies/OverviewTab.vue) and the other leads'
+ * and supervisors' Overview (components/supplies/OverviewTab.vue) and the Team Leads'
  * "What's coming in" (pages/purchase-requests.vue) draw the same deliveries the same way,
  * through components/supplies/MonthGrid.vue. Each entry carries what its
  * details window shows.

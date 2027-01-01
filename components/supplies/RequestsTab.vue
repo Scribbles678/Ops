@@ -1,7 +1,7 @@
 <!--
   Purchase requests (docs/SUPPLIES.md), the Requests view inside Supplies → Orders: the open
   ones by the day they're needed, late ones in red, with what to do next beside each, then
-  those closed in the last 30 days. The coordinator works them; a Super Admin can cover. The
+  those closed in the last 30 days. The coordinator works them; supervisors can cover. The
   page header has "Request a purchase". GET /api/supply-requests; POST …/:id/order |
   receive | decline.
 -->

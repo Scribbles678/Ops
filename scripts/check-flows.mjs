@@ -228,7 +228,7 @@ const datesTypedByHand = async () => {
 
 /** The Overview's four numbers each open the tab that has them, and what Needs attention counted is on top there. */
 const overviewOpensTheWork = async () => {
-  const { page, context } = await signIn(false)
+  const { page, context } = await signIn(false, 'supervisor@mock.dc.example.com')
   const tile = (name) => page.locator('button.panel', { hasText: name })
   // A filter left on Stock must not hide what the tile counted.
   await page.goto(`${BASE}/supplies?tab=supplies&view=stock`, { waitUntil: 'networkidle', timeout: 60000 })
@@ -258,7 +258,7 @@ const overviewOpensTheWork = async () => {
 }
 
 const newerNumbersStand = async () => {
-  const [mine, theirs] = [await signIn('phone'), await signIn(false, 'owner@mock.dc.example.com')]
+  const [mine, theirs] = [await signIn('phone'), await signIn(false, 'supervisor@mock.dc.example.com')]
   await openVendor(mine.page, 'SafeHands')
   const input = box(mine.page, 4)
   const id = (await input.getAttribute('id')).replace('count-', '')
@@ -272,7 +272,7 @@ const newerNumbersStand = async () => {
   await settle(mine.page, 2500)
   const now = (await api(`/api/supply-counts/${count}`)).lines.find((l) => l.id === id)
   say("count: a number typed offline doesn't replace a newer one", now.counted_qty === 7, String(now.counted_qty))
-  say('count: and it says whose is newer', await mine.page.getByText('Counted as 7 by Morgan Hale').isVisible())
+  say('count: and it says whose is newer', await mine.page.getByText('Counted as 7 by Chris Alvarez').isVisible())
   await mine.page.getByRole('button', { name: 'Undo' }).click()
   say('count: Undo shows the newer number', (await input.inputValue()) === '7')
 }
@@ -298,7 +298,7 @@ const slowRefresh = async () => {
 }
 
 const batteryFollowsTheSetting = async () => {
-  const { page } = await signIn(false)
+  const { page } = await signIn(false, 'supervisor@mock.dc.example.com')
   await page.goto(`${BASE}/supplies?tab=supplies`, { waitUntil: 'networkidle', timeout: 60000 })
   /** Every battery on screen, as [bars, working days it lasts]. */
   const read = () => page.locator('table [role=img]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label').match(/^(\d) of 4 bars\. (?:Out now|Lasts (\d+))/)).filter(Boolean).map((m) => [Number(m[1]), Number(m[2] ?? 0)]))
@@ -366,21 +366,21 @@ const viewOnlyFromScratch = async () => {
   say('view only: every other address goes back to it', true)
 }
 
-/** A supervisor has purchase requests and the calendar; Supplies Management isn't on offer, and its address goes there. */
-const supervisorsAskForSupplies = async () => {
-  const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
+/** A Team Lead has purchase requests and the calendar; Supplies Management isn't on offer, and its address goes there. */
+const teamLeadsAskForSupplies = async () => {
+  const { page } = await signIn(null, 'lead@mock.dc.example.com')
   const refused = []
   page.on('response', (r) => { if (r.status() === 403) refused.push(r.url().replace(BASE, '')) })
   await page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
-  say('supervisor: the home page has Purchase requests, not Supplies', await page.getByRole('link', { name: /Purchase requests/ }).isVisible() && !(await page.getByText('Supplies Management').count()))
+  say('team lead: the home page has Purchase requests, not Supplies', await page.getByRole('link', { name: /Purchase requests/ }).isVisible() && !(await page.getByText('Supplies Management').count()))
   for (const path of ['/supplies', '/supplies?tab=orders', '/supplies/00000000-0000-4000-8000-000000000000']) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' })
-    say(`supervisor: ${path} goes to Purchase requests`, new URL(page.url()).pathname === '/purchase-requests', page.url())
+    say(`team lead: ${path} goes to Purchase requests`, new URL(page.url()).pathname === '/purchase-requests', page.url())
   }
-  say("supervisor: what's coming in is there, and no way into Supplies", await page.getByText("What's coming in").first().isVisible() && !(await page.locator('a[href^="/supplies"]').count()))
+  say("team lead: what's coming in is there, and no way into Supplies", await page.getByText("What's coming in").first().isVisible() && !(await page.locator('a[href^="/supplies"]').count()))
   await page.getByRole('button', { name: 'Request a purchase' }).click()
-  say('supervisor: can ask for a purchase', await page.getByRole('dialog').isVisible())
-  say('supervisor: nothing was refused', !refused.length, refused.slice(0, 3).join(' '))
+  say('team lead: can ask for a purchase', await page.getByRole('dialog').isVisible())
+  say('team lead: nothing was refused', !refused.length, refused.slice(0, 3).join(' '))
 }
 
 /** Create Schedule from the first look to Save, on made-up answers: nothing real is saved. */
@@ -702,7 +702,7 @@ const uploadTheErrorLog = async () => {
 
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog]
+const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

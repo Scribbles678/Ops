@@ -139,8 +139,6 @@ try {
   if (seeded.some((s) => s.code)) report('mock data', false, seeded.map((s) => s.out).join('\n').slice(-1500))
   // Site Metrics needs the team to be in a site, which only a Super Admin decides.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH s AS (INSERT INTO sites (name) VALUES (\'Demo site\') RETURNING id) UPDATE teams SET site_id = s.id FROM s WHERE site_id IS NULL"'])
-  // A Super Admin at the site with supplies in it: the only one who reads the Supplies change log.
-  await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, is_super_admin) SELECT \'owner\', \'owner@mock.dc.example.com\', password_hash, \'Morgan Hale\', team_id, true, true FROM user_profiles WHERE email = \'supplies@mock.dc.example.com\'"'])
   // An engineer who can only look at the schedule and the outlook of the team with people in it.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH u AS (INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, is_viewer) SELECT \'engineer\', \'engineer@mock.dc.example.com\', v.password_hash, \'Alex Kim\', t.id, true, true FROM user_profiles v, teams t WHERE v.email = \'viewer@mock.dc.example.com\' AND t.name = \'Default Team\' RETURNING id, team_id) INSERT INTO user_view_access (user_id, team_id, page) SELECT u.id, u.team_id, p FROM u, unnest(ARRAY[\'schedule\', \'staffing_outlook\']) p"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }

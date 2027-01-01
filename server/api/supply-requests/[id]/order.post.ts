@@ -3,7 +3,7 @@ import { requireSupplies, getWriteSiteId } from '../../../utils/authorize'
 import { teamToday } from '../../../utils/teamTime'
 import { markOrdered, getRequest } from '../../../utils/supplyRequests'
 
-/** Mark a request ordered: ordered_on (default today) and expected_on, the date it's due, if known. Coordinator, Super Admins. Logged. */
+/** Mark a request ordered: ordered_on (default today) and expected_on, the date it's due, if known. Coordinator, Supervisors, Super Admins. Logged. */
 export default defineEventHandler(async (event) => {
   const user = requireSupplies(event)
   const siteId = getWriteSiteId(user)

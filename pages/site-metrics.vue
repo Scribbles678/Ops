@@ -282,7 +282,7 @@ const gapNotes = computed(() => {
   return [
     withoutStartDate ? `${countOf(withoutStartDate, 'person has', 'people have')} no start date (Team Setup), so they count from the day they were added.` : '',
     untracked ? `${countOf(untracked, 'person', 'people')} deactivated without a last day ${untracked === 1 ? "isn't" : "aren't"} counted.` : '',
-    noHolidays ? `No holidays are entered for ${m.value!.period.through.slice(0, 4)}, so they count as working days. The supplies coordinator adds them in Supplies → Settings → Closed days.` : '',
+    noHolidays ? `No holidays are entered for ${m.value!.period.through.slice(0, 4)}, so they count as working days (Supplies → Settings → Closed days).` : '',
   ].filter(Boolean)
 })
 

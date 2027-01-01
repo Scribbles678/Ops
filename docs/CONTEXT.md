@@ -58,10 +58,10 @@ scheduling-app-v2/
 │   │   ├── index.vue          # Supplies Management (Oct 2026, docs/SUPPLIES.md) — one SITE's
 │   │   │                      #   supplies: tabs ?tab=calendar (default) | supplies | count |
 │   │   │                      #   orders | vendors | requests | reports | log (components/supplies/;
-│   │   │                      #   the Change log is Super Admins-only). Where a Supplies
+│   │   │                      #   the Change log tab is Supervisors-only). Where a Supplies
 │   │   │                      #   Coordinator lands and stays
 │   │   └── [id].vue           # One supply: status, usage vs counts, lead times, run-out chart, history
-│   ├── purchase-requests.vue  # Team Leads and up: ask the site's Supplies Coordinator to buy something,
+│   ├── purchase-requests.vue  # Team Leads: ask the site's Supplies Coordinator to buy something,
 │   │                          #   and follow their own requests (docs/SUPPLIES.md phase 6)
 │   ├── schedule/
 │   │   ├── [date].vue         # Schedule editor with 15-min grid, dashboards, KPI strip
@@ -125,12 +125,12 @@ scheduling-app-v2/
 │   │   ├── StockTab.vue              #   StatusList (stock), SetupList + SupplyForm, VendorsTab +
 │   │   │                             #   VendorForm; ListFilters
 │   │   ├── SupplyChart.vue           #   one supply's chart; MinMaxWindow (pages/supplies/[id].vue)
-│   │   ├── ReportsTab.vue            #   YearReports (the four metrics), LogTab (Super Admins)
+│   │   ├── ReportsTab.vue            #   YearReports (the four metrics), LogTab (Supervisors)
 │   │   ├── SettingsWindow.vue        #   count day, working and closed days, the dropdown lists
-│   │   ├── RequestFormWindow.vue     #   "Request a purchase" (Team Leads and up)
+│   │   ├── RequestFormWindow.vue     #   "Request a purchase" (Supervisors, Team Leads)
 │   │   ├── MonthGrid.vue             #   the month both calendars draw with; a list of days on a phone
-│   │   ├── IncomingCalendar.vue      #   the read-only "What's coming in" (purchase-requests)
-│   │   └── LogTab.vue                #   the Supplies change log (Super Admins)
+│   │   ├── IncomingCalendar.vue      #   Team Leads' read-only "What's coming in" (purchase-requests)
+│   │   └── LogTab.vue                #   the Supplies change log (Supervisors and Super Admins)
 │   ├── employee/
 │   │   ├── OverviewHeader.vue        # Its person header: employee/contractor, start + tenure,
 │   │   │                             #   leaving date/reason/note, on-leave badge (Oct 2026)
@@ -209,15 +209,15 @@ scheduling-app-v2/
 │   │   ├── supply-counts/     # Weekly count: list, start, get, save a line (completes it)
 │   │   ├── supply-orders/     # Orders: list, place, edit, receive, close (never delete)
 │   │   ├── supply-options/    # The site's UofM / Category lists: list, add, rename, remove
-│   │   ├── supply-settings/   # The site's count day, working and closed days, battery: GET, PUT
-│   │   │                      #   (requireSupplies)
-│   │   ├── supply-log/        # The Supplies change log: GET only (requireSuperAdmin)
+│   │   ├── supply-settings/   # The site's count day + working days: GET (all Supplies users),
+│   │   │                      #   PUT (Supervisor)
+│   │   ├── supply-log/        # The Supplies change log: GET only (requireSupervisor)
 │   │   ├── supply-outlook/    # Every supply's status + open orders (calendar, list, home card)
 │   │   ├── supply-calendar/   # One month of the calendar (?month=YYYY-MM)
 │   │   ├── supply-reports/    # The four metrics for a year (?year=)
 │   │   ├── supply-requests/   # Purchase requests: POST (requireTeamLead), GET mine, GET the
 │   │   │                      #   site's + [id]/order|receive|decline (requireSupplies)
-│   │   ├── supply-incoming/   # "What's coming in" month (requireTeamLead; no prices)
+│   │   ├── supply-incoming/   # Team Leads' "What's coming in" month (requireTeamLead; no prices)
 │   │   ├── team-settings/     # Per-team key/value settings (request-rule limits)
 │   │   ├── team-blocked-dates/ # Per-team blocked dates CRUD
 │   │   ├── admin/
@@ -401,7 +401,7 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 | **supply_options** | site_id (`ON DELETE CASCADE`), kind (`uom` / `category` / `order_method` — 041), name (unique per site and kind ignoring case, ≤ 60), sort_order — the site's own dropdown lists, edited in Supplies → Settings. `sites.supply_option_kinds_seeded` (text[], 041) records which lists are filled (defaults + values already in use), each done on first read; `supply_options_seeded` (033) is kept set but no longer read. Supplies and vendors store the text; a rename cascades to them. Migration 033 |
 | **purchase_requests** | site_id (`RESTRICT`), team_id + team_name (the requester's, SET NULL), requested_by + name, requested_for (who it's for, 044), item (≤ 200), link (≤ 1,000), quantity > 0, price_each, need_by, reason (≤ 1,000), status `submitted` → `ordered` (ordered_on, expected_on) → `received` (received_on), or `declined` (declined_on + decline_reason); handled_by + name. The dates follow the status (CHECKs). Never deleted. `server/utils/supplyRequests.ts`. Migration 040 |
 | **supply_order_suggestions** | To order (043): site_id, supply_id (same-site FK, `CASCADE`; unique per site — the latest count's), count_id (SET NULL), counted_qty, on_order_qty, suggested_qty and qty (what will be ordered; both in the UofM, > 0), adjusted_by / _name / _at (changed by hand — kept when the count is corrected), dismissed_by_name / dismissed_at (taken off by hand). Written by the count save; a vendor's rows go when its order is placed, and a supply's when it's ordered by hand. `server/utils/supplySuggestions.ts` |
-| **supply_log** | The Supplies change log: site_id, created_at (clock time), actor_id (SET NULL) + actor_name, area (`supply` / `vendor` / `count` / `order` / `settings` / `request`), action (`add` / `edit` / `delete` / `complete` / `receive` / `close` / `order` / `decline`), entity_id, summary — written by `logSupplyActivity` in the change's own transaction; read by Super Admins only. Migration 034 |
+| **supply_log** | The Supplies change log: site_id, created_at (clock time), actor_id (SET NULL) + actor_name, area (`supply` / `vendor` / `count` / `order` / `settings` / `request`), action (`add` / `edit` / `delete` / `complete` / `receive` / `close` / `order` / `decline`), entity_id, summary — written by `logSupplyActivity` in the change's own transaction; read by Supervisors and Super Admins only. Migration 034 |
 | **supply_changes** | site_id, supply_id, field (`min_qty` / `max_qty` / `daily_usage` / `price` / `is_active`), old_value, new_value, changed_by + name snapshot, changed_at — written in the change's own transaction. Migration 031 |
 | **supply_counts** / **supply_count_lines** | A weekly count: site_id, due_date (the site's count day it's for; unique per site), count_date, started / finished by + name and when, finished_on, late_reason (no longer asked, Oct 2026); one open count per site (partial unique index). "Finished" now means **complete** — set by the save that counts the last line / adds the last note, cleared if a correction undoes that. Lines: supply, expected_qty (fixed when the count starts), counted_qty, note, counted_by/at, **first_counted_on** (034; the On time / Late badge). Changeable until a newer count starts. Migration 032 |
 | **supply_orders** / **supply_order_lines** / **supply_receipts** | An order to one vendor: ordered_on, po_number, confirmed_arrival, notes, received_on (set when every line has arrived), closed_on + closed_reason (both or neither), created / closed by + name. Lines: supply, qty_ordered, **price_paid**. Receipts: line, supply, qty, received_on, received_by — partial deliveries leave the rest open. Never deleted. Migration 032 |
