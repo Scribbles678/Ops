@@ -9,7 +9,11 @@
       <!-- 1. The file, or rows pasted from it -->
       <template v-if="step === 'file' || step === 'paste'">
         <p v-if="step === 'file'">Drop in the whole error log. Only {{ team }}'s people are kept.</p>
-        <p v-else>In Excel, click one cell in the log, press Ctrl+A, then Ctrl+C. Click in the box and press Ctrl+V.</p>
+        <ol v-else class="list-decimal space-y-1 pl-5">
+          <li>In Excel, clear any filters. Hidden rows aren't copied.</li>
+          <li>Click any cell in the log. Press Ctrl+A twice, then Ctrl+C.</li>
+          <li>Click in the box below and press Ctrl+V.</li>
+        </ol>
         <p class="flex items-center gap-1 font-medium">What the Excel sheet needs
           <UiHelpButton title="What the Excel sheet needs" size="xl">
             <ul class="list-disc space-y-1 pl-5">
@@ -44,7 +48,7 @@
           <input ref="picker" type="file" accept=".xlsx,.csv" class="hidden" aria-label="The error log" @change="onPick" />
         </div>
         <div v-else>
-          <label for="pasted-log" class="field-label">The rows, headings included</label>
+          <label for="pasted-log" class="field-label">Paste the sheet here</label>
           <textarea id="pasted-log" v-model="pasted" rows="7" class="field" data-autofocus></textarea>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -53,7 +57,7 @@
             <button type="button" class="link" :disabled="busy" @click="undoing = last.id">Undo it</button>
           </p>
           <span v-else></span>
-          <button type="button" class="link" :disabled="busy" @click="error = ''; step = step === 'file' ? 'paste' : 'file'">{{ step === 'file' ? 'Paste rows instead' : 'Use the file instead' }}</button>
+          <button type="button" class="link" :disabled="busy" @click="error = ''; step = step === 'file' ? 'paste' : 'file'">{{ step === 'file' ? 'Copy paste entire sheet' : 'Use the file instead' }}</button>
         </div>
       </template>
 

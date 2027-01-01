@@ -17,7 +17,7 @@ your database or a running dev server. Run it before every commit; the tiers are
 closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
 a date to Save: the preview, Fix it, targets, required assignments, copying and two leads saving
 at once, on made-up answers, so they save nothing. That what the preview calls short is what the
-builder left short is `tests/short-times.test.mjs`. `uploadTheErrorLog` drops an error log in,
+builder left short is `tests/short-times.test.mjs`. `uploadTheErrorLog` drops an error log in, pastes the same one,
 answers the questions, saves, and undoes it ([ERROR-LOG.md](./ERROR-LOG.md)). `newSchedulePage`
 edits a day on the new Schedule page and `takeAttendance` goes through a stand-up and All at 2:25 PM on a made-up day, to see that only people who should be here then are asked about.
 

@@ -44,9 +44,9 @@ const NEEDS = `The log needs columns named ${NEEDED.slice(0, -1).map((c) => c.he
 /** The headings may sit under a title or two. */
 const LOOK_FOR_HEADINGS = 30
 
-const PROTECTED = "This file can't be opened here. It's either protected by your company or an old .xls file. Open it in Excel, then use Paste rows instead."
+const PROTECTED = "This file can't be opened here. It's either protected by your company or an old .xls file. Open it in Excel, then use “Copy paste entire sheet” below."
 const NOT_EXCEL = "That isn't an Excel file. Choose the error log, an .xlsx or .csv file."
-const BROKEN = "This Excel file couldn't be read. Open it in Excel, save it, and try again, or use Paste rows instead."
+const BROKEN = "This Excel file couldn't be read. Open it in Excel, save it, and try again, or use “Copy paste entire sheet” below."
 
 // ---- .xlsx --------------------------------------------------------------------------------------
 

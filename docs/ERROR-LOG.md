@@ -16,7 +16,9 @@ reader use one list, `LOG_COLUMNS` in `utils/errorLog.ts`.
 - Every other column is ignored and never saved. Name isn't saved either.
 - A new sheet can be started any time: what was uploaded from the old one stays.
 - `.xlsx`, `.csv`, or rows pasted from Excel. A file the company has encrypted can't be read
-  by any app; the message says to paste instead. Pasting copies what Excel *shows*, so a
+  by any app; the message says to use **Copy paste entire sheet** instead. Ctrl+A is pressed twice
+  because in an Excel table the first press leaves the headings out. Filtered-out rows aren't copied
+  and would look deleted, so the steps say to clear filters first. Pasting copies what Excel *shows*, so a
   column too narrow for its date (`#####`) comes through as unreadable and is counted as such.
 
 ## What an upload does
