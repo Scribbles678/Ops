@@ -1,13 +1,15 @@
 import { query, transaction } from '../../../utils/db'
 import { requireTeamLead, getWriteTeamId } from '../../../utils/authorize'
 import { logChange, employeeDisplayName, describeNote } from '../../../utils/auditLog'
+import { canManageTeam } from '../../../../utils/roles'
 import { assertEmployeeOnTeam } from '../../../utils/teamOwnership'
 import { teamToday } from '../../../utils/teamTime'
 
 const CATEGORIES = ['positive', 'coaching', 'concern', 'general']
 
 /**
- * Write a performance note. ADMIN ONLY.
+ * Write a performance note. Team Lead and up. A Supervisor's or above is hidden from Team Leads,
+ * so the writer's role is kept with it (server/utils/performanceNotes.ts).
  *
  * Authorship is stamped from the session, never from the request body — a note
  * used in a review has to carry a trustworthy author.
@@ -50,10 +52,10 @@ export default defineEventHandler(async (event) => {
 
   return transaction(async (client) => {
     const result = await client.query(
-      `INSERT INTO performance_notes (employee_id, note_date, category, body, tag, team_id, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO performance_notes (employee_id, note_date, category, body, tag, team_id, created_by, written_by_supervisor)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, employee_id, note_date::text AS note_date, category, body, tag, created_at`,
-      [employee_id, date, cat, String(noteBody).trim(), tag || null, teamId, user.id]
+      [employee_id, date, cat, String(noteBody).trim(), tag || null, teamId, user.id, canManageTeam(user)]
     )
     const row = result.rows[0]
     const who = await employeeDisplayName(client, employee_id)

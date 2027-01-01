@@ -437,7 +437,7 @@
                   {{ showNoteForm ? 'Cancel' : '+ Write a note' }}
                 </button>
               </div>
-              <p class="text-xs text-gray-500 mb-3">Visible to Team Leads and above.</p>
+              <p v-if="data.performance.hiddenNotes" class="mb-3"><UiBadge>{{ countOf(data.performance.hiddenNotes, 'supervisor note') }} hidden</UiBadge></p>
 
               <!-- Quick add: one click logs it against today. Hidden for now (SHOW_QUICK_ADD). -->
               <div v-if="SHOW_QUICK_ADD" class="bg-gray-50 border border-gray-200 rounded-md p-2.5 mb-3">
@@ -529,7 +529,7 @@
                   </div>
                   <p class="text-[13px] text-gray-800 whitespace-pre-wrap break-words">{{ n.body }}</p>
                   <div class="text-[10px] text-gray-400 mt-1">
-                    {{ n.author }}<span v-if="n.updated_at !== n.created_at"> · edited</span>
+                    {{ n.author }}<template v-if="n.supervisors_only"> · Team Leads can't see this</template><span v-if="n.updated_at !== n.created_at"> · edited</span>
                   </div>
                 </div>
               </div>

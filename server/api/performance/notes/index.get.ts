@@ -1,8 +1,11 @@
 import { query } from '../../../utils/db'
 import { requireTeamLead, getTeamFilter } from '../../../utils/authorize'
+import { BY_SUPERVISOR } from '../../../utils/performanceNotes'
+import { canManageTeam } from '../../../../utils/roles'
 
 /**
- * List performance notes. ADMIN ONLY — review material about named people.
+ * List performance notes: review material about named people. Team Lead and up; a lead's list
+ * leaves out the supervisors' notes.
  *
  * Query params: employee_id, date_from, date_to, category
  */
@@ -34,6 +37,8 @@ export default defineEventHandler(async (event) => {
     values.push(params.category)
     conditions.push(`pn.category = $${values.length}`)
   }
+
+  if (!canManageTeam(user)) conditions.push(`NOT (${BY_SUPERVISOR})`)
 
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
 

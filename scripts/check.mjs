@@ -142,7 +142,7 @@ try {
   // An engineer who can only look at the schedule and the outlook of the team with people in it.
   await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"WITH u AS (INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, is_viewer) SELECT \'engineer\', \'engineer@mock.dc.example.com\', v.password_hash, \'Alex Kim\', t.id, true, true FROM user_profiles v, teams t WHERE v.email = \'viewer@mock.dc.example.com\' AND t.name = \'Default Team\' RETURNING id, team_id) INSERT INTO user_view_access (user_id, team_id, page) SELECT u.id, u.team_id, p FROM u, unnest(ARRAY[\'schedule\', \'staffing_outlook\']) p"'])
   const env = { CHECK_URL: url, CHECK_DB: DB }
-  const [supplies, saves, metrics, attendance, access, viewOnly, outlook, overLimits, errorUpload, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'attendance', 'access', 'view-only', 'staffing-outlook', 'over-limits', 'error-upload', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
+  const [supplies, saves, metrics, attendance, access, viewOnly, outlook, overLimits, errorUpload, overview, limit] = await Promise.all(['supplies', 'saves', 'site-metrics', 'attendance', 'access', 'view-only', 'staffing-outlook', 'over-limits', 'error-upload', 'employee-overview', 'db-limit'].map((t) => run('node', ['--test', `tests/${t}.test.mjs`], env)))
   report("Supplies' rules", supplies.code === 0, tests(supplies.out))
   report('everyday saves', saves.code === 0, tests(saves.out))
   report('Site Metrics, by hand', metrics.code === 0, tests(metrics.out))
@@ -152,6 +152,7 @@ try {
   report('the Staffing Outlook: gaps, shift changes, holidays', outlook.code === 0, tests(outlook.out))
   report('going over the time-off limits', overLimits.code === 0, tests(overLimits.out))
   report('uploading the error log: saved, again, corrected, undone', errorUpload.code === 0, tests(errorUpload.out))
+  report('the Employee Overview: hidden notes, and attendance day by day', overview.code === 0, tests(overview.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {
     // A schedule for today, so the Schedule page is looked at with jobs on it: everyone on a job they know, around lunch.

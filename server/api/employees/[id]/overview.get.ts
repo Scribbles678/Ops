@@ -5,6 +5,7 @@ import { getPricedAbsences, isUnplannedAbsence } from '../../../utils/ptoUsage'
 import { canLead, canManageTeam } from '../../../../utils/roles'
 import { attendanceHistory } from '../../../utils/attendance'
 import { teamToday, teamTimeZone, dateOnly } from '../../../utils/teamTime'
+import { BY_SUPERVISOR } from '../../../utils/performanceNotes'
 import { LEAVE_COLUMNS } from '../../../utils/leave'
 import { getPersonAbsenceRates } from '../../../utils/siteMetrics'
 import { personErrorRate } from '../../../utils/errorLog'
@@ -307,7 +308,8 @@ export default defineEventHandler(async (event) => {
       query<any>(
         `SELECT pn.id, pn.note_date::text AS note_date, pn.category, pn.body, pn.tag,
                 pn.created_at, pn.updated_at,
-                COALESCE(u.full_name, u.username, 'Unknown') AS author
+                COALESCE(u.full_name, u.username, 'Unknown') AS author,
+                ${BY_SUPERVISOR} AS supervisors_only
          FROM performance_notes pn
          LEFT JOIN user_profiles u ON u.id = pn.created_by
          WHERE pn.employee_id = $1 AND pn.note_date BETWEEN $2 AND $3
@@ -318,8 +320,10 @@ export default defineEventHandler(async (event) => {
     ])
 
     // Tally quick-add tags so repeat incidents are countable, which free text isn't.
+    // A Team Lead is told how many notes the supervisors wrote, and nothing else about them.
+    const notes = canManageTeam(user) ? noteRows.rows : noteRows.rows.filter((n: any) => !n.supervisors_only)
     const tagCounts: Record<string, number> = {}
-    for (const n of noteRows.rows) {
+    for (const n of notes) {
       if (n.tag) tagCounts[n.tag] = (tagCounts[n.tag] ?? 0) + 1
     }
 
@@ -327,7 +331,8 @@ export default defineEventHandler(async (event) => {
       // Per 100 scheduled hours, beside the team's; null until an error log is uploaded.
       rate,
       errors: errorRows.rows,
-      notes: noteRows.rows,
+      notes,
+      hiddenNotes: noteRows.rows.length - notes.length,
       tagCounts: Object.entries(tagCounts)
         .map(([tag, count]) => ({ tag, count }))
         .sort((a, b) => b.count - a.count),

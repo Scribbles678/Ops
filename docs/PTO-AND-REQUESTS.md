@@ -667,6 +667,15 @@ one at a time or uploaded from the Excel error log; that, and the error rate, is
 | `performance_notes` | free-text review notes, plus `tag` (migration 016) for the quick-add buttons |
 | `attendance_points` | one row per attendance point — **half or full only** (CHECK), on a date, optional note (migration 019) |
 
+**Supervisors' notes are hidden from Team Leads** (Michael, Jan 2027). A lead sees "2 supervisor notes
+hidden" and nothing else about them: not the date or the kind, which would say too much. Leads still see
+each other's notes, and supervisors see everyone's. Every route keeps to it, the CSV with them: a lead's
+list leaves the notes out, and changing or removing one answers 404. The rule is `BY_SUPERVISOR` in
+`server/utils/performanceNotes.ts`. What counts is the writer's role **when they wrote it**
+(`written_by_supervisor`, migration 051), so promoting a lead hides none of their earlier notes. Notes
+from before that go by the writer's role now; if the account is gone, the note is hidden. The notes typed
+on an attendance point and on somebody leaving are not covered: leads read those.
+
 **Start of shift** (Dec 2026, Supervisors and up): how often they were late to or missing from the
 stand-up, from Take attendance. The rules: [SCHEDULE-PAGE.md](./SCHEDULE-PAGE.md).
 
