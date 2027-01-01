@@ -1,4 +1,4 @@
-import { APP_NAME, APP_TAGLINE } from './utils/appName'
+import { APP_NAME } from './utils/appName'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -20,7 +20,6 @@ export default defineNuxtConfig({
     head: {
       title: APP_NAME,
       meta: [
-        { name: 'description', content: APP_TAGLINE },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       ],
     },

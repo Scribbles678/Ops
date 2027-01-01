@@ -4,7 +4,6 @@
     <div class="mx-auto max-w-[1120px] space-y-6 px-4 py-5 sm:px-6 sm:py-8">
       <header class="text-center sm:pb-2">
         <h1 class="text-2xl font-bold text-gray-900 sm:text-4xl">{{ APP_NAME }}</h1>
-        <p class="mt-1 text-sm text-gray-600 sm:mt-2 sm:text-lg">{{ APP_TAGLINE }}</p>
       </header>
       <section v-for="g in groups" :key="g.title" :aria-labelledby="`home-${g.title}`">
         <h2 :id="`home-${g.title}`" class="mb-2.5 text-[15px] font-semibold text-gray-700">{{ g.title }}</h2>
@@ -30,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { APP_NAME, APP_TAGLINE } from '~/utils/appName'
+import { APP_NAME } from '~/utils/appName'
 import { toLocalISO } from '~/utils/localDate'
 import { canUseSupplies, canSeeSupplies, canSeeSchedule, canSeeOutlook, canViewSiteMetrics, canLead } from '~/utils/roles'
 
