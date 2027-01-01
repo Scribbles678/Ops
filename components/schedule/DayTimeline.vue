@@ -20,8 +20,7 @@
           <svg class="h-4 w-4 flex-none text-gray-600" :class="s.open ? 'rotate-90' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
           <span class="min-w-0"><h2 class="inline text-base font-semibold text-gray-900">{{ s.shift.name }}</h2> <span class="text-sm text-gray-600">{{ hoursText(s) }} · {{ s.note }}</span></span>
         </button>
-        <span v-if="s.attendance" class="text-sm text-gray-700">{{ s.attendance }}</span>
-        <button v-if="canTakeAttendance && s.rows.length" type="button" class="btn-line max-sm:mb-2" @click="emit('takeAttendance', s.shift)">{{ s.attendance ? 'Attendance' : 'Take attendance' }}</button>
+        <span v-if="s.attendance" class="text-sm text-gray-700">Attendance: {{ s.attendance }}</span>
       </div>
 
       <template v-if="s.open && s.rows.length">
@@ -104,10 +103,9 @@ export interface TimelineSection {
   rows: TimelineRow[]
 }
 
-const props = defineProps<{ sections: TimelineSection[]; colors: 'bright' | 'soft'; colorOf: (job: string) => string; canTakeAttendance?: boolean }>()
+const props = defineProps<{ sections: TimelineSection[]; colors: 'bright' | 'soft'; colorOf: (job: string) => string }>()
 const emit = defineEmits<{
   toggle: [shift: any]
-  takeAttendance: [shift: any]
   /** `existing`: a job was pressed, not an empty stretch. */
   assign: [person: any, shift: any, from: number, to: number, existing: boolean]
   timeOff: [person: any]

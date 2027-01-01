@@ -1,18 +1,25 @@
 <!--
-  Take attendance: a shift's stand-up, or a roll call of everybody in the building (a fire
-  drill). Built for a phone. Each tap is saved by itself with its time, so Done only closes.
+  Take attendance: first which shift, or All (a roll call of everybody on shift now: a fire
+  drill), then one person at a time. There is no button that marks everybody at once (Michael,
+  Jan 2027). Built for a phone. Each tap is saved by itself with its time, so Done only closes.
   What late means: utils/attendance.ts. docs/SCHEDULE-PAGE.md
 -->
 <template>
-  <UiModal title="Attendance" size="lg" @close="emit('close')">
-    <UiSegments
-      v-if="shift"
-      :model-value="mode"
-      :options="[{ key: 'shift', label: `${shift.name} shift` }, { key: 'roll_call', label: 'Roll call now' }]"
-      label="What to take"
-      class="mb-3"
-      @update:model-value="mode = $event as 'shift' | 'roll_call'"
-    />
+  <UiModal v-if="!picked" title="Take attendance" size="sm" close-on-backdrop @close="emit('close')">
+    <p class="mb-3 text-sm text-gray-600">Which shift?</p>
+    <div class="space-y-2">
+      <button v-for="c in choices" :key="c.key" type="button" :class="CHOICE" @click="pick(c.key)">
+        <span class="min-w-0 flex-1">
+          <span class="block break-words text-[15px] font-semibold text-gray-900">{{ c.name }}</span>
+          <span class="block text-[13px] text-gray-600">{{ c.sub }}</span>
+        </span>
+        <span v-if="c.taken" class="text-right text-[13px] text-gray-700">{{ c.taken }}</span>
+      </button>
+    </div>
+    <template #footer><button type="button" class="btn-line" @click="emit('close')">Cancel</button></template>
+  </UiModal>
+
+  <UiModal v-else :key="picked" :title="shift ? `Attendance: ${shift.name} shift` : 'Attendance: everyone on shift now'" size="lg" @close="emit('close')">
     <div class="mb-1 flex flex-wrap items-baseline gap-x-2" aria-live="polite">
       <span class="text-2xl font-bold text-gray-900">{{ hereCount }} of {{ listed.length }}</span>
       <span class="text-sm text-gray-700">{{ summary }}</span>
@@ -39,11 +46,11 @@
     <p v-if="mode === 'shift' && off.length" class="mt-3 text-sm text-gray-600">Off today, not asked about: {{ off.map((p) => p.name).join('; ') }}.</p>
     <p v-if="mode === 'roll_call'" class="mt-3 text-sm text-gray-600">
       Only this team, all its shifts. Visitors and other teams are not in it.
-      <button v-if="roll" type="button" class="link" @click="freshRollCall">Start a new roll call</button>
+      <button v-if="roll" type="button" class="link" @click="freshRollCall">Start a new one</button>
     </p>
 
     <template #footer>
-      <button v-if="unmarked.length > 1 && mode === 'shift'" type="button" class="btn-line" @click="mark(unmarked.map((p) => p.id), 'here')">The other {{ unmarked.length }} are here</button>
+      <button type="button" class="btn-line" @click="picked = ''">Back to shifts</button>
       <button type="button" class="btn-main" @click="emit('close')">Done</button>
     </template>
   </UiModal>
@@ -53,6 +60,7 @@
 import { absencesOf, assignmentAt, inBuilding, type DayHeadcount, type DayPerson } from '~/utils/dayHeadcount'
 import { dueAt, readMark, siteMinutes, LATE_GRACE_MINUTES, type AttendanceCheck, type MarkState } from '~/utils/attendance'
 import { formatTimeOfDay, ptoTimeToMinutes } from '~/utils/ptoDisplay'
+import { clockRange } from '~/utils/clockText'
 import { newCheckId } from '~/composables/useAttendance'
 
 const HERE_BUTTON = 'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-green-700 bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 sm:min-h-[36px]'
@@ -62,12 +70,13 @@ const HOW = [
   'Press Here or Not here for each person. The time of every press is saved.',
   `Someone marked Not here, then Here once the shift has started, came late. Up to ${LATE_GRACE_MINUTES} minutes and over ${LATE_GRACE_MINUTES} minutes are counted apart. No attendance point is given by itself.`,
   'Starting attendance late never makes anyone late. An approved late arrival counts from the time that was approved.',
-  'Roll call is for a fire drill: everyone on this team whose shift is running now. It works without Wi-Fi.',
+  'All is for a fire drill: everyone on this team whose shift is running now. It never counts as late. It works without Wi-Fi.',
 ]
 
 const props = defineProps<{
-  /** The shift whose stand-up this is; null opens straight on a roll call. */
-  shift: any | null
+  shifts: any[]
+  /** Shift id → "4 of 5 here", for the ones already taken. */
+  notes: Record<string, string>
   count: DayHeadcount
   shiftOf: (employeeId: string) => any | null
   timeOff: Record<string, any[]>
@@ -80,7 +89,32 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; tap: [kind: 'shift' | 'roll_call', id: string, employeeIds: string[], state: MarkState]; callIn: [employeeId: string] }>()
 
-const mode = ref<'shift' | 'roll_call'>(props.shift ? 'shift' : 'roll_call')
+const CHOICE = 'flex min-h-[56px] w-full items-center gap-3 rounded-lg border border-gray-400 bg-white px-3 py-2 text-left hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600'
+const ALL = 'all'
+/** A shift's id, ALL, or '' while choosing. */
+const picked = ref('')
+const shift = computed<any | null>(() => props.shifts.find((s) => s.id === picked.value) ?? null)
+const mode = computed<'shift' | 'roll_call'>(() => (picked.value === ALL ? 'roll_call' : 'shift'))
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+const choices = computed(() => {
+  const min = (s: any) => ptoTimeToMinutes(s.start_time) ?? 0
+  return [
+    ...props.shifts
+      .map((s) => ({ s, n: props.count.here.filter((p) => p.shiftId === s.id).length }))
+      .filter((c) => c.n)
+      .sort((a, b) => min(a.s) - min(b.s))
+      .map(({ s, n }) => ({ key: s.id as string, name: s.name as string, sub: `${clockRange(min(s), ptoTimeToMinutes(s.end_time) ?? 0)}, ${people(n)}`, taken: props.notes[s.id] ?? '' })),
+    { key: ALL, name: 'All', sub: `Everyone on shift right now, ${people(whoIsIn().length)}. For a fire drill`, taken: '' },
+  ]
+})
+/** All picks up a roll call that is going on, or starts one with whoever is in now. */
+const pick = (key: string) => {
+  if (key === ALL) {
+    const going = goingOn()
+    if (!going || going.id !== rollId.value) { rollId.value = going?.id ?? newCheckId(); inside.value = whoIsIn() }
+  }
+  picked.value = key
+}
 const now = ref(Date.now())
 const tick = setInterval(() => { now.value = Date.now() }, 15_000)
 onBeforeUnmount(() => clearInterval(tick))
@@ -88,34 +122,34 @@ const nowMin = computed(() => siteMinutes(now.value, props.timeZone))
 const clock = (at: string) => formatTimeOfDay(siteMinutes(at, props.timeZone))
 
 // ---- Which roll call -----------------------------------------------------------------------
-const recent = [...props.checks].reverse().find((c) => c.kind === 'roll_call' && Date.now() - Date.parse(c.started_at) < SAME_ROLL_CALL_MINUTES * 60_000)
-const rollId = ref(recent?.id ?? newCheckId())
+const goingOn = () => [...props.checks].reverse().find((c) => c.kind === 'roll_call' && Date.now() - Date.parse(c.started_at) < SAME_ROLL_CALL_MINUTES * 60_000)
+const rollId = ref('')
 /** Who has to be found: fixed when the roll call starts, so nobody drops off it because their shift ended meanwhile. */
 const whoIsIn = () => props.count.here.filter((p) => p.shiftId && inBuilding(props.shiftOf(p.id), absencesOf(props.timeOff[p.id]), siteMinutes(Date.now(), props.timeZone))).map((p) => p.id)
-const inside = ref(whoIsIn())
+const inside = ref<string[]>([])
 const freshRollCall = () => { rollId.value = newCheckId(); inside.value = whoIsIn() }
 const roll = computed(() => props.checks.find((c) => c.id === rollId.value) ?? null)
-const standUp = computed(() => props.checks.find((c) => c.kind === 'shift' && c.shift_id === props.shift?.id) ?? null)
+const standUp = computed(() => props.checks.find((c) => c.kind === 'shift' && c.shift_id === picked.value) ?? null)
 
 const check = computed(() => (mode.value === 'shift' ? standUp.value : roll.value))
 const markOf = (id: string) => check.value?.marks.find((m) => m.employee_id === id) ?? null
 const mark = (ids: string[], state: MarkState) =>
-  emit('tap', mode.value, mode.value === 'shift' ? props.shift.id : rollId.value, ids, state)
+  emit('tap', mode.value, mode.value === 'shift' ? picked.value : rollId.value, ids, state)
 
-const off = computed(() => [...props.count.offToday, ...props.count.onLeave].filter((p) => p.shiftId === props.shift?.id))
+const off = computed(() => [...props.count.offToday, ...props.count.onLeave].filter((p) => p.shiftId === picked.value))
 const listed = computed<DayPerson[]>(() => mode.value === 'shift'
-  ? props.count.here.filter((p) => p.shiftId === props.shift?.id)
+  ? props.count.here.filter((p) => p.shiftId === picked.value)
   : props.count.here.filter((p) => inside.value.includes(p.id) || !!markOf(p.id)))
 
 const dueOf = (id: string) => dueAt(ptoTimeToMinutes(props.shiftOf(id)?.start_time) ?? 0, absencesOf(props.timeOff[id]))
-const isLater = (id: string) => mode.value === 'shift' && dueOf(id) > (ptoTimeToMinutes(props.shift.start_time) ?? 0) && dueOf(id) > nowMin.value
+const isLater = (id: string) => mode.value === 'shift' && dueOf(id) > (ptoTimeToMinutes(shift.value?.start_time) ?? 0) && dueOf(id) > nowMin.value
 const unmarked = computed(() => listed.value.filter((p) => !markOf(p.id) && !isLater(p.id)))
 const hereCount = computed(() => listed.value.filter((p) => markOf(p.id)?.here_at).length)
 const summary = computed(() => {
   const not = listed.value.filter((p) => markOf(p.id) && !markOf(p.id)!.here_at).length
   const left = listed.value.length - hereCount.value - not
   const started = check.value ? ` · started ${clock(check.value.started_at)}` : ''
-  if (mode.value === 'roll_call') return `${left ? 'seen' : 'seen, everyone is accounted for'}${started}`
+  if (mode.value === 'roll_call' && hereCount.value === listed.value.length) return `here, everyone is accounted for${started}`
   return `here${not ? ` · ${not} not here` : ''}${left ? ` · ${left} to go` : ''}${started}`
 })
 
@@ -127,6 +161,12 @@ const groups = computed<{ title: string; rows: Row[] }[]>(() => {
   const row = (p: DayPerson, sub: string, tone: string, buttons: Row['buttons']): Row => ({ id: p.id, name: p.name, sub, tone, buttons })
   const seen = listed.value.filter((p) => markOf(p.id)?.here_at)
   const pack = (list: { title: string; rows: Row[] }[]) => list.filter((g) => g.rows.length)
+  const ask = (p: DayPerson) => [{ label: 'Not here', press: () => mark([p.id], 'not_here') }, here(p)]
+  const not = listed.value.filter((p) => markOf(p.id) && !markOf(p.id)!.here_at)
+  const notHere = (more: (p: DayPerson) => Row['buttons'] = () => []) => ({
+    title: 'Not here',
+    rows: not.map((p) => row(p, `Not here at ${clock(markOf(p.id)!.not_here_at!)}`, 'text-red-800', [undo(p, 'undo_not_here'), ...more(p), here(p, 'Here now')])),
+  })
 
   if (mode.value === 'roll_call') {
     // Marked Not here at this morning's stand-up and never seen since: probably not in the building, so say so.
@@ -137,16 +177,16 @@ const groups = computed<{ title: string; rows: Row[] }[]>(() => {
     }
     const left = listed.value.filter((p) => !markOf(p.id))
     return pack([
-      { title: 'Not seen yet', rows: left.filter((p) => !absent.has(p.id)).map((p) => row(p, where(p), gray, [here(p)])) },
-      { title: 'Marked Not here at their stand-up', rows: left.filter((p) => absent.has(p.id)).map((p) => row(p, where(p), gray, [here(p)])) },
-      { title: 'Seen', rows: seen.map((p) => row(p, clock(markOf(p.id)!.here_at!), 'text-green-800', [undo(p)])) },
+      { title: 'To check', rows: left.filter((p) => !absent.has(p.id)).map((p) => row(p, where(p), gray, ask(p))) },
+      { title: 'Marked Not here at their stand-up', rows: left.filter((p) => absent.has(p.id)).map((p) => row(p, where(p), gray, ask(p))) },
+      notHere(),
+      { title: 'Here', rows: seen.map((p) => row(p, clock(markOf(p.id)!.here_at!), 'text-green-800', [undo(p)])) },
     ])
   }
-  const job = (p: DayPerson) => assignmentAt(props.slots[p.id], ptoTimeToMinutes(props.shift.start_time) ?? 0)?.job ?? 'No job at the start'
-  const not = listed.value.filter((p) => markOf(p.id) && !markOf(p.id)!.here_at)
+  const job = (p: DayPerson) => assignmentAt(props.slots[p.id], ptoTimeToMinutes(shift.value?.start_time) ?? 0)?.job ?? 'No job at the start'
   return pack([
-    { title: 'To check', rows: unmarked.value.map((p) => row(p, p.note || job(p), gray, [{ label: 'Not here', press: () => mark([p.id], 'not_here') }, here(p)])) },
-    { title: 'Not here', rows: not.map((p) => row(p, `Not here at ${clock(markOf(p.id)!.not_here_at!)}`, 'text-red-800', [undo(p, 'undo_not_here'), { label: 'Call-in', press: () => emit('callIn', p.id) }, here(p, 'Here now')])) },
+    { title: 'To check', rows: unmarked.value.map((p) => row(p, p.note || job(p), gray, ask(p))) },
+    notHere((p) => [{ label: 'Call-in', press: () => emit('callIn', p.id) }]),
     { title: 'Due later', rows: listed.value.filter((p) => !markOf(p.id) && isLater(p.id)).map((p) => row(p, `Approved, due ${formatTimeOfDay(dueOf(p.id))}`, gray, [here(p)])) },
     { title: 'Here', rows: seen.map((p) => {
       const m = markOf(p.id)!, what = readMark(m, dueOf(p.id), props.timeZone)

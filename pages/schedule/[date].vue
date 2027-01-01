@@ -10,6 +10,8 @@
         :actions="newActions"
         :view="view"
         :colors="colors"
+        :can-take-attendance="canTakeAttendance"
+        @attendance="openAttendance()"
         @go="goToDate"
         @save="saveSchedule()"
         @view="setView"
@@ -38,7 +40,7 @@
             </svg>
             {{ isSaving ? 'Saving...' : 'Save Schedule' }}
           </button>
-          <button v-if="canTakeAttendance" type="button" class="btn-line" @click="openAttendance(null)">Roll call</button>
+          <button v-if="canTakeAttendance" type="button" class="btn-line" @click="openAttendance()">Take attendance</button>
           <button type="button" class="btn-line" :disabled="!firstLoadDone || absencesFailed" @click="printDay()">Print</button>
           <button
             @click="showExportModal = true"
@@ -337,9 +339,7 @@
             :read-only="viewOnly"
             :count="headcount"
             :attendance-note="attendanceNote"
-            :can-take-attendance="canTakeAttendance"
             :look="newLook ? colors : undefined"
-            @take-attendance="openAttendance"
             @add-assignment="handleAddAssignment"
             @addPTO="openPTOModal"
             @addShiftSwap="openShiftSwapModal"
@@ -581,8 +581,9 @@
     </div>
 
     <ScheduleAttendanceWindow
-      v-if="attendanceFor"
-      :shift="attendanceFor.shift"
+      v-if="takingAttendance"
+      :shifts="scheduleData"
+      :notes="attendanceNote"
       :count="headcount"
       :shift-of="shiftForEmployee"
       :time-off="ptoByEmployeeId"
@@ -594,7 +595,7 @@
       :time-zone="user?.team_timezone"
       @tap="attendance.tap"
       @call-in="callInFromAttendance"
-      @close="attendanceFor = null"
+      @close="takingAttendance = false"
     />
 
     <SchedulePrintDay
@@ -1198,13 +1199,13 @@ const loadAttendance = async () => {
   if (viewOnly.value || !(scheduleDate.value === todayISO.value || (isPast.value && canManageTeam(user.value)))) return
   try { await attendance.refresh(scheduleDate.value) } catch { /* the marks already on screen stay; the next refresh tries again */ }
 }
-const attendanceFor = ref<{ shift: any | null } | null>(null)
-const openAttendance = async (shift: any | null) => {
-  attendanceFor.value = { shift }
+const takingAttendance = ref(false)
+const openAttendance = async () => {
+  takingAttendance.value = true
   await refreshDay()
 }
 const callInFromAttendance = (employeeId: string) => {
-  attendanceFor.value = null
+  takingAttendance.value = false
   openCallInModal(employees.value.find((e: any) => e.id === employeeId))
 }
 const attendanceNote = computed(() => {
@@ -1212,7 +1213,7 @@ const attendanceNote = computed(() => {
   for (const c of attendance.checks.value) {
     if (c.kind !== 'shift' || !c.shift_id) continue
     const ids = new Set(headcount.value.here.filter((p) => p.shiftId === c.shift_id).map((p) => p.id))
-    out[c.shift_id] = `Attendance: ${c.marks.filter((m) => m.here_at && ids.has(m.employee_id)).length} of ${ids.size} here`
+    out[c.shift_id] = `${c.marks.filter((m) => m.here_at && ids.has(m.employee_id)).length} of ${ids.size} here`
   }
   return out
 })
@@ -1256,7 +1257,7 @@ let refreshTimer: ReturnType<typeof setInterval> | null = null
 let attendanceTimer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   refreshTimer = setInterval(refreshDay, REFRESH_MS)
-  attendanceTimer = setInterval(() => { if (attendanceFor.value && !document.hidden) loadAttendance() }, ATTENDANCE_REFRESH_MS)
+  attendanceTimer = setInterval(() => { if (takingAttendance.value && !document.hidden) loadAttendance() }, ATTENDANCE_REFRESH_MS)
 })
 onUnmounted(() => { for (const t of [refreshTimer, attendanceTimer]) if (t) clearInterval(t) })
 
@@ -1323,7 +1324,6 @@ const coverage = computed(() => jobCoverage({
 /** jobFunctionHours adds every meter up under a made-up id; By job has them under the Meter job. */
 const meterRowId = computed(() => jobFunctions.value.find((j: any) => j.name === 'Meter')?.id ?? 'meter-group')
 const newActions = computed(() => [
-  ...(canTakeAttendance.value ? [{ label: 'Roll call', run: () => openAttendance(null) }] : []),
   ...(firstLoadDone.value && !absencesFailed.value ? [{ label: 'Print', run: printDay }] : []),
   { label: 'Export CSV', run: () => { showExportModal.value = true } },
 ])

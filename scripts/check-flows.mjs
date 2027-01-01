@@ -603,6 +603,51 @@ const newSchedulePage = async () => {
   say('new schedule: another day stays on By job', true)
 }
 
+/** Take attendance, on made-up answers: one button, which shift, then one person at a time. */
+const takeAttendance = async () => {
+  const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
+  const today = new Date().toLocaleDateString('en-CA')
+  // The second shift is always running, whatever time the check runs; the first never has just started.
+  const shifts = [['s1', 'Early', '00:00:00', '00:15:00'], ['s2', 'Long', '00:00:00', '23:59:00']].map(([id, name, start_time, end_time]) => ({ id, name, start_time, end_time, is_active: true }))
+  const people = [['p1', 'Ann', 's1'], ['p2', 'Bo', 's2'], ['p3', 'Cy', 's2']].map(([id, first_name, shift_id]) => ({ id, first_name, last_name: 'Able', shift_id, is_active: true }))
+  const checks = [], sent = []
+  await page.route((url) => /^\/api\/(employees|job-functions|shifts|staffing-targets|schedule|pto|shift-swaps|preferred-assignments|target-hours|attendance)(\/|$)/.test(url.pathname), (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().method() === 'GET') return route.fulfill({ json: pathname === '/api/employees' ? people : pathname === '/api/shifts' ? shifts : pathname === `/api/attendance/${today}` ? checks : [] })
+    const body = JSON.parse(route.request().postData())
+    sent.push(body)
+    const id = body.check_id ?? `c-${body.shift_id}`
+    let c = checks.find((x) => x.id === id)
+    if (!c) checks.push((c = { id, kind: body.kind, shift_id: body.shift_id ?? null, shift_name: null, shift_start: null, started_at: new Date().toISOString(), started_by_name: null, marks: [] }))
+    for (const m of body.marks) c.marks = [...c.marks.filter((x) => x.employee_id !== m.employee_id), { employee_id: m.employee_id, here_at: m.state === 'here' ? new Date().toISOString() : null, not_here_at: m.state === 'here' ? null : new Date().toISOString() }]
+    return route.fulfill({ json: c })
+  })
+  const dialog = page.getByRole('dialog')
+  const press = (name) => dialog.getByRole('button', { name, exact: true }).click()
+  for (const path of ['schedule', 'schedule-new']) {
+    await page.goto(`${BASE}/${path}/${today}`, { waitUntil: 'networkidle' })
+    say(`attendance: /${path} has one button for it`, await comesTrue(async () => (await page.getByRole('button', { name: /attendance|roll call/i }).count()) === 1))
+  }
+  await page.getByRole('button', { name: 'Take attendance' }).click()
+  const choices = await dialog.getByRole('button', { name: /person|people/ }).allInnerTexts()
+  say('attendance: it asks which shift, All last', choices.length === 3 && /^Early/.test(choices[0]) && /^Long/.test(choices[1]) && /^All/.test(choices[2]), choices.map((c) => c.split('\n')[0]).join(', '))
+  await press(/^Long/)
+  say('attendance: nobody can be marked all at once', !(await dialog.getByRole('button', { name: /are here/ }).count()) && (await dialog.getByRole('button', { name: /^Here:/ }).count()) === 2)
+  await press('Here: Able, Bo')
+  await press('Not here: Able, Cy')
+  await comesTrue(() => sent.flatMap((b) => b.marks).length === 2)
+  say('attendance: each press is saved, for that shift', sent.every((b) => b.kind === 'shift' && b.shift_id === 's2') && sent.flatMap((b) => b.marks.map((m) => `${m.employee_id} ${m.state}`)).sort().join() === 'p2 here,p3 not_here', JSON.stringify(sent).slice(0, 200))
+  await press('Back to shifts')
+  say('attendance: back at the shifts, it says what was taken', await comesTrue(async () => /1 of 2 here/.test(await dialog.getByRole('button', { name: /^Long/ }).innerText())))
+  sent.length = 0
+  await press(/^All/)
+  await press('Here: Able, Bo')
+  await comesTrue(() => sent.length === 1)
+  say('attendance: All is a roll call of its own, never a stand-up', sent[0]?.kind === 'roll_call' && !!sent[0].check_id)
+  await press('Done')
+  say('attendance: Done closes it', !(await dialog.count()))
+}
+
 /** A supervisor drops the error log in, answers what's asked, saves, sees it on the person, and takes it back. */
 const uploadTheErrorLog = async () => {
   const { page, context } = await signIn(null, 'manager@lakeside.mock.example.com')
@@ -649,7 +694,7 @@ const uploadTheErrorLog = async () => {
 
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-const flows = [newSchedulePage, createASchedule, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog]
+const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, supervisorsAskForSupplies, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, uploadTheErrorLog]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

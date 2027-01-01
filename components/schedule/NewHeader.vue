@@ -18,7 +18,7 @@
     <p v-if="saveState.kind === 'bad'" role="alert" class="form-error mb-3">{{ saveState.text }} Your changes are still here.</p>
 
     <div class="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <div class="flex gap-2 max-sm:w-full">
+      <div class="flex flex-wrap gap-2 max-sm:w-full">
         <button type="button" class="btn-line !px-3" aria-label="The day before" @click="emit('go', move(-1))">←</button>
         <!-- The date opens the browser's own calendar: the box is over the words, unseen. -->
         <label class="btn-line relative min-w-0 cursor-pointer !text-base !font-semibold focus-within:ring-2 focus-within:ring-blue-600 max-sm:flex-1">
@@ -27,6 +27,7 @@
         </label>
         <button type="button" class="btn-line !px-3" aria-label="The day after" @click="emit('go', move(1))">→</button>
         <button type="button" class="btn-line" :disabled="isToday" @click="emit('go', toLocalISO(new Date()))">Today</button>
+        <button v-if="canTakeAttendance" type="button" class="btn-line max-sm:w-full" @click="emit('attendance')">Take attendance</button>
       </div>
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
         <UiSegments label="View" :options="[{ key: 'people', label: 'People' }, { key: 'jobs', label: 'By job' }]" :model-value="view" @update:model-value="emit('view', $event)" />
@@ -51,8 +52,10 @@ const props = defineProps<{
   actions: PageAction[]
   view: 'people' | 'jobs'
   colors: 'bright' | 'soft'
+  /** Today only, Team Lead and up. */
+  canTakeAttendance: boolean
 }>()
-const emit = defineEmits<{ go: [date: string]; save: []; view: [key: string]; colors: [key: 'bright' | 'soft'] }>()
+const emit = defineEmits<{ go: [date: string]; save: []; attendance: []; view: [key: string]; colors: [key: 'bright' | 'soft'] }>()
 
 const TONES = { quiet: 'text-gray-600', busy: 'text-gray-600', act: 'text-orange-900', good: 'text-green-800', bad: 'font-semibold text-red-800' }
 const unsaved = computed(() => props.saveState.kind === 'act' || props.saveState.kind === 'bad')

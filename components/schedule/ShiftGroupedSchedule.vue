@@ -6,9 +6,7 @@
       :sections="sections"
       :colors="look"
       :color-of="getJobFunctionColor"
-      :can-take-attendance="canTakeAttendance"
       @toggle="toggleShift"
-      @take-attendance="emit('takeAttendance', $event)"
       @assign="openFromTimeline"
       @time-off="emit('addPTO', $event)"
       @call-in="emit('addCallIn', $event)"
@@ -35,8 +33,7 @@
           <h2 class="text-lg font-bold text-gray-800">{{ shift.name }}</h2>
           <span class="text-sm text-gray-600">{{ shiftNote(shift) }}</span>
         </button>
-        <span v-if="attendanceNote?.[shift.id]" class="text-sm text-gray-700">{{ attendanceNote[shift.id] }}</span>
-        <button v-if="canTakeAttendance && shift.employees.length" type="button" class="btn-line" @click="emit('takeAttendance', shift)">{{ attendanceNote?.[shift.id] ? 'Attendance' : 'Take attendance' }}</button>
+        <span v-if="attendanceNote?.[shift.id]" class="text-sm text-gray-700">Attendance: {{ attendanceNote[shift.id] }}</span>
       </div>
 
       <template v-if="isOpen(shift)">
@@ -456,8 +453,6 @@ const props = defineProps<{
   count: DayHeadcount
   /** Shift id → "12 of 13 here", once attendance was taken. */
   attendanceNote?: Record<string, string>
-  /** Today only, Team Lead and up. */
-  canTakeAttendance?: boolean
   /** The new page's look, drawn by DayTimeline: bright job colors or soft ones. Without it, the grid. */
   look?: 'bright' | 'soft'
 }>()
@@ -491,7 +486,6 @@ const emit = defineEmits<{
   addShiftSwap: [employee: any]
   addCallIn: [employee: any]
   clearEmployee: [employee: any]
-  takeAttendance: [shift: any]
 }>()
 
 // Use the passed scheduleAssignmentsData directly instead of local state

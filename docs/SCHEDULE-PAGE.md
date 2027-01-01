@@ -83,7 +83,10 @@ there is marked **Not here**. Small lateness is tracked; past five minutes super
 point, by hand. Late history is for **Supervisors and up**. A fire drill covers the
 supervisor's own team.
 
-- **Take attendance** on a shift, or **Roll call** for everyone whose shift is running now.
+- One **Take attendance** button at the top of the page (Michael, Jan 2027; it was a button on every
+  shift and a Roll call button). It asks which shift, or **All**: everyone on the team whose shift
+  is running now, for a fire drill. Then each person is pressed one at a time: **there is no
+  button that marks everyone**, he took it out. All is a roll call in the code; it is never late history.
   Today only, Team Lead and up. Team Leads can read today's marks; other days are history.
 - **Late** = marked Not here, then Here after the shift started (`utils/attendance.ts`, the
   only place that decides). Someone marked Here straight away is on time whatever the clock says, so
@@ -113,5 +116,5 @@ these pages hang on walls.
 
 `tests/headcount.test.mjs` (counting, lateness, fire drill, by hand),
 `tests/job-coverage.test.mjs` (By job, by hand), the new look in a browser
-(`newSchedulePage` in `scripts/check-flows.mjs`) and
+(`newSchedulePage` in `scripts/check-flows.mjs`), taking attendance there (`takeAttendance`) and
 `tests/attendance.test.mjs` (the API: marks, history, two leads saving one day).

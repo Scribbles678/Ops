@@ -43,6 +43,8 @@ const PEOPLE = {
   admin: [flag('email', 'admin@example.com'), flag('password', 'admin123')],
 }
 const press = (name) => (p) => p.getByRole('button', { name }).locator('visible=true').first().click({ timeout: 5000 })
+/** Today as the browser has it: attendance is only for that day. */
+const TODAY = new Date().toLocaleDateString('en-CA')
 const DATE = flag('date', new Date().toISOString().slice(0, 10))
 
 /** A made-up error log, as far as the check before saving: questions, a removal and all. */
@@ -121,6 +123,7 @@ const SCREENS = [
   ['new schedule day', 'admin', `/schedule-new/${DATE}`], ['new schedule day, soft', 'admin', `/schedule-new/${DATE}`, press(/^Soft$/)],
   ['new schedule day, by job', 'admin', `/schedule-new/${DATE}?view=jobs`], ['new schedule day, one job', 'admin', `/schedule-new/${DATE}?view=jobs`, (p) => p.locator('.panel button.link').first().click()],
   ['new schedule day, a job pressed', 'admin', `/schedule-new/${DATE}`, press(/Change it$/)], ['new schedule day, a person', 'admin', `/schedule-new/${DATE}`, press(/^Smith, /)],
+  ['attendance, which shift', 'admin', `/schedule-new/${TODAY}`, press(/^Take attendance$/)], ['attendance, a shift', 'admin', `/schedule-new/${TODAY}`, async (p) => { await press(/^Take attendance$/)(p); await p.getByRole('dialog').getByRole('button', { name: /people/ }).first().click() }],
   ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['old targets address', 'admin', '/admin/business-rules'],
 ]
 
