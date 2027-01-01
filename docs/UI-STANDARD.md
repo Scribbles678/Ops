@@ -62,7 +62,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `SettingsRoleCompare` | the ⓘ beside the page's title: every role side by side, in one table | Settings › Users |
 | `.panel` | white box, gray border, no shadow | |
 | `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
-| `.field` `.field-label` `.form-error` | boxes, their labels, a window's error | |
+| `.field` `.field-label` `.form-error` | boxes, their labels, a window's error. A time box takes `step="900"`, so its clock offers quarter hours, not minutes | a shift's times |
 | `.table-std` | the one table (below) | Past counts |
 
 **The table.** `<table class="table-std">` in a `.panel overflow-hidden`. Give each header

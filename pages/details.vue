@@ -155,6 +155,7 @@
 
     <!-- A shift -->
     <UiModal v-if="shiftForm" :title="shiftForm.id ? 'Edit shift' : 'Add a shift'" :busy="shiftFormSaving" size="lg" @close="closeShiftForm">
+      <!-- step: the clock offers quarter hours. An odd time like 8:50 can still be typed (novalidate). -->
       <form id="shift-form" novalidate class="space-y-3" @submit.prevent="submitShiftForm">
         <div>
           <label for="shift_name" class="field-label">Name</label>
@@ -163,22 +164,22 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="shift_start" class="field-label">Starts</label>
-            <input id="shift_start" v-model="shiftForm.start_time" type="time" required class="field" />
+            <input id="shift_start" v-model="shiftForm.start_time" type="time" step="900" required class="field" />
           </div>
           <div>
             <label for="shift_end" class="field-label">Ends</label>
-            <input id="shift_end" v-model="shiftForm.end_time" type="time" required class="field" />
+            <input id="shift_end" v-model="shiftForm.end_time" type="time" step="900" required class="field" />
           </div>
         </div>
         <p class="text-[13px] text-gray-600">Breaks and lunch: both times, or leave both empty.</p>
         <div v-for="pair in SHIFT_PAIRS" :key="pair.label" class="grid grid-cols-2 gap-3">
           <div>
             <label :for="`shift_${pair.start}`" class="field-label">{{ pair.label }} starts</label>
-            <input :id="`shift_${pair.start}`" v-model="shiftForm[pair.start]" type="time" class="field" />
+            <input :id="`shift_${pair.start}`" v-model="shiftForm[pair.start]" type="time" step="900" class="field" />
           </div>
           <div>
             <label :for="`shift_${pair.end}`" class="field-label">{{ pair.label }} ends</label>
-            <input :id="`shift_${pair.end}`" v-model="shiftForm[pair.end]" type="time" class="field" />
+            <input :id="`shift_${pair.end}`" v-model="shiftForm[pair.end]" type="time" step="900" class="field" />
           </div>
         </div>
 
