@@ -171,6 +171,7 @@ scheduling-app-v2/
 │   ├── seed-pto-mock.mjs     # Mock PTO data for the calendar (local dev; --clear removes it)
 │   ├── seed-supplies-mock.mjs # A mock Supplies site with 26 weeks of work (local only)
 │   ├── check.mjs             # npm run check: every automatic check, in one command
+│   ├── take-turns.mjs        # One full check at a time on a PC; the next one waits
 │   ├── check-screens.mjs     # Every screen at eight widths: nothing scrolls sideways
 │   └── ui-smoke.mjs          # Browser smoke test (screenshots + JS-error check)
 ├── docker-compose.yml        # Local development stack

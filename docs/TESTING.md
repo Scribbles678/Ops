@@ -19,6 +19,11 @@ a date to Save: the preview, Fix it, targets, required assignments, copying and 
 at once, on made-up answers, so they save nothing. That what the preview calls short is what the
 builder left short is `tests/short-times.test.mjs`.
 
+**One at a time on a PC.** A second `npm run check` says which folder's check it's waiting for and
+starts when that one ends, however it ends (`scripts/take-turns.mjs`). Run it in the background and
+let it wait. Side by side they fill the processor: on Jan 1, 2027 three at once took over twice as
+long each and failed at random.
+
 **Documents go in the same commit as the code.** `scripts/check-docs.mjs` knows which document
 covers which part of the app. Git runs it before every commit (`.githooks/commit-msg`), for a
 person and for any agent, and refuses code whose document isn't in the commit. When nothing a
