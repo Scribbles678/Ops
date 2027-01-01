@@ -69,6 +69,25 @@
           </div>
         </NuxtLink>
 
+        <!-- The Schedule page's new look, on trial beside the old one (docs/SCHEDULE-PAGE.md). -->
+        <NuxtLink
+          v-if="canLead(user)"
+          :to="`/schedule-new/${today}`"
+          class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer p-6 flex items-center justify-center"
+        >
+          <div class="flex flex-col items-center justify-center">
+            <div class="bg-green-100 rounded-full p-2 mb-2">
+              <svg class="w-10 h-10 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6h8M13 6h8M3 12h4M9 12h12M3 18h11M16 18h5" />
+              </svg>
+            </div>
+            <h2 class="text-sm md:text-base font-bold text-gray-800 mb-1 text-center">Schedule, new look <UiBadge tone="info">Trying out</UiBadge></h2>
+            <p class="text-xs text-gray-600 text-center px-2 leading-tight">
+              The same schedule on a new page. What you save here is saved for real
+            </p>
+          </div>
+        </NuxtLink>
+
         <!-- Make Tomorrow's Schedule Button -->
         <NuxtLink
           v-if="canLead(user)"

@@ -8,7 +8,7 @@
     <NuxtLink v-if="back" :to="back.to" class="link text-sm">← {{ back.label }}</NuxtLink>
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="break-words text-xl font-bold text-gray-900 sm:text-2xl">{{ title }} <UiBadge v-if="badge" class="align-middle">{{ badge }}</UiBadge></h1>
+        <h1 class="break-words text-xl font-bold text-gray-900 sm:text-2xl">{{ title }} <UiBadge v-if="badge" class="align-middle">{{ badge }}</UiBadge><slot name="title" /></h1>
         <p v-if="subtitle" class="text-sm text-gray-600">{{ subtitle }}</p>
       </div>
       <slot name="side" />

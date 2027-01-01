@@ -348,7 +348,7 @@ const viewOnlyFromScratch = async () => {
   }
   say('view only: nothing to press or type in on any tab', !found.length, found.slice(0, 4).join('; '))
   say('view only: the pages ask for nothing they may not have', !refused.length, refused.slice(0, 3).join(' '))
-  for (const path of ['/', '/details', '/employee-overview', '/schedule/tomorrow', '/pto-calendar', '/display']) {
+  for (const path of ['/', '/details', '/employee-overview', '/schedule/tomorrow', '/schedule-new/2030-01-07', '/pto-calendar', '/display']) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' })
     const now = new URL(page.url()).pathname
     if (now !== '/supplies') say(`view only: ${path} goes back to Supplies`, false, now)
@@ -433,9 +433,76 @@ const targetsAreNeverLost = async () => {
   say('create schedule: no date, Manual Schedule stays put', new URL(page.url()).pathname === '/schedule/tomorrow')
 }
 
+/** The new Schedule page (docs/SCHEDULE-PAGE.md), on made-up answers: what is pressed is what is sent. */
+const newSchedulePage = async () => {
+  const { page } = await signIn(null, 'supervisor@mock.dc.example.com')
+  const DAY = '2030-01-07', NEXT = '2030-01-08'
+  const shift = { id: 's1', name: 'Day', start_time: '08:00:00', end_time: '16:30:00', lunch_start: '12:00:00', lunch_end: '12:30:00', is_active: true }
+  const jobs = [['j1', 'Pick', '#FFFF00'], ['j2', 'Pack', '#3B82F6']].map(([id, name, color_code]) => ({ id, name, color_code, is_active: true }))
+  const people = [['p1', 'Ann', 'Able'], ['p2', 'Bo', 'Baker']].map(([id, first_name, last_name]) => ({ id, first_name, last_name, shift_id: 's1', is_active: true }))
+  const row = (id, start_time, end_time) => ({ id, employee_id: 'p1', job_function_id: 'j1', shift_id: 's1', schedule_date: DAY, start_time, end_time, employee: people[0], job_function: jobs[0], shift })
+  const answers = {
+    '/api/employees': people, '/api/job-functions': jobs, '/api/shifts': [shift],
+    '/api/employees/training': people.flatMap((p) => jobs.map((j) => ({ employee_id: p.id, job_function_id: j.id }))),
+    '/api/staffing-targets': [{ job_function_id: 'j1', hour_start: '09:00:00', headcount: 2 }],
+    [`/api/schedule/${DAY}`]: [row('a1', '08:00:00', '12:00:00'), row('a2', '12:30:00', '16:30:00')],
+  }
+  let down = false
+  const sent = []
+  await page.route((url) => url.pathname in answers || /^\/api\/(schedule|pto|shift-swaps|preferred-assignments|target-hours|daily-targets|attendance)(\/|$)/.test(url.pathname), (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().method() === 'GET') return route.fulfill({ json: answers[pathname] ?? [] })
+    if (down) return route.fulfill({ status: 500, json: { message: 'no database' } })
+    sent.push(JSON.parse(route.request().postData()))
+    // Kept, as the server would: the page reads the day again once nothing is unsaved.
+    answers[`/api/schedule/${DAY}`] = (sent.at(-1).assignments ?? []).map((a, i) => ({ ...a, id: `s${sent.length}-${i}`, employee: people.find((p) => p.id === a.employee_id), job_function: jobs.find((j) => j.id === a.job_function_id), shift }))
+    return route.fulfill({ json: answers[`/api/schedule/${DAY}`] })
+  })
+  const day = () => (sent.at(-1)?.assignments ?? []).map((a) => `${a.employee_id} ${a.job_function_id} ${a.start_time.slice(0, 5)}-${a.end_time.slice(0, 5)}`).sort().join(', ')
+  const press = (name) => page.getByRole('button', { name }).click()
+  const save = async () => { await page.getByRole('button', { name: /^(Save|Try again)$/ }).click(); await settle(page) }
+  const windowButton = (name) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+
+  await page.goto(`${BASE}/schedule-new/${DAY}`, { waitUntil: 'networkidle' })
+  say('new schedule: opened, nothing to save', await page.getByText('All saved').isVisible())
+  await press(/^Ann Able: Pick, 8 AM to 12 PM/)
+  await page.getByLabel('To', { exact: true }).fill('10:00')
+  await windowButton('Done')
+  say('new schedule: a change is said beside Save', await page.getByText('Changes to 1 person not saved').first().isVisible())
+  await save()
+  say('new schedule: a job made shorter is saved shorter', day() === 'p1 j1 08:00-10:00, p1 j1 12:30-16:30', day())
+  say('new schedule: and says when it saved', await page.getByText(/^Saved at /).first().isVisible())
+
+  await press(/^Bo Baker: no job 12:30 PM/)
+  await page.getByRole('dialog').getByRole('button', { name: 'Pack' }).click()
+  await page.getByLabel('From', { exact: true }).fill('13:00')
+  await page.getByLabel('To', { exact: true }).fill('15:00')
+  await windowButton('Done')
+  down = true
+  await save()
+  say("new schedule: a save that didn't work says so and keeps the change", await page.getByText('Your changes are still here').isVisible() && await page.getByRole('button', { name: /^Bo Baker: Pack, 1 PM to 3 PM/ }).isVisible())
+  down = false
+  await save()
+  say('new schedule: Try again saves it', day() === 'p1 j1 08:00-10:00, p1 j1 12:30-16:30, p2 j2 13:00-15:00', day())
+  await press(/^Ann Able: Pick, 12:30 PM/)
+  await windowButton('Remove this job')
+  await save()
+  say('new schedule: Remove takes the one that was pressed', day() === 'p1 j1 08:00-10:00, p2 j2 13:00-15:00', day())
+
+  await press(/^Soft$/)
+  await page.reload({ waitUntil: 'networkidle' })
+  say('new schedule: the colors are remembered', (await page.getByRole('button', { name: 'Soft', exact: true }).getAttribute('aria-pressed')) === 'true')
+  await press(/^By job$/)
+  await page.getByText('1 of 2').first().waitFor({ timeout: 5000 })
+  say('new schedule: By job says where a target is not met', (await page.getByText(/ of 2$/).count()) === 1)
+  await press(/^The day after$/)
+  await page.waitForURL(`**/schedule-new/${NEXT}?view=jobs`, { timeout: 10000 })
+  say('new schedule: another day stays on By job', true)
+}
+
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-await Promise.all([targetsAreNeverLost, viewOnlyFromScratch, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
+await Promise.all([targetsAreNeverLost, newSchedulePage, viewOnlyFromScratch, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting].map((flow) =>
   flow().catch((e) => say(flow.name, false, e.message.split('\n')[0]))))
 // By itself: it walks through the vendors the others are counting.
 await buttonsStayPut().catch((e) => say('buttonsStayPut', false, e.message.split('\n')[0]))

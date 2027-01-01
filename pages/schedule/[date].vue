@@ -1,8 +1,22 @@
 <template>
   <div class="min-h-screen bg-gray-50">
-    <div class="px-3 py-2">
+    <div :class="newLook ? 'mx-auto max-w-screen-2xl px-4 py-3 sm:px-6' : 'px-3 py-2'">
+      <ScheduleNewHeader
+        v-if="newLook"
+        :date="scheduleDate"
+        :is-today="scheduleDate === todayISO"
+        :save-state="saveState"
+        :help="kpiHelp"
+        :actions="newActions"
+        :view="view"
+        :colors="colors"
+        @go="goToDate"
+        @save="saveSchedule()"
+        @view="setView"
+        @colors="setColors"
+      />
       <!-- Header -->
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <div v-else class="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div>
           <h1 class="flex items-center gap-1.5 text-2xl font-bold text-gray-800">{{ viewOnly ? 'Schedule' : 'View/Edit Schedule' }} <UiBadge v-if="viewOnly">View only</UiBadge><UiHelpButton title="What these numbers mean" :how="kpiHelp" /></h1>
           <p class="text-gray-600 mt-0.5 text-sm">
@@ -38,7 +52,7 @@
 
       <template v-if="firstLoadDone">
         <ScheduleDayCards
-          class="mb-2"
+          :class="newLook ? 'mb-4' : 'mb-2'"
           :count="headcount"
           :shifts="scheduleData"
           :unassigned="unassigned"
@@ -57,7 +71,7 @@
       </template>
 
       <!-- Date Selector and Job Function Breakdown Row -->
-      <div class="flex flex-col lg:flex-row gap-3 mb-2 items-stretch">
+      <div v-if="!newLook" class="flex flex-col lg:flex-row gap-3 mb-2 items-stretch">
         <!-- Date Selector (Left Side) -->
         <div class="card flex-shrink-0 w-full lg:w-[320px]">
           <div class="p-2.5">
@@ -269,7 +283,7 @@
       </div>
 
       <!-- Save Progress Indicator -->
-      <div v-if="isSaving" class="card mb-6 bg-blue-50 border-blue-200">
+      <div v-if="isSaving && !newLook" class="card mb-6 bg-blue-50 border-blue-200">
         <div class="flex items-center space-x-4">
           <svg class="animate-spin h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -299,8 +313,16 @@
         <p class="text-gray-600">No employees found.{{ viewOnly ? '' : ' Please add employees first.' }}</p>
       </div>
       
+      <ScheduleJobCoverage
+        v-else-if="newLook && view === 'jobs'"
+        :coverage="coverage"
+        :hours="Object.fromEntries(jobFunctionHours.map((j) => [j.id === 'meter-group' ? meterRowId : j.id, j.hours]))"
+        :targets-error="!!targetsError"
+        @retry="fetchTargets()"
+      />
+
       <!-- Full-width schedule container with horizontal scroll -->
-      <div v-else class="w-full overflow-x-auto">
+      <div v-else :class="newLook ? '' : 'w-full overflow-x-auto'">
         <div>
           <ShiftGroupedSchedule
             :employees="employees"
@@ -316,6 +338,7 @@
             :count="headcount"
             :attendance-note="attendanceNote"
             :can-take-attendance="canTakeAttendance"
+            :look="newLook ? colors : undefined"
             @take-attendance="openAttendance"
             @add-assignment="handleAddAssignment"
             @addPTO="openPTOModal"
@@ -680,6 +703,7 @@ import { toLocalISO, addDays } from '~/utils/localDate'
 import { describePto, formatTimeOfDay, MINUTES_IN_DAY, ptoTypeLabel, ptoTimeLabel } from '~/utils/ptoDisplay'
 import { downloadCsv } from '~/utils/csv'
 import { absencesOf, dayHeadcount } from '~/utils/dayHeadcount'
+import { jobCoverage } from '~/utils/jobCoverage'
 import { canLead, canManageTeam } from '~/utils/roles'
 
 /**
@@ -688,6 +712,14 @@ import { canLead, canManageTeam } from '~/utils/roles'
  * the server sends them no more than that (server/utils/boardView.ts).
  */
 const { viewOnly, user, myTeams } = useAuth()
+
+/**
+ * The new look, on trial beside the old page (docs/SCHEDULE-PAGE.md): the same page under a
+ * second address, so loading, saving, attendance and time off are one thing. Only what is
+ * drawn differs.
+ */
+definePageMeta({ alias: '/schedule-new/:date' })
+const newLook = useRoute().path.startsWith('/schedule-new/')
 
 // Use real composables instead of mock data
 const { 
@@ -901,6 +933,13 @@ const hasUnsavedChanges = computed(
   () => savedSnapshot.value !== '' && gridFingerprint(scheduleAssignmentsData.value) !== savedSnapshot.value
 )
 
+/** [employee id, their slots] for everyone whose day differs from what's saved. */
+const changedRows = computed<[string, any][]>(() => {
+  const before = new Map<string, any>(JSON.parse(savedSnapshot.value || '[]'))
+  const slots = (row: any) => JSON.stringify(Object.keys(row ?? {}).sort().map((k) => [k, row[k]]))
+  return Object.entries(scheduleAssignmentsData.value).filter(([id, row]) => slots(row) !== JSON.stringify(before.get(id) ?? []))
+})
+
 // Save state
 const isSaving = ref(false)
 const saveProgress = ref('')
@@ -947,7 +986,7 @@ const scheduleDate = ref('')
  */
 const goToDate = async (date: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date === scheduleDate.value) return
-  await navigateTo(`/schedule/${date}`)
+  await navigateTo(newLook ? { path: `/schedule-new/${date}`, query: route.query } : `/schedule/${date}`)
 }
 
 // "Today" is the browser's own calendar day — the same one the home page links to.
@@ -1113,6 +1152,7 @@ onMounted(async () => {
       ...(viewOnly.value ? [] : [
         fetchPreferredAssignments(),
         loadPtoUsed(),
+        ...(newLook ? [fetchTargets()] : []),
         getAllEmployeeTraining().then((training) => { trainingByEmployee.value = training || {} }),
       ]),
     ])
@@ -1259,8 +1299,42 @@ const kpiHelp = computed(() => [
   'Labor hours: the headcount in hours, exact. Paid breaks are in it, lunch is not.',
   'Unassigned: people working that day with no job yet.',
   'Shifts: the ones with somebody on them. One kept only for shift swaps is not counted.',
-  'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the usual hours set for it in Team Setup.',
+  newLook
+    ? 'By job: how many people are on each job, hour by hour. Orange is fewer than your staffing targets ask for at some point in that hour; breaks and lunch don\'t count as short. Hours are what this day\'s schedule gives the job. Breaks are usually not in them, so they add up to less than Labor hours.'
+    : 'Under Job Functions, Scheduled Hours are what this day\'s schedule gives a job, without people who are off. Breaks are usually not in them, so they add up to less than Labor hours. Target Hours are the usual hours set for it in Team Setup.',
 ])
+
+// --- The new look: its views, its colors and what it says beside Save -----------------------------
+const { targets: staffingTargets, error: targetsError, fetchTargets } = useStaffingTargets()
+const view = computed<'people' | 'jobs'>(() => (route.query.view === 'jobs' ? 'jobs' : 'people'))
+const setView = (to: string) => navigateTo({ path: route.path, query: to === 'jobs' ? { view: 'jobs' } : {} }, { replace: true })
+/** Each person's own pick, remembered on this device. */
+const colorsKey = `schedule:colors:${user.value?.id ?? ''}`
+const savedColors = (): string | null => { try { return localStorage.getItem(colorsKey) } catch { return null } }
+const colors = ref<'bright' | 'soft'>(newLook && savedColors() === 'soft' ? 'soft' : 'bright')
+const setColors = (to: 'bright' | 'soft') => {
+  colors.value = to
+  try { localStorage.setItem(colorsKey, to) } catch { /* not remembered, still works */ }
+}
+const coverage = computed(() => jobCoverage({
+  employees: employees.value, jobFunctions: jobFunctions.value, shifts: scheduleData.value,
+  staffingTargets: staffingTargets.value, slots: scheduleAssignmentsData.value, timeOff: ptoByEmployeeId.value,
+}))
+/** jobFunctionHours adds every meter up under a made-up id; By job has them under the Meter job. */
+const meterRowId = computed(() => jobFunctions.value.find((j: any) => j.name === 'Meter')?.id ?? 'meter-group')
+const newActions = computed(() => [
+  ...(canTakeAttendance.value ? [{ label: 'Roll call', run: () => openAttendance(null) }] : []),
+  ...(firstLoadDone.value && !absencesFailed.value ? [{ label: 'Print', run: printDay }] : []),
+  { label: 'Export CSV', run: () => { showExportModal.value = true } },
+])
+const savedAt = ref('')
+const saveState = computed<{ text: string; kind: 'quiet' | 'act' | 'good' | 'bad' | 'busy' }>(() => {
+  const n = hasUnsavedChanges.value ? Math.max(1, changedRows.value.length) : 0
+  if (isSaving.value) return { text: 'Saving…', kind: 'busy' }
+  if (n && saveError.value) return { text: `Not saved. ${saveError.value}`, kind: 'bad' }
+  if (n) return { text: `Changes to ${n} ${n === 1 ? 'person' : 'people'} not saved`, kind: 'act' }
+  return savedAt.value ? { text: `Saved at ${savedAt.value}`, kind: 'good' } : { text: 'All saved', kind: 'quiet' }
+})
 
 /** Re-read the day's absences after one changes — the rows and the paid hours. */
 const refreshAbsences = () => Promise.all([loadAbsences(), loadPtoUsed()])
@@ -1420,6 +1494,7 @@ const saveSchedule = async (quiet = false): Promise<boolean> => {
   const assignmentsToSave: any[] = []
   try {
     isSaving.value = true
+    saveError.value = ''
     saveProgress.value = 'Preparing to save schedule...'
 
     // Convert scheduleAssignmentsData into contiguous ranges and save (atomic replace)
@@ -1534,7 +1609,8 @@ const saveSchedule = async (quiet = false): Promise<boolean> => {
     saveProgress.value = ''
     // What's on screen is now what's on the server.
     markGridSaved()
-    if (!quiet) showNotification(`Schedule saved successfully! ${assignmentsToSave.length} assignments created.`, 'success')
+    savedAt.value = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    if (!quiet && !newLook) showNotification(`Schedule saved successfully! ${assignmentsToSave.length} assignments created.`, 'success')
     return true
 
   } catch (error: any) {
@@ -1545,7 +1621,7 @@ const saveSchedule = async (quiet = false): Promise<boolean> => {
     // edits are still on screen. Leave them there to be fixed and saved again. This
     // used to reload the day from the server, throwing every unsaved edit away.
     saveError.value = describeSaveError(error, assignmentsToSave)
-    if (!quiet) {
+    if (!quiet && !newLook) {
       showNotification(
         `Your changes were not saved. ${saveError.value} Your edits are still on screen — fix that and press Save again.`,
         'error'
@@ -1563,15 +1639,14 @@ const mergeError = ref('')
 const takeTheirs = async (keepMine: boolean) => {
   merging.value = true
   mergeError.value = ''
-  const before = new Map<string, any>(JSON.parse(savedSnapshot.value || '[]'))
-  const slots = (row: any) => JSON.stringify(Object.keys(row ?? {}).sort().map((k) => [k, row[k]]))
-  const mine = Object.entries(scheduleAssignmentsData.value).filter(([id, row]) => slots(row) !== JSON.stringify(before.get(id) ?? []))
+  const mine = changedRows.value
   try {
     await fetchScheduleForDate(scheduleDate.value)
     if (assignmentsError.value) { mergeError.value = `Couldn't load their schedule: ${assignmentsError.value}`; return }
     await nextTick() // the watcher below has put theirs on the grid
     if (keepMine) scheduleAssignmentsData.value = { ...scheduleAssignmentsData.value, ...Object.fromEntries(mine) }
     saveConflict.value = null
+    saveError.value = ''
   } finally {
     merging.value = false
   }
@@ -1624,6 +1699,8 @@ const notificationMessage = ref('')
 const notificationType = ref<'success' | 'error'>('success')
 
 const showNotification = (message: string, type: 'success' | 'error' = 'success') => {
+  // The new look says what worked in a notice that goes away by itself.
+  if (newLook && type === 'success') { toast.success(message); return }
   notificationMessage.value = message
   notificationType.value = type
   showNotificationModal.value = true

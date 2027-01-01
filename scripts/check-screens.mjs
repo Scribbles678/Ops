@@ -83,6 +83,10 @@ const SCREENS = [
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
   ['pto calendar', 'admin', '/pto-calendar'], ['employee overview', 'admin', '/employee-overview'], ['create schedule', 'admin', '/schedule/tomorrow'], ['schedule day', 'admin', `/schedule/${DATE}`],
+  // The new look, on trial (docs/SCHEDULE-PAGE.md).
+  ['new schedule day', 'admin', `/schedule-new/${DATE}`], ['new schedule day, soft', 'admin', `/schedule-new/${DATE}`, press(/^Soft$/)],
+  ['new schedule day, by job', 'admin', `/schedule-new/${DATE}?view=jobs`], ['new schedule day, one job', 'admin', `/schedule-new/${DATE}?view=jobs`, (p) => p.locator('.panel button.link').first().click()],
+  ['new schedule day, a job pressed', 'admin', `/schedule-new/${DATE}`, press(/Change it$/)], ['new schedule day, a person', 'admin', `/schedule-new/${DATE}`, press(/^Smith, /)],
   ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['staffing targets', 'admin', '/admin/business-rules'],
 ]
 

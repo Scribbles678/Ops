@@ -89,6 +89,7 @@ npm run dev
 | `/login` | Login page |
 | `/schedule/tomorrow` | Create schedule (Copy, Automated Builder, or Manual) |
 | `/schedule/[date]` | View/edit schedule for a specific date |
+| `/schedule-new/[date]` | The same schedule in its new look, on trial |
 | `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a target), job functions, shifts, target hours (`?tab=`) |
 | `/training` | Redirects to `/details?tab=employees` |
 | `/pto-calendar` | PTO calendar (week/month) + request approval workflow |

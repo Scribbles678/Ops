@@ -1,8 +1,24 @@
 <template>
-  <div class="shift-grouped-schedule">
+  <div :class="look ? '' : 'shift-grouped-schedule'">
+    <!-- The new page's look (docs/SCHEDULE-PAGE.md): same lines, drawn by DayTimeline. -->
+    <ScheduleDayTimeline
+      v-if="look"
+      :sections="sections"
+      :colors="look"
+      :color-of="getJobFunctionColor"
+      :ink-on="getTextColor"
+      :can-take-attendance="canTakeAttendance"
+      @toggle="toggleShift"
+      @take-attendance="emit('takeAttendance', $event)"
+      @assign="openFromTimeline"
+      @time-off="emit('addPTO', $event)"
+      @call-in="emit('addCallIn', $event)"
+      @swap="emit('addShiftSwap', $event)"
+      @clear="emit('clearEmployee', $event)"
+    />
     <!-- Each Shift Group -->
     <div
-      v-for="shift in shiftsWithEmployees"
+      v-for="shift in look ? [] : shiftsWithEmployees"
       :key="shift.id"
       class="shift-group mb-3"
       style="width: 100%"
@@ -189,8 +205,51 @@
       </template>
     </div>
 
+    <!-- The same window for the new look: the block that was pressed, in the app's own window. -->
+    <UiModal v-if="showAssignmentModal && look" :title="timelineTitle" @close="closeAssignmentModal">
+      <p v-if="inactiveJobInSlot" class="mb-3 text-sm text-orange-900">{{ inactiveJobInSlot }} is inactive, so it can't be assigned again. Pick another job for this time, or remove it.</p>
+      <p v-if="!availableJobFunctions.length" class="mb-3 text-sm text-orange-900">{{ selectedEmployee?.first_name }} isn't trained on any job yet. Add training in Team Setup, Employees &amp; Training.</p>
+      <template v-else>
+        <p id="assign-jobs" class="field-label">Jobs {{ selectedEmployee?.first_name }} is trained for</p>
+        <div class="grid grid-cols-2 gap-2" role="group" aria-labelledby="assign-jobs">
+          <button
+            v-for="job in availableJobFunctions"
+            :key="job.id"
+            type="button"
+            :aria-pressed="selectedJobFunction?.id === job.id"
+            class="flex min-h-[44px] min-w-0 flex-wrap items-center gap-x-2 rounded-lg border px-3 py-1 text-left text-sm font-medium text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            :class="selectedJobFunction?.id === job.id ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'border-gray-400 bg-white hover:bg-gray-50'"
+            @click="selectJobFunction(job)"
+          >
+            <span class="h-3 w-3 flex-none rounded-sm border border-black/25" :style="{ backgroundColor: job.color_code }" />
+            <span class="min-w-0 break-words">{{ job.name }}</span>
+            <UiBadge v-if="pinOn(job.id)" :tone="pinOn(job.id).is_required ? 'act' : 'info'">{{ pinOn(job.id).is_required ? 'Required' : 'Preferred' }}</UiBadge>
+          </button>
+        </div>
+      </template>
+      <div v-if="selectedJobFunction?.id === 'meter-group'" class="mt-3">
+        <label for="assign-meter" class="field-label">Meter number</label>
+        <select v-if="allIndividualMeters.length" id="assign-meter" v-model="selectedMeterNumber" class="field">
+          <option value="" disabled>Pick one</option>
+          <option v-for="meter in allIndividualMeters" :key="meter.id" :value="meter.id">{{ meter.name }}</option>
+        </select>
+        <p v-else class="text-sm text-orange-900">No meter number is set up and active. Add "Meter 1", "Meter 2" and so on in Team Setup, Job Functions.</p>
+      </div>
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <div><label for="assign-from" class="field-label">From</label><input id="assign-from" v-model="assignmentStartTime" type="time" step="900" class="field" /></div>
+        <div><label for="assign-to" class="field-label">To</label><input id="assign-to" v-model="assignmentEndTime" type="time" step="900" class="field" /></div>
+      </div>
+      <p v-if="modalError" role="alert" class="form-error mt-3">{{ modalError }}</p>
+      <template #footer>
+        <button v-if="pressedBlock" type="button" class="link mr-auto !text-red-700" @click="removeAssignment">Remove this job</button>
+        <span v-else-if="!selectedJobFunction && availableJobFunctions.length" class="mr-auto text-sm text-gray-600">Pick a job.</span>
+        <button type="button" class="btn-line" @click="closeAssignmentModal">Cancel</button>
+        <button type="button" class="btn-main" :disabled="!selectedJobFunction || !assignmentStartTime || !assignmentEndTime" @click="saveAssignment">Done</button>
+      </template>
+    </UiModal>
+
     <!-- Assignment Modal -->
-    <div v-if="showAssignmentModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div v-if="showAssignmentModal && !look" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div class="bg-white rounded-lg p-4 w-full mx-4 max-w-2xl max-h-[90vh] overflow-y-auto">
         <h3 class="text-lg font-bold mb-2">
           Assign Task to {{ selectedEmployee?.last_name }}, {{ selectedEmployee?.first_name }}
@@ -350,6 +409,8 @@ import { ref, computed } from 'vue'
 import { describePto, formatTimeOfDay, ptoTimeLabel } from '~/utils/ptoDisplay'
 import { leaveSpan } from '~/utils/leaveDisplay'
 import type { DayHeadcount } from '~/utils/dayHeadcount'
+import { clock } from '~/utils/jobCoverage'
+import type { Stretch, TimelineSection } from '~/components/schedule/DayTimeline.vue'
 
 const BLOCK_WIDTH = 24
 
@@ -398,6 +459,8 @@ const props = defineProps<{
   attendanceNote?: Record<string, string>
   /** Today only, Team Lead and up. */
   canTakeAttendance?: boolean
+  /** The new page's look, drawn by DayTimeline: bright job colors or soft ones. Without it, the grid. */
+  look?: 'bright' | 'soft'
 }>()
 
 // ---- Opening and closing shifts --------------------------------------------------------------
@@ -898,6 +961,65 @@ const isHourlyMarker = (time: string): boolean => {
 }
 
 
+// ---- The new look (DayTimeline.vue) -----------------------------------------------------------
+/** What the grid draws, as stretches of 15-minute steps: same blocks, breaks and time off. */
+const sections = computed<TimelineSection[]>(() => (props.look ? shiftsWithEmployees.value : []).map((shift) => {
+  const blocks = getShiftTimeBlocks(shift)
+  const { start, end } = shiftBounds(shift)
+  return {
+    shift, start, end, steps: blocks.length, open: isOpen(shift), note: shiftNote(shift), attendance: props.attendanceNote?.[shift.id] ?? '',
+    hours: blocks.flatMap((b, at) => (isHourlyMarker(b.time) ? [{ at, hour: b.display.split(' ')[0]!, half: b.display.split(' ')[1]! }] : [])),
+    pauses: blocks.flatMap((b, i) => (b.isBreakStart ? [{ from: i, to: i + b.breakSpan, label: b.breakType === 'Lunch' ? 'Lunch' : '' }] : [])),
+    rows: shift.employees.map((person: any) => {
+      const away = getAbsenceRanges(person.id, shift).map((a) => ({ from: a.start - 1, to: a.end - 1, label: a.label }))
+      const empty: Stretch[] = []
+      blocks.forEach((b, i) => {
+        if (b.isBreakTime || getAssignment(person.id, b.time) || away.some((a) => a.from <= i && i < a.to)) return
+        const last = empty[empty.length - 1]
+        if (last?.to === i) last.to = i + 1
+        else empty.push({ from: i, to: i + 1 })
+      })
+      const leave = leaveRecord(person.id)
+      return {
+        person, away, empty,
+        jobs: getEmployeeAssignmentRanges(person.id, shift).map((r) => ({ from: r.start - 1, to: r.end - 1, label: r.label })),
+        leave: leave ? `On leave of absence ${leaveSpan({ start_date: leave.leave_start, end_date: leave.leave_end })}. Change it in Team Setup, Employees.` : '',
+      }
+    }),
+  }
+}))
+
+/** The block that opened the window, so Done can shorten it and Remove takes just that one. */
+const pressedBlock = ref<(Stretch & { label: string }) | null>(null)
+const timelineTitle = computed(() => {
+  if (!selectedEmployee.value || !selectedTimeBlock.value) return ''
+  const who = `${selectedEmployee.value.last_name}, ${selectedEmployee.value.first_name}`, from = timeToMinutes(selectedTimeBlock.value.time)
+  const was = pressedBlock.value
+  return was ? `${who}: ${was.label}, ${clock(from)} to ${clock(from + (was.to - was.from) * 15)}` : `${who}: ${clock(from)}`
+})
+const pinOn = (jobId: string): any => props.preferredAssignmentsMap?.[selectedEmployee.value?.id]?.[jobId]
+
+const openFromTimeline = (person: any, shift: any, from: number, to: number, existing: boolean) => {
+  const blocks = getShiftTimeBlocks(shift)
+  openAssignmentModal(person, blocks[from], shift)
+  // The stretch as it's drawn. A slot's own `until` goes stale once part of its block was given another job.
+  assignmentEndTime.value = minutesToTime(Math.min(timeToMinutes(blocks[from]!.time) + (to - from) * 15, shiftBounds(shift).end))
+  const label = getAssignment(person.id, blocks[from]!.time)
+  pressedBlock.value = existing ? { from, to, label } : null
+  const meter = allIndividualMeters.value.find((m: any) => m.name === label)
+  const group = meter && availableJobFunctions.value.find((j: any) => j.id === 'meter-group')
+  if (group) { selectedJobFunction.value = group; selectedMeterNumber.value = meter.id }
+}
+
+/** Empty a drawn block, and a break beside it that a hand-made block left the job's name on. */
+const clearBlock = (employeeId: string, shift: any, { from, to, label }: Stretch & { label: string }) => {
+  const blocks = getShiftTimeBlocks(shift)
+  const runsOn = (i: number) => blocks[i]?.isBreakTime && getAssignment(employeeId, blocks[i]!.time) === label
+  while (runsOn(from - 1)) from--
+  while (runsOn(to)) to++
+  for (const b of blocks.slice(from, to)) { updateAssignment(employeeId, b.time, ''); updateUntil(employeeId, b.time, '') }
+}
+
 // Modal functions
 const openAssignmentModal = (employee: any, timeBlock: any, shift: any) => {
   selectedEmployee.value = employee
@@ -940,6 +1062,7 @@ const closeAssignmentModal = () => {
   assignmentEndTime.value = ''
   selectedMeterNumber.value = ''
   modalError.value = ''
+  pressedBlock.value = null
 }
 
 // Hard reset: wipe every assignment for this employee on this day. The parent
@@ -1012,6 +1135,10 @@ const saveAssignment = () => {
     jobFunctionName = meterJobFunction ? meterJobFunction.name : 'Meter'
   }
   
+  // The same job with other times: the block itself moves or shortens. Another job for part of
+  // it leaves the rest as it was.
+  if (pressedBlock.value && pressedBlock.value.label === jobFunctionName) clearBlock(selectedEmployee.value.id, selectedShift.value, pressedBlock.value)
+
   // Create assignments for each 15-minute block in the time range
   let currentMinutes = startMinutes
   while (currentMinutes < endMinutes) {
@@ -1043,6 +1170,11 @@ const removeAssignment = () => {
   const shift = selectedShift.value
   const clicked = selectedTimeBlock.value
   if (!emp || !shift || !clicked) return
+  if (pressedBlock.value) {
+    clearBlock(emp.id, shift, pressedBlock.value)
+    closeAssignmentModal()
+    return
+  }
 
   const label = getAssignment(emp.id, clicked.time)
   if (!label) {

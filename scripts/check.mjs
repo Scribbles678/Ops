@@ -81,12 +81,12 @@ try {
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'])
   const [documents, math, appTypes, serverTypes, build] = await Promise.all([
     run('node', ['scripts/check-docs.mjs']),
-    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/headcount.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs']),
+    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/headcount.test.mjs', 'tests/job-coverage.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
   report('documents', documents.code === 0, documents.out)
-  report('stock math, headcount, staffing gaps, downloads and the schedule builder', math.code === 0, tests(math.out))
+  report('stock math, headcount, people by job, staffing gaps, downloads and the schedule builder', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]
   report(`types: ${total} errors, ${TYPE_ERRORS} allowed`, total > 0 ? total <= TYPE_ERRORS : appTypes.code === 0 && serverTypes.code === 0, total < TYPE_ERRORS && total > 0 ? `${TYPE_ERRORS - total} fewer: lower TYPE_ERRORS in scripts/check.mjs` : '')
@@ -149,11 +149,13 @@ try {
   report('going over the time-off limits', overLimits.code === 0, tests(overLimits.out))
   report('a stuck query is stopped', limit.code === 0, tests(limit.out))
   if (SCREENS) {
+    // A schedule for today, so the Schedule page is looked at with jobs on it: everyone on a job they know, around lunch.
+    await run('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'scheduling', '-c', '"INSERT INTO schedule_assignments (employee_id, job_function_id, shift_id, team_id, schedule_date, start_time, end_time) SELECT e.id, (SELECT job_function_id FROM employee_training tr WHERE tr.employee_id = e.id ORDER BY md5(tr.id::text) LIMIT 1), s.id, e.team_id, (now() AT TIME ZONE \'UTC\')::date, h.a, h.b FROM employees e JOIN teams t ON t.id = e.team_id JOIN shifts s ON s.id = e.shift_id CROSS JOIN LATERAL (VALUES (s.start_time, s.lunch_start), (s.lunch_end, s.end_time)) h(a, b) WHERE t.name = \'Default Team\' AND h.b > h.a AND EXISTS (SELECT 1 FROM employee_training tr WHERE tr.employee_id = e.id)"'])
     const screens = await run('node', ['scripts/check-screens.mjs', '--base', url, '--password', NEW_INSTALL.ADMIN_PASSWORD])
     report('every screen, eight widths', screens.code === 0, screens.out)
     // After, not beside: it changes the data the screens show.
     const flows = await run('node', ['scripts/check-flows.mjs', '--base', url])
-    report('counting, ordering, targets and required assignments in a browser', flows.code === 0, flows.code ? flows.out : '')
+    report('counting, ordering, the new Schedule page, targets and required assignments in a browser', flows.code === 0, flows.code ? flows.out : '')
   }
 } catch (e) {
   report('check', false, `${e.message}\n${log.slice(-1500)}`)

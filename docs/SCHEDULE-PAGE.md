@@ -5,6 +5,31 @@ The grid is `components/schedule/ShiftGroupedSchedule.vue`. Building a schedule 
 [SCHEDULE-BUILDER.md](./SCHEDULE-BUILDER.md); time off is [PTO-AND-REQUESTS.md](./PTO-AND-REQUESTS.md);
 what View only accounts see here is [ROLES.md](./ROLES.md).
 
+## The new look, on trial
+
+`/schedule-new/<date>`, from its own Home card (**Schedule, new look**), since Jan 1, 2027. Michael
+wanted to use it before choosing: **the old page stays as it is until he decides**, and he hasn't
+chosen between its two sets of colors, so each person picks. Still his to decide: keep it or not,
+Bright or Soft as the default, and whether the daily Target Hours can go (the new page doesn't show
+them, the old one does).
+
+- **It is the same page file** (an alias; `newLook` in the script). Loading, saving, the two-leads
+  question, attendance, printing and the time-off windows are shared, and it edits the real
+  schedule. Only the drawing differs: `NewHeader`, `DayTimeline`, `JobCoverage`, and
+  `ShiftGroupedSchedule` with `look`. If it stays, delete the old drawing; if it goes, delete these.
+- **People**: a line per person, jobs as blocks. Press a name for Time off, Called in, Swap shift or
+  Clear the day; press a job or an empty stretch to set it. Changing a job's times moves or shortens
+  that block. **Remove this job** takes only the block that was pressed.
+- **Colors**, Bright or Soft: remembered per person on that device.
+- **By job** (`?view=jobs`, `utils/jobCoverage.ts`): people on each job, hour by hour. Where a
+  Staffing Target asks for people the hour counts at its thinnest moment, and orange means fewer
+  than asked. The targets are read by the builder's own `prepare()`, so breaks and lunch are not
+  short here either. Hours with no target show the most people at once. "Meter 1", "Meter 2" are one
+  Meter row, and two people on one meter is said.
+- **Beside Save**: what isn't saved yet, when it saved, or why it didn't. No window to close.
+- **Team Leads and up.** View only accounts keep the old page: `mayOpen` (`utils/roles.ts`) sends
+  them home from this address. That has to be opened up before the old page can go.
+
 ## The tiles
 
 Team, On leave, Hours off, Headcount, Labor hours, Unassigned, Shifts. `utils/dayHeadcount.ts` puts
@@ -85,5 +110,7 @@ these pages hang on walls.
 
 ## Tests
 
-`tests/headcount.test.mjs` (counting, lateness, fire drill, by hand) and
+`tests/headcount.test.mjs` (counting, lateness, fire drill, by hand),
+`tests/job-coverage.test.mjs` (By job, by hand), the new look in a browser
+(`newSchedulePage` in `scripts/check-flows.mjs`) and
 `tests/attendance.test.mjs` (the API: marks, history, two leads saving one day).
