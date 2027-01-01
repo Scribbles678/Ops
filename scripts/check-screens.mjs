@@ -108,7 +108,7 @@ const SCREENS = [
   ['view only one supply', 'viewer', '/supplies?tab=supplies', async (p) => { await p.locator('a[href^="/supplies/"]').first().click(); await p.waitForURL(/supplies\/[0-9a-f-]{36}/) }],
   ['view only reports', 'viewer', '/supplies?tab=reports'], ['view only site metrics', 'viewer', '/site-metrics'],
   ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only schedule, one job', 'engineer', `/schedule/${DATE}?view=jobs`, oneJob], ['view only outlook', 'engineer', '/staffing-outlook'],
-  ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/Create user/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
+  ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/^Add user$/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
   ['settings what each role can do', 'admin', '/settings?tab=users', press(/^What each role can do/)],
   ['home', 'admin', '/'], ['sign in', null, '/login'],
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
@@ -130,7 +130,7 @@ const SCREENS = [
  * Pages not brought up to the standard yet (docs/UI-CLEANUP.md): sideways scrolling here is
  * reported, not failed. One that no longer scrolls must come off this list.
  */
-const NOT_YET = ['settings give view only', 'settings what each role can do', 'settings users', 'settings teams', 'team training matrix', 'old schedule day', 'display board']
+const NOT_YET = ['team training matrix', 'old schedule day', 'display board']
 
 const browser = await chromium.launch({ executablePath, headless: true })
 const signedIn = {}

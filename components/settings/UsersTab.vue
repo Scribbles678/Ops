@@ -1,146 +1,107 @@
+<!-- Settings › Users: the accounts of the team worked in now; every team's for a Super Admin. Supervisors and up. -->
 <template>
-  <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="users-title">
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+  <section aria-labelledby="users-title">
+    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 id="users-title" class="text-lg font-semibold text-gray-900">User accounts</h2>
-        <p class="mt-1 text-sm text-gray-500">
-          {{ isSuperAdmin ? "Every team's accounts." : `${ownTeamName || 'Your team'}'s accounts.` }}
-          People sign in with their email; nothing is emailed to them, so pass on the password you set.
-        </p>
+        <!-- The ⓘ is here, not beside the Role heading: a phone has no headings. -->
+        <h2 id="users-title" class="flex items-center gap-1 text-base font-semibold text-gray-900">Users in {{ isSuperAdmin ? 'every team' : ownTeamName || 'your team' }} <SettingsRoleCompare /></h2>
+        <p v-if="state === 'ready'" class="text-[13px] text-gray-600">{{ found.length === users.length ? `${users.length} in all` : `${found.length} of ${users.length}` }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button
-          type="button"
-          class="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-          @click="showLog = true"
-        >Change log</button>
-        <button
-          type="button"
-          class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          @click="openCreate"
-        >+ Create user</button>
+        <button type="button" class="btn-line" @click="showLog = true">Change log</button>
+        <button type="button" class="btn-main" @click="openCreate">Add user</button>
       </div>
     </div>
 
-    <div class="mb-3 flex flex-wrap items-center gap-3">
-      <input
-        v-model="search"
-        type="search"
-        placeholder="Search name or email"
-        aria-label="Search accounts by name or email"
-        class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm sm:w-72"
-      />
-      <select v-if="isSuperAdmin" v-model="teamFilter" aria-label="Show one team" class="rounded-md border border-gray-300 px-3 py-2 text-sm">
-        <option value="">All teams</option>
-        <option v-for="t in teams" :key="t.id" :value="t.id">{{ t.name }}</option>
-      </select>
-      <span v-if="state === 'ready'" class="text-sm text-gray-500">Showing {{ shown.length }} of {{ users.length }}</span>
+    <div class="mb-3 flex flex-wrap gap-2">
+      <div class="w-full sm:w-64">
+        <label for="find-user" class="sr-only">Find a user by name or email</label>
+        <input id="find-user" v-model="search" type="search" placeholder="Find a name or email" autocomplete="off" class="field" />
+      </div>
+      <div v-if="isSuperAdmin" class="w-full sm:w-56">
+        <label for="users-team" class="sr-only">Show one team</label>
+        <select id="users-team" v-model="teamFilter" class="field">
+          <option value="">All teams</option>
+          <option v-for="t in teams" :key="t.id" :value="t.id">{{ t.name }}</option>
+        </select>
+      </div>
     </div>
 
-    <p v-if="state === 'loading'" class="py-6 text-sm text-gray-500">Loading accounts…</p>
-    <div v-else-if="state === 'error'" role="alert" class="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-      Couldn't load the accounts: {{ loadError }}
-      <button type="button" class="ml-1 font-medium underline" @click="emit('retry')">Retry</button>
-    </div>
-    <p v-else-if="!shown.length" class="py-6 text-sm italic text-gray-500">No accounts match.</p>
+    <UiLoadState v-if="state !== 'ready'" :state="state" :message="`Couldn't load the users: ${loadError}`" @retry="emit('retry')" />
+    <p v-else-if="!found.length" class="panel px-4 py-6 text-center text-sm text-gray-600">Nobody matches.</p>
 
-    <div v-else class="relative overflow-x-auto">
-      <table class="min-w-full divide-y divide-gray-200 text-sm">
-        <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+    <div v-else class="panel overflow-hidden">
+      <table class="table-std">
+        <thead>
           <tr>
-            <th scope="col" class="px-4 py-3">Name</th>
-            <th v-if="isSuperAdmin" scope="col" class="px-4 py-3">Team</th>
-            <th scope="col" class="px-4 py-3"><span class="inline-flex items-center gap-1">Role <SettingsRoleCompare /></span></th>
-            <th scope="col" class="px-4 py-3">Status</th>
-            <th scope="col" class="px-4 py-3">Last signed in</th>
-            <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
+            <th :class="isSuperAdmin ? 'w-[26%]' : 'w-[36%]'">Name</th>
+            <th v-if="isSuperAdmin" class="w-[19%]">Team</th>
+            <th class="w-[17%]">Role</th>
+            <th :class="isSuperAdmin ? 'w-[13%]' : 'w-[17%]'">Last signed in</th>
+            <th :class="isSuperAdmin ? 'w-[25%]' : 'w-[30%]'"><span class="sr-only">Change it</span></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-100 bg-white">
-          <tr v-for="u in shown" :key="u.id" :class="u.is_active ? '' : 'bg-gray-50 text-gray-500'">
-            <td class="px-4 py-3">
-              <div class="font-medium" :class="u.is_active ? 'text-gray-900' : 'text-gray-500'">
-                {{ u.full_name || '—' }}<span v-if="u.id === user?.id" class="ml-1 text-xs font-normal text-gray-500">(you)</span>
-              </div>
-              <div class="text-xs text-gray-500">{{ u.email || u.username }}</div>
-              <div v-if="!isSuperAdmin && otherTeamsOf(u).length" class="text-xs text-gray-500">Also works in {{ otherTeamsOf(u).join(', ') }}</div>
+        <tbody>
+          <tr v-for="u in shown" :key="u.id">
+            <th scope="row" class="fold-main">
+              {{ u.full_name || u.email || u.username }}<span v-if="u.id === user?.id" class="font-normal text-gray-600"> (you)</span>
+              <UiBadge v-if="!u.is_active">Inactive</UiBadge>
+              <span class="sub">{{ u.email || u.username }}</span>
+              <span v-if="!isSuperAdmin && otherTeamsOf(u).length" class="sub">Also works in {{ otherTeamsOf(u).join(', ') }}</span>
+            </th>
+            <td v-if="isSuperAdmin">
+              {{ u.team?.name || 'No team' }}
+              <!-- Extra teams (migration 027), or for View only, what else they may look at. -->
+              <span v-if="moreTeamsOf(u).length" class="sub">Also {{ moreTeamsOf(u).map((t) => t.name).join(', ') }}</span>
             </td>
-            <td v-if="isSuperAdmin" class="px-4 py-3">
-              <div class="flex flex-wrap gap-1">
-                <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="u.team?.name ? 'bg-indigo-100 text-indigo-800' : 'bg-gray-100 text-gray-800'">
-                  {{ u.team?.name || 'No team' }}
-                </span>
-                <!-- Extra teams (migration 027): outlined, so the home team stands out. -->
-                <span
-                  v-for="t in moreTeamsOf(u)"
-                  :key="t.id"
-                  class="inline-flex rounded-full border border-indigo-200 px-2 text-xs leading-5 text-indigo-700"
-                  :title="`${roleOf(u) === 'viewer' ? 'Can also see' : 'Also works in'} ${t.name}`"
-                >+ {{ t.name }}</span>
-              </div>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3">
-              <span class="inline-flex rounded-full px-2 text-xs font-semibold leading-5" :class="roleBadgeClass(roleOf(u))">{{ roleLabel(roleOf(u)) }}</span>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3">
-              <span
-                class="inline-flex rounded-full px-2 text-xs font-semibold leading-5"
-                :class="u.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'"
-              >{{ u.is_active ? 'Active' : 'Inactive' }}</span>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 text-gray-600">{{ lastSignIn(u) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right">
-              <div v-if="canManageAccount(u)" class="flex justify-end gap-3">
-                <button type="button" class="text-blue-600 hover:text-blue-900" @click="openEdit(u)">Edit</button>
+            <td>{{ roleLabel(roleOf(u)) }}</td>
+            <td data-label="Signed in">{{ lastSignIn(u) }}</td>
+            <td class="fold-main">
+              <span v-if="canManageAccount(u)" class="flex flex-wrap gap-x-4">
+                <button type="button" class="link" :aria-label="`Edit ${nameOf(u)}`" @click="openEdit(u)">Edit</button>
                 <!-- Your own password is changed in My account, which asks for the current one. -->
-                <button v-if="u.id !== user?.id" type="button" class="text-indigo-600 hover:text-indigo-900" @click="openReset(u)">Reset password</button>
-                <button
-                  v-if="u.id !== user?.id"
-                  type="button"
-                  class="text-gray-600 hover:text-gray-900"
-                  @click="openToggle(u)"
-                >{{ u.is_active ? 'Deactivate' : 'Activate' }}</button>
-              </div>
-              <span v-else class="text-xs text-gray-400">{{
-                u.is_super_admin ? 'Managed by a Super Admin' : 'Works in other teams too — managed by a Super Admin'
-              }}</span>
+                <button v-if="u.id !== user?.id" type="button" class="link" :aria-label="`Set a new password for ${nameOf(u)}`" @click="openReset(u)">New password</button>
+                <button v-if="u.id !== user?.id" type="button" class="link" :aria-label="`${u.is_active ? 'Deactivate' : 'Activate'} ${nameOf(u)}`" @click="openToggle(u)">{{ u.is_active ? 'Deactivate' : 'Activate' }}</button>
+              </span>
+              <span v-else class="text-[13px] text-gray-600">Only a Super Admin changes this one</span>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
+    <button v-if="state === 'ready' && shown.length < found.length" type="button" class="btn-line mt-3" @click="rows += PAGE">Show more ({{ found.length - shown.length }})</button>
 
-    <!-- Create -->
-    <UiModal v-if="showCreate" title="Create a user" :busy="createBusy" @close="showCreate = false">
+    <!-- Add -->
+    <UiModal v-if="showCreate" title="Add a user" :busy="createBusy" @close="showCreate = false">
       <form id="create-user-form" class="space-y-3" @submit.prevent="submitCreate">
         <div>
-          <label for="new-user-email" class="mb-1 block text-sm font-medium text-gray-700">Email (they sign in with this)</label>
-          <input id="new-user-email" v-model="createForm.email" type="email" autocomplete="off" placeholder="name@example.com" class="w-full rounded-md border border-gray-300 px-3 py-2" />
+          <label for="new-user-email" class="field-label">Email they sign in with</label>
+          <input id="new-user-email" v-model="createForm.email" type="email" autocomplete="off" class="field" />
         </div>
         <div>
-          <label for="new-user-password" class="mb-1 block text-sm font-medium text-gray-700">Password</label>
-          <input id="new-user-password" v-model="createForm.password" type="password" autocomplete="new-password" class="w-full rounded-md border border-gray-300 px-3 py-2" />
-          <p class="mt-1 text-xs text-gray-500">At least {{ MIN_PASSWORD_LENGTH }} characters. They can change it in Settings.</p>
+          <label for="new-user-password" class="field-label">Password</label>
+          <input id="new-user-password" v-model="createForm.password" type="password" autocomplete="new-password" aria-describedby="new-user-password-hint" class="field" />
+          <p id="new-user-password-hint" class="mt-1 text-[13px] text-gray-600">At least {{ MIN_PASSWORD_LENGTH }} characters. Nothing is emailed: give it to them yourself.</p>
         </div>
         <div>
-          <label for="new-user-name" class="mb-1 block text-sm font-medium text-gray-700">Full name</label>
-          <input id="new-user-name" v-model="createForm.full_name" type="text" class="w-full rounded-md border border-gray-300 px-3 py-2" />
+          <label for="new-user-name" class="field-label">Full name</label>
+          <input id="new-user-name" v-model="createForm.full_name" type="text" autocomplete="off" class="field" />
         </div>
-        <div v-if="createForm.role !== 'viewer' || !isSuperAdmin">
-          <label for="new-user-team" class="mb-1 block text-sm font-medium text-gray-700">{{ isSuperAdmin ? 'Home team' : 'Team' }}</label>
-          <select v-if="isSuperAdmin" id="new-user-team" v-model="createForm.team_id" class="w-full rounded-md border border-gray-300 px-3 py-2">
-            <option value="" disabled>Pick a team…</option>
+        <div v-if="isSuperAdmin && createForm.role !== 'viewer'">
+          <label for="new-user-team" class="field-label">Home team</label>
+          <select id="new-user-team" v-model="createForm.team_id" class="field">
+            <option value="" disabled>Pick a team</option>
             <option v-for="t in teams" :key="t.id" :value="t.id">{{ t.name }}</option>
           </select>
-          <p v-else id="new-user-team" class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">{{ ownTeamName || 'Your team' }}</p>
         </div>
+        <p v-else-if="!isSuperAdmin" class="text-sm text-gray-700">Team: {{ ownTeamName || 'your team' }}</p>
         <div>
-          <label for="new-user-role" class="mb-1 block text-sm font-medium text-gray-700">Role</label>
-          <select id="new-user-role" v-model="createForm.role" class="w-full rounded-md border border-gray-300 px-3 py-2">
-            <option value="" disabled>Pick a role…</option>
+          <label for="new-user-role" class="field-label">Role</label>
+          <select id="new-user-role" v-model="createForm.role" class="field">
+            <option value="" disabled>Pick a role</option>
             <option v-for="r in assignableRoles" :key="r.key" :value="r.key">{{ r.label }}</option>
           </select>
-          <p class="mt-1 text-xs text-gray-500">{{ roleDescription(createForm.role) || 'An account holds exactly one role.' }}</p>
+          <p v-if="roleDescription(createForm.role)" class="mt-1 text-[13px] text-gray-600">{{ roleDescription(createForm.role) }}</p>
         </div>
         <SettingsExtraTeamsField
           v-if="isSuperAdmin && multiTeamRole(createForm.role) && createForm.team_id"
@@ -149,17 +110,12 @@
           :home-team-id="createForm.team_id"
         />
         <SettingsViewAccessField v-if="createForm.role === 'viewer'" v-model="createForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" />
-        <p v-if="createError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ createError }}</p>
+        <p v-if="createError" role="alert" class="form-error">{{ createError }}</p>
       </form>
       <template #footer>
-        <button type="button" :disabled="createBusy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="showCreate = false">Cancel</button>
-        <button
-          type="submit"
-          form="create-user-form"
-          :disabled="createBusy || !!createBlocker"
-          :title="createBlocker || undefined"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ createBusy ? 'Creating…' : 'Create user' }}</button>
+        <span v-if="createBlocker" class="mr-auto self-center text-[13px] text-gray-600">{{ createBlocker }}</span>
+        <button type="button" :disabled="createBusy" class="btn-line" @click="showCreate = false">Cancel</button>
+        <button type="submit" form="create-user-form" :disabled="createBusy || !!createBlocker" class="btn-main">{{ createBusy ? 'Adding…' : 'Add user' }}</button>
       </template>
     </UiModal>
 
@@ -167,30 +123,25 @@
     <UiModal v-if="editing" :title="`Edit ${editing.email || editing.username}`" :busy="editBusy" @close="editing = null">
       <form id="edit-user-form" class="space-y-3" @submit.prevent="submitEdit">
         <div>
-          <label for="edit-user-name" class="mb-1 block text-sm font-medium text-gray-700">Full name</label>
-          <input id="edit-user-name" v-model="editForm.full_name" type="text" class="w-full rounded-md border border-gray-300 px-3 py-2" />
+          <label for="edit-user-name" class="field-label">Full name</label>
+          <input id="edit-user-name" v-model="editForm.full_name" type="text" autocomplete="off" class="field" />
         </div>
-        <div v-if="editForm.role !== 'viewer' || !isSuperAdmin">
-          <label for="edit-user-team" class="mb-1 block text-sm font-medium text-gray-700">{{ isSuperAdmin ? 'Home team' : 'Team' }}</label>
-          <select v-if="isSuperAdmin" id="edit-user-team" v-model="editForm.team_id" class="w-full rounded-md border border-gray-300 px-3 py-2">
+        <div v-if="isSuperAdmin && editForm.role !== 'viewer'">
+          <label for="edit-user-team" class="field-label">Home team</label>
+          <select id="edit-user-team" v-model="editForm.team_id" class="field">
             <option v-for="t in teams" :key="t.id" :value="t.id">{{ t.name }}</option>
           </select>
-          <p v-else id="edit-user-team" class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">{{ editing.team?.name || 'Your team' }}</p>
         </div>
+        <p v-else-if="!isSuperAdmin" class="text-sm text-gray-700">Team: {{ editing.team?.name || 'your team' }}</p>
         <div>
-          <label for="edit-user-role" class="mb-1 block text-sm font-medium text-gray-700">Role</label>
-          <select
-            id="edit-user-role"
-            v-model="editForm.role"
-            :disabled="editingSelf || editRoleLocked"
-            class="w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-50 disabled:text-gray-500"
-          >
+          <label for="edit-user-role" class="field-label">Role</label>
+          <select id="edit-user-role" v-model="editForm.role" :disabled="editingSelf || editRoleLocked" class="field">
             <option v-for="r in editRoleOptions" :key="r.key" :value="r.key">{{ r.label }}</option>
           </select>
-          <p class="mt-1 text-xs text-gray-500">
+          <p class="mt-1 text-[13px] text-gray-600">
             {{
               editingSelf
-                ? "You can't change your own role or deactivate yourself — ask another administrator."
+                ? "You can't change your own role or make yourself inactive."
                 : editRoleLocked
                   ? `Only a Super Admin changes a ${roleLabel(roleOf(editing))}'s role.`
                   : roleDescription(editForm.role)
@@ -204,58 +155,38 @@
           :home-team-id="editForm.team_id"
         />
         <SettingsViewAccessField v-if="editForm.role === 'viewer'" v-model="editForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" :elsewhere="seenElsewhere" />
-        <label class="flex items-center gap-2 text-sm text-gray-700">
-          <input v-model="editForm.is_active" type="checkbox" :disabled="editingSelf" class="h-4 w-4" />
-          Active (can sign in)
-        </label>
-        <p v-if="editError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ editError }}</p>
+        <UiCheck v-model="editForm.is_active" label="Active: can sign in" :disabled="editingSelf" />
+        <p v-if="editError" role="alert" class="form-error">{{ editError }}</p>
       </form>
       <template #footer>
-        <button type="button" :disabled="editBusy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="editing = null">Cancel</button>
-        <button
-          type="submit"
-          form="edit-user-form"
-          :disabled="editBusy || !editForm.role || !accessReady(editForm)"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ editBusy ? 'Saving…' : 'Save changes' }}</button>
+        <button type="button" :disabled="editBusy" class="btn-line" @click="editing = null">Cancel</button>
+        <button type="submit" form="edit-user-form" :disabled="editBusy || !editForm.role || !accessReady(editForm)" class="btn-main">{{ editBusy ? 'Saving…' : 'Save' }}</button>
       </template>
     </UiModal>
 
-    <!-- Reset password -->
+    <!-- New password -->
     <UiModal v-if="resetting" :title="`New password for ${resetting.email || resetting.username}`" :busy="resetBusy" @close="resetting = null">
       <form id="reset-password-form" class="space-y-3" @submit.prevent="submitReset">
-        <p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <template v-if="resetting.is_display_user">
-            The wall display signs out at once and asks for the kiosk sign-in again — enter the new password there.
-          </template>
-          <template v-else>
-            They're signed out at once on every device and sign in again with this password. Any reset link
-            already emailed to them stops working.
-          </template>
+        <p class="text-sm text-gray-700">
+          {{ resetting.is_display_user ? 'The wall display signs out at once. Sign it in again with the new password.' : "They're signed out at once, everywhere. Give them the new password yourself." }}
         </p>
         <div>
-          <label for="reset-password" class="mb-1 block text-sm font-medium text-gray-700">New password</label>
-          <input id="reset-password" v-model="resetForm.password" type="password" autocomplete="new-password" class="w-full rounded-md border border-gray-300 px-3 py-2" />
-          <p class="mt-1 text-xs" :class="resetForm.password && resetForm.password.length < MIN_PASSWORD_LENGTH ? 'text-amber-700' : 'text-gray-500'">
-            At least {{ MIN_PASSWORD_LENGTH }} characters.
+          <label for="reset-password" class="field-label">New password</label>
+          <input id="reset-password" v-model="resetForm.password" type="password" autocomplete="new-password" aria-describedby="reset-password-hint" class="field" />
+          <p id="reset-password-hint" class="mt-1 text-[13px]" :class="resetForm.password && resetForm.password.length < MIN_PASSWORD_LENGTH ? 'text-orange-800' : 'text-gray-600'">
+            At least {{ MIN_PASSWORD_LENGTH }} characters
           </p>
         </div>
         <div>
-          <label for="reset-confirm" class="mb-1 block text-sm font-medium text-gray-700">Type it again</label>
-          <input id="reset-confirm" v-model="resetForm.confirm" type="password" autocomplete="new-password" class="w-full rounded-md border border-gray-300 px-3 py-2" />
-          <p v-if="resetForm.confirm && resetForm.confirm !== resetForm.password" class="mt-1 text-xs text-amber-700">Doesn't match yet.</p>
+          <label for="reset-confirm" class="field-label">New password again</label>
+          <input id="reset-confirm" v-model="resetForm.confirm" type="password" autocomplete="new-password" class="field" />
+          <p v-if="resetForm.confirm && resetForm.confirm !== resetForm.password" class="mt-1 text-[13px] text-orange-800">Doesn't match yet</p>
         </div>
-        <p v-if="resetError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ resetError }}</p>
+        <p v-if="resetError" role="alert" class="form-error">{{ resetError }}</p>
       </form>
       <template #footer>
-        <button type="button" :disabled="resetBusy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="resetting = null">Cancel</button>
-        <button
-          type="submit"
-          form="reset-password-form"
-          :disabled="resetBusy || !!resetBlocker"
-          :title="resetBlocker || undefined"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ resetBusy ? 'Setting…' : 'Set password' }}</button>
+        <button type="button" :disabled="resetBusy" class="btn-line" @click="resetting = null">Cancel</button>
+        <button type="submit" form="reset-password-form" :disabled="resetBusy || resetNotReady" class="btn-main">{{ resetBusy ? 'Setting…' : 'Set password' }}</button>
       </template>
     </UiModal>
 
@@ -277,7 +208,6 @@
         : 'They can sign in again with their current password.'"
       :confirm-label="toggling.is_active ? 'Deactivate' : 'Activate'"
       :busy-label="toggling.is_active ? 'Deactivating…' : 'Activating…'"
-      :danger="toggling.is_active"
       :busy="toggleBusy"
       :error="toggleError"
       @confirm="submitToggle"
@@ -287,7 +217,7 @@
 </template>
 
 <script setup lang="ts">
-import { ROLES, roleOf, roleLabel, roleBadgeClass, roleHoldsExtraTeams, SUPER_ADMIN_ASSIGNED_ROLES, type Role, type ViewAccess } from '~/utils/roles'
+import { ROLES, roleOf, roleLabel, roleHoldsExtraTeams, SUPER_ADMIN_ASSIGNED_ROLES, type Role, type ViewAccess } from '~/utils/roles'
 
 const props = defineProps<{
   users: any[]
@@ -342,13 +272,18 @@ const showLog = ref(false)
 const search = ref('')
 const teamFilter = ref('')
 const nameOf = (u: any): string => u.full_name || u.email || u.username || ''
-const shown = computed(() => {
+const found = computed(() => {
   const q = search.value.trim().toLowerCase()
   return [...props.users]
     .filter((u) => !teamFilter.value || u.team_id === teamFilter.value)
     .filter((u) => !q || [u.full_name, u.email, u.username].some((s) => s && String(s).toLowerCase().includes(q)))
     .sort((a, b) => (a.team?.name ?? '').localeCompare(b.team?.name ?? '') || nameOf(a).localeCompare(nameOf(b)))
 })
+/** 25 at a time. A new search starts from the top. */
+const PAGE = 25
+const rows = ref(PAGE)
+watch([search, teamFilter], () => { rows.value = PAGE })
+const shown = computed(() => found.value.slice(0, rows.value))
 const lastSignIn = (u: any) =>
   u.last_login ? new Date(u.last_login).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Never'
 
@@ -397,10 +332,10 @@ const submitCreate = async () => {
       },
     })
     showCreate.value = false
-    toast.success(`Created ${email}. Give them the password you set — it isn't emailed.`)
+    toast.success(`Added ${email}. Give them the password you set.`)
     emit('changed')
   } catch (err: any) {
-    createError.value = errorText(err, 'The account was not created.')
+    createError.value = errorText(err, 'The user was not added.')
   } finally {
     createBusy.value = false
   }
@@ -483,18 +418,14 @@ const resetting = ref<any>(null)
 const resetBusy = ref(false)
 const resetError = ref('')
 const resetForm = ref({ password: '', confirm: '' })
-const resetBlocker = computed(() => {
-  if (resetForm.value.password.length < MIN_PASSWORD_LENGTH) return `At least ${MIN_PASSWORD_LENGTH} characters`
-  if (resetForm.value.password !== resetForm.value.confirm) return "The two passwords don't match"
-  return null
-})
+const resetNotReady = computed(() => resetForm.value.password.length < MIN_PASSWORD_LENGTH || resetForm.value.password !== resetForm.value.confirm)
 const openReset = (u: any) => {
   resetForm.value = { password: '', confirm: '' }
   resetError.value = ''
   resetting.value = u
 }
 const submitReset = async () => {
-  if (!resetting.value || resetBlocker.value) return
+  if (!resetting.value || resetNotReady.value) return
   resetBusy.value = true
   resetError.value = ''
   try {
@@ -502,7 +433,7 @@ const submitReset = async () => {
       method: 'POST',
       body: { user_id: resetting.value.id, new_password: resetForm.value.password },
     })
-    toast.success(`New password set for ${resetting.value.email || resetting.value.username}. They were signed out everywhere — give them the new password.`)
+    toast.success(`New password set for ${resetting.value.email || resetting.value.username}. Give it to them: they were signed out everywhere.`)
     resetting.value = null
   } catch (err: any) {
     resetError.value = errorText(err, 'The password was not changed.')

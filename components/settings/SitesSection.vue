@@ -1,39 +1,23 @@
 <template>
-  <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="sites-title">
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 id="sites-title" class="text-lg font-semibold text-gray-900">Sites</h2>
-        <p class="mt-1 text-sm text-gray-500">
-          A site groups the teams that work in one building. They share its Supplies Management: one supply list, one coordinator, one weekly count.
-          Put each team in its site with the Site column under Teams.
-        </p>
-      </div>
-      <button
-        type="button"
-        class="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
-        @click="openCreate"
-      >+ Add site</button>
+  <section aria-labelledby="sites-title">
+    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+      <h2 id="sites-title" class="text-base font-semibold text-gray-900">Sites</h2>
+      <button type="button" class="btn-line" @click="openCreate">Add site</button>
     </div>
 
-    <p v-if="!sites.length" class="text-sm text-gray-500">No sites yet. Add one, then put teams in it below.</p>
-    <div v-else class="relative overflow-x-auto">
-      <table class="min-w-full divide-y divide-gray-200 text-sm">
-        <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-          <tr>
-            <th scope="col" class="px-4 py-3">Site</th>
-            <th scope="col" class="px-4 py-3">Teams</th>
-            <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100 bg-white">
+    <p v-if="!sites.length" class="panel px-4 py-6 text-center text-sm text-gray-600">No sites yet. Add one, then pick it for each of its teams.</p>
+    <div v-else class="panel overflow-hidden">
+      <table class="table-std">
+        <thead><tr><th class="w-[24%]">Site</th><th class="w-[59%]">Teams</th><th class="w-[17%]"><span class="sr-only">Change it</span></th></tr></thead>
+        <tbody>
           <tr v-for="site in sites" :key="site.id">
-            <td class="whitespace-nowrap px-4 py-3 font-medium text-gray-900">{{ site.name }}</td>
-            <td class="px-4 py-3 text-gray-600">{{ teamNames(site.id) || 'No teams yet' }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right">
-              <div class="flex justify-end gap-3">
-                <button type="button" class="text-blue-600 hover:text-blue-900" @click="openRename(site)">Rename</button>
-                <button type="button" class="text-red-600 hover:text-red-900" @click="openDelete(site)">Delete</button>
-              </div>
+            <th scope="row" class="fold-main">{{ site.name }}</th>
+            <td>{{ teamNames(site.id) || 'No teams yet' }}</td>
+            <td class="fold-main">
+              <span class="flex flex-wrap gap-x-4">
+                <button type="button" class="link" :aria-label="`Rename ${site.name}`" @click="openRename(site)">Rename</button>
+                <button type="button" class="link" :aria-label="`Delete ${site.name}`" @click="openDelete(site)">Delete</button>
+              </span>
             </td>
           </tr>
         </tbody>
@@ -43,18 +27,15 @@
     <!-- Add / rename: one window, `editing` null when adding -->
     <UiModal v-if="showForm" :title="editing ? `Rename ${editing.name}` : 'Add a site'" size="sm" :busy="formBusy" @close="showForm = false">
       <form id="site-form" class="space-y-3" @submit.prevent="submitForm">
-        <label for="site-name" class="block text-sm font-medium text-gray-700">Site name</label>
-        <input id="site-name" v-model="formName" type="text" :maxlength="MAX_NAME" placeholder="e.g. Memphis DC" class="w-full rounded-md border border-gray-300 px-3 py-2" />
-        <p v-if="formError" role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ formError }}</p>
+        <div>
+          <label for="site-name" class="field-label">Site name</label>
+          <input id="site-name" v-model="formName" type="text" :maxlength="MAX_NAME" placeholder="Memphis DC" autocomplete="off" class="field" />
+        </div>
+        <p v-if="formError" role="alert" class="form-error">{{ formError }}</p>
       </form>
       <template #footer>
-        <button type="button" :disabled="formBusy" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50" @click="showForm = false">Cancel</button>
-        <button
-          type="submit"
-          form="site-form"
-          :disabled="formBusy || !formName.trim() || formName.trim() === editing?.name"
-          class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >{{ formBusy ? 'Saving…' : editing ? 'Rename' : 'Add site' }}</button>
+        <button type="button" :disabled="formBusy" class="btn-line" @click="showForm = false">Cancel</button>
+        <button type="submit" form="site-form" :disabled="formBusy || !formName.trim() || formName.trim() === editing?.name" class="btn-main">{{ formBusy ? 'Saving…' : editing ? 'Save' : 'Add site' }}</button>
       </template>
     </UiModal>
 
@@ -62,7 +43,7 @@
     <UiConfirmDialog
       v-if="deleting"
       :title="`Delete ${deleting.name}?`"
-      message="Only a site with no teams can be deleted. Move its teams to another site, or set them to “No site”, first."
+      message="Only a site with no teams can be deleted. Move its teams to another site first."
       confirm-label="Delete site"
       busy-label="Deleting…"
       danger
@@ -117,7 +98,7 @@ const submitForm = async () => {
     const site = editing.value
       ? await $fetch<any>(`/api/sites/${editing.value.id}`, { method: 'PUT', body: { name } })
       : await $fetch<any>('/api/sites', { method: 'POST', body: { name } })
-    toast.success(editing.value ? `Renamed to "${site.name}".` : `Site "${site.name}" added. Now pick it in the Site column for its teams.`)
+    toast.success(editing.value ? `Renamed to "${site.name}".` : `Added ${site.name}. Now pick it for each of its teams.`)
     showForm.value = false
     emit('changed')
   } catch (err: any) {

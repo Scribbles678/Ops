@@ -59,7 +59,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
 | `PrintSheet` | a printed page: only its slot, letter landscape, `one-page` to shrink a near fit. Never says why someone is off | Schedule, PTO calendar |
 | `UiHolidayBadge` | a holiday on any calendar: a dark strip with its name; `short` says "Holiday" on a phone | Staffing Outlook, PTO Calendar |
-| `SettingsRoleCompare` | the ⓘ beside the Role heading: every role side by side, in one table | Settings › Users |
+| `SettingsRoleCompare` | the ⓘ beside the page's title: every role side by side, in one table | Settings › Users |
 | `.panel` | white box, gray border, no shadow | |
 | `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
 | `.field` `.field-label` `.form-error` | boxes, their labels, a window's error | |
@@ -68,7 +68,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 **The table.** `<table class="table-std">` in a `.panel overflow-hidden`. Give each header
 cell a width in % (they add up to 100). Numbers take `num`. A second line in a cell is
 `<span class="sub">`. The name is `<th scope="row">`. Below 768 px a row folds by itself: the
-name first, then the other cells, each with its `data-label`; `fold-main` gives a cell a line
+name first, then the other cells (the headings aren't shown, so never put an ⓘ or a button in one), each with its `data-label`; `fold-main` gives a cell a line
 of its own, `fold-side` puts it at the right. 25 rows, then "Show more". No row stripes, no
 capitals, no pills except a status.
 
@@ -104,3 +104,4 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Site Metrics | Dec 26, 2026 |
 | Create Schedule: all three tabs and the preview | Jan 1, 2027 |
 | PTO Calendar | Jan 1, 2027 |
+| Settings: all four tabs | Jan 1, 2027 |

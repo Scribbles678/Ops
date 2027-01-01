@@ -155,7 +155,7 @@ FROM teams t ORDER BY 1;
 ```
 
 **Where they're set, and what's accepted.** Settings → Request rules: Supervisors and
-up change them; Team Leads see them locked (view only). `utils/requestRuleSettings.ts` is the one list of these keys, what each
+up change them; Team Leads see them locked (view only). What each rule counts is behind its ⓘ. `utils/requestRuleSettings.ts` is the one list of these keys, what each
 accepts and the defaults above; the form checks each box with it and
 `POST /api/team-settings` refuses anything else, saving the whole form in one
 transaction. Counts are whole numbers 0–1000, notice 0–260 business days, daily hours

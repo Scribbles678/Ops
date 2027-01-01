@@ -1,38 +1,11 @@
 <template>
   <div class="min-h-screen bg-gray-50">
-    <div class="mx-auto max-w-6xl px-4 py-6 md:py-8">
-      <!-- Header -->
-      <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 class="text-2xl md:text-3xl font-semibold text-gray-800">Settings</h1>
-          <p class="mt-1 text-sm text-gray-600">{{ subtitle }}</p>
-        </div>
-        <NuxtLink v-if="homePath(user) !== '/settings'" :to="homePath(user)" class="btn-secondary">← Back to {{ backTo }}</NuxtLink>
-      </div>
-
-      <!-- Tabs (only when there is more than one) -->
-      <div v-if="tabs.length > 1" class="mb-5 border-b border-gray-200">
-        <nav class="-mb-px flex flex-wrap gap-2 md:gap-4" aria-label="Settings sections">
-          <button
-            v-for="t in tabs"
-            :key="t.key"
-            type="button"
-            :aria-current="activeTab === t.key ? 'page' : undefined"
-            :class="[
-              'py-2 md:py-3 px-1 border-b-2 font-medium text-sm transition',
-              activeTab === t.key
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            ]"
-            @click="activeTab = t.key"
-          >
-            {{ t.label }}
-          </button>
-        </nav>
-      </div>
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <UiPageHeader title="Settings" :back="back" />
+      <UiTabs v-if="tabs.length > 1" v-model="activeTab" :tabs="tabs" label="Settings" />
 
       <SettingsAccountTab v-if="visited.account" v-show="activeTab === 'account'" :team-name="teamName" />
-      <SettingsRequestRulesTab v-if="visited.rules" v-show="activeTab === 'rules'" :team-name="teamName" />
+      <SettingsRequestRulesTab v-if="visited.rules" v-show="activeTab === 'rules'" />
       <SettingsUsersTab
         v-if="visited.users"
         v-show="activeTab === 'users'"
@@ -77,8 +50,11 @@ const toast = useToast()
 useLeaveGuard('Your Request Rules changes are not saved. Leave without saving?')
 
 const isSuperAdmin = computed(() => !!user.value?.is_super_admin)
-/** What Back goes to, by name: a Supplies Coordinator and a View only account with one page have no home page. */
-const backTo = computed(() => VIEW_PAGES.find((p) => p.key === viewPageAt(homePath(user.value)))?.label ?? 'Home')
+/** Back, by name: a Supplies Coordinator and a View only account with one page have that page for a home. */
+const back = computed(() => {
+  const to = homePath(user.value)
+  return to === '/settings' ? null : { to, label: VIEW_PAGES.find((p) => p.key === viewPageAt(to))?.label ?? 'Home' }
+})
 const tabs = computed(() => [
   { key: 'account' as const, label: 'My account' },
   ...(canLead(user.value) ? [{ key: 'rules' as const, label: 'Request rules' }] : []),
@@ -91,16 +67,16 @@ const tabFromRoute = (): SettingsTab => {
   const t = route.hash === '#user-management' ? 'users' : String(route.query.tab ?? '')
   return tabs.value.some((x) => x.key === t) ? (t as SettingsTab) : 'account'
 }
-const activeTab = ref<SettingsTab>(tabFromRoute())
+const activeTab = ref<string>(tabFromRoute())
 const visited = reactive<Record<SettingsTab, boolean>>({ account: false, rules: false, users: false, teams: false })
-visited[activeTab.value] = true
+visited[activeTab.value as SettingsTab] = true
 // An old #user-management link, or a ?tab= this account can't open: show the
 // address of what's actually on screen, so a copied link is the right one.
 if (route.hash || (route.query.tab && route.query.tab !== activeTab.value)) {
   router.replace({ query: { ...route.query, tab: activeTab.value }, hash: '' })
 }
 watch(activeTab, (tab) => {
-  visited[tab] = true
+  visited[tab as SettingsTab] = true
   if (route.query.tab !== tab) router.replace({ query: { ...route.query, tab }, hash: '' })
 })
 watch(() => route.query.tab, () => { activeTab.value = tabFromRoute() })
@@ -136,14 +112,6 @@ const loadUsers = async () => {
   }
 }
 const reloadAdmin = () => Promise.all([loadTeams(), loadUsers()])
-
-const subtitle = computed(() => {
-  const team = teamName.value ?? 'your team'
-  if (isSuperAdmin.value) return `Your account, ${team}'s request rules and user accounts, and every team`
-  if (canManageTeam(user.value)) return `Your account, and ${team}'s request rules and user accounts`
-  if (canLead(user.value)) return `Your account, and ${team}'s request rules (view only)`
-  return 'Your account and password'
-})
 
 onMounted(reloadAdmin)
 // Signed back in over this page (a password reset signs people out mid-work): what

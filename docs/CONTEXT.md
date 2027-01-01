@@ -91,9 +91,9 @@ scheduling-app-v2/
 │   │                          #   saved), DayFacts, TargetsTab, RequiredTab + RequiredForm
 │   ├── settings/              # The Settings tabs (pages/settings.vue is the shell):
 │   │   ├── AccountTab.vue     #   My account — details, password
-│   │   ├── ExtraTeamsField.vue #  "More teams" in Create / Edit user (Super Admin only)
+│   │   ├── ExtraTeamsField.vue #  "More teams" in Add / Edit user (Super Admin only)
 │   │   ├── ViewAccessField.vue #  View only: site, team and a tick per page, in the same windows
-│   │   ├── RoleCompare.vue    #   the ⓘ beside Users' Role heading: every role side by side
+│   │   ├── RoleCompare.vue    #   the ⓘ beside Users' title: every role side by side
 │   │   ├── RoleHelp.vue       #   the ⓘ beside your own role on My account (utils/roleHelp.ts)
 │   │   ├── RequestRulesTab.vue #  Request rules (one Save, all or nothing; leaving with
 │   │   │                      #   unsaved edits asks) + blocked dates (upcoming first)

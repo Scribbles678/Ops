@@ -1,5 +1,5 @@
 <!--
-  The one ⓘ on Settings → Users, beside the Role heading: every role side by side, a row per
+  The one ⓘ on Settings → Users, beside its title: every role side by side, a row per
   part of the app (ROLE_TABLE in utils/roleHelp.ts). On a phone each row folds to its name
   and the roles that get in.
 -->
