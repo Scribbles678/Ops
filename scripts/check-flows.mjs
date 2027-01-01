@@ -756,7 +756,7 @@ const uploadTheErrorLog = async () => {
   await page.getByRole('button', { name: 'Back' }).click()
   await page.getByRole('button', { name: 'Copy paste entire sheet' }).click()
   await page.getByLabel('Paste the sheet here').fill(text.replaceAll(',', '\t'))
-  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
   await settle(page, 1500)
   say('error log: pasted instead of dropped, it reads the same', await nothingNew())
   await page.getByRole('button', { name: 'Back' }).click()

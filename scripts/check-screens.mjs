@@ -48,12 +48,14 @@ const oneJob = (p) => p.locator('.panel button.link').first().click({ timeout: 5
 const TODAY = new Date().toLocaleDateString('en-CA')
 const DATE = flag('date', new Date().toISOString().slice(0, 10))
 
+/** On a phone the page's buttons are in its Menu. */
+const uploadErrors = async (p) => { const menu = p.getByRole('button', { name: 'Menu', exact: true }); if (await menu.isVisible()) await menu.click(); await press(/^Upload errors$/)(p) }
 /** A made-up error log, as far as the check before saving: questions, a removal and all. */
 const errorLog = async (p) => {
   const people = await (await p.request.get(`${BASE}/api/employees`)).json()
   const user = (e) => `${e.last_name.slice(0, 5)}${e.first_name[0]}x1`.toLowerCase()
   const [a, b] = people
-  await press(/^Upload errors$/)(p)
+  await uploadErrors(p)
   await p.locator('input[type=file]').setInputFiles({ name: 'log.csv', mimeType: 'text/csv', buffer: Buffer.from(`Name,Username,Date,Error Type,Operation\n${a.first_name} ${a.last_name},${user(a)},12/28/2026,Quantity Short,A job with quite a long name\n,${user(b)},12/29/2026,Other,\nSome Body,bodysx1,12/29/2026,Other,\n`) })
   await p.getByText('Check before saving').waitFor()
   await p.getByText('Who was matched to whom').click()
@@ -82,7 +84,7 @@ const fullOverview = (then) => async (p) => {
   })
   await p.getByRole('combobox', { name: 'Find a person' }).click()
   await p.getByRole('option').first().click()
-  await p.getByText('Attendance points').first().waitFor()
+  await p.getByRole('navigation', { name: 'Employee Overview sections' }).waitFor()
   await then?.(p)
 }
 
@@ -128,8 +130,8 @@ const SCREENS = [
   ['employee overview, summary', 'manager', '/employee-overview', fullOverview()], ['employee overview, attendance', 'manager', '/employee-overview?tab=attendance', fullOverview(async (p) => { await press(/Mon, Dec 14/)(p); await press(/^Show all \d+ weeks/)(p).catch(() => {}) })],
   ['employee overview, errors', 'manager', '/employee-overview?tab=work', fullOverview()], ['employee overview, notes', 'manager', '/employee-overview?tab=notes', fullOverview()],
   ['employee overview, give a point', 'manager', '/employee-overview', fullOverview(press(/^Give a point/))], ['employee overview, record a call-in', 'manager', '/employee-overview', fullOverview(press(/^Record a call-in/))], ['employee overview, log an error', 'manager', '/employee-overview?tab=work', fullOverview(press(/^Log an error$/))],
-  ['upload errors', 'manager', '/employee-overview', press(/^Upload errors$/)],
-  ['upload errors, what the sheet needs', 'manager', '/employee-overview', async (p) => { await press(/^Upload errors$/)(p); await press(/^What the Excel sheet needs$/)(p) }], ['upload errors, pasting', 'manager', '/employee-overview', async (p) => { await press(/^Upload errors$/)(p); await press(/^Copy paste entire sheet$/)(p) }], ['upload errors, the check', 'manager', '/employee-overview', errorLog],
+  ['upload errors', 'manager', '/employee-overview', uploadErrors],
+  ['upload errors, what the sheet needs', 'manager', '/employee-overview', async (p) => { await uploadErrors(p); await press(/^What the Excel sheet needs$/)(p) }], ['upload errors, pasting', 'manager', '/employee-overview', async (p) => { await uploadErrors(p); await press(/^Copy paste entire sheet$/)(p) }], ['upload errors, the check', 'manager', '/employee-overview', errorLog],
   ['create schedule', 'admin', '/schedule/tomorrow'],
   ['create schedule preview', 'admin', '/schedule/tomorrow', async (p) => { await p.getByRole('button', { name: 'Build schedule' }).click(); await p.getByText('Not saved yet').waitFor({ timeout: 15000 }); await p.getByRole('button', { name: 'Which jobs?' }).click({ timeout: 3000 }).catch(() => {}) }],
   ['targets', 'admin', '/schedule/tomorrow?tab=targets'], ['targets one job', 'admin', '/schedule/tomorrow?tab=targets', async (p) => { const job = p.locator('main button[aria-expanded], section button[aria-expanded]').first(); if (await job.isVisible()) await job.click() }],
