@@ -18,7 +18,7 @@ const dayOf = async (ymd) => (await outlook()).days.find((d) => d.date === ymd)
 before(async () => {
   if (!ready) return
   await db.connect()
-  site = await makeSite('Outlook DC', ['supervisor', 'lead', 'kiosk'])
+  site = await makeSite('Outlook DC', ['coordinator', 'lead', 'kiosk'])
   const team = site.teamId
   const add = async (key, table, row) => {
     const cols = Object.keys(row)
@@ -75,8 +75,8 @@ test('several people changing shift on one day open a gap, and are named', { ski
 })
 
 test('a holiday is named and not counted, here and on the PTO Calendar', { skip }, async () => {
-  const boss = await as(site.supervisor)
-  ok(await boss('PUT', '/api/supply-settings', { add_closed_day: { day: later(3), name: 'Founders Day' } }))
+  const coord = await as(site.coordinator)
+  ok(await coord('PUT', '/api/supply-settings', { add_closed_day: { day: later(3), name: 'Founders Day' } }))
   await db.query("INSERT INTO pto_days (employee_id, team_id, pto_date, pto_type) VALUES ($1, $2, $3, 'full_day')", [id.Dee, site.teamId, later(3)])
   const d = await dayOf(later(3))
   eq([d.closed, d.short, d.offCount, d.gaps], ['Founders Day', 0, 0, []])

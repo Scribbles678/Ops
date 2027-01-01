@@ -117,13 +117,13 @@ export function requireTeamLead(event: H3Event): AuthUser {
 }
 
 /**
- * Supplies Management (docs/SUPPLIES.md): the Supplies Coordinator, Supervisors and
- * Super Admins. Its routes scope by site with getSiteFilter, not by team.
+ * Supplies Management (docs/SUPPLIES.md): the Supplies Coordinator and Super Admins.
+ * Everyone else who leads a team asks through /api/supply-requests (requireTeamLead). Its routes scope by site with getSiteFilter, not by team.
  */
 export function requireSupplies(event: H3Event): AuthUser {
   const user = requireAuth(event)
   if (!canUseSupplies(user)) {
-    throw createError({ statusCode: 403, message: 'Supplies Management is for the Supplies Coordinator and Supervisors' })
+    throw createError({ statusCode: 403, message: 'Supplies Management is for the Supplies Coordinator. Send a purchase request instead.' })
   }
   return user
 }

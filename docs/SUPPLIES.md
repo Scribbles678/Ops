@@ -3,12 +3,13 @@
 A section of the app for a site's operating supplies: boxes, labels, tape, gel packs,
 gloves and the rest. Each site has a **Supplies Coordinator** who counts every supply
 once a week, orders weekly from about eight vendors (around 100 supplies in all) and
-records deliveries. Supervisors watch the work and can cover for the coordinator;
-supervisors and team leads send the coordinator **purchase requests** for one-off items.
+records deliveries. Supervisors, Site Managers and Team Leads send the coordinator
+**purchase requests** for one-off items and see what's coming in on a calendar. Super Admins
+see everything and can cover for the coordinator.
 
 **Why it exists.** The sites ship medical devices, and running out of a packing supply
 stops shipping. So the section is built for **accountability** as much as record-keeping:
-supervisors see every count, order and delivery on a calendar, late or missed work is
+every count, order and delivery is on a calendar, late or missed work is
 marked as such, and each supply shows the date it will drop below its minimum and the
 date it will run out.
 
@@ -24,7 +25,7 @@ why](#the-december-2026-review). The screens follow [UI-STANDARD.md](./UI-STANDA
 | Count | | The weekly count, a vendor at a time, built for a phone in an aisle; past counts |
 | Orders | To order, On the way, Requests, History | What the count says to buy, open orders (late first), purchase requests, what's finished |
 | Supplies | Stock, Setup, Vendors | Where every supply stands; min, max, usage and prices; who they come from |
-| Reports | Reports, Change log (Supervisors) | The four metrics; everything anyone did |
+| Reports | Reports, Change log (Super Admins) | The four metrics; everything anyone did |
 
 `/supplies/<id>` is one supply: its chart, the facts, and changing its min, max or usage.
 Settings (count day, working days, closed days, dropdown lists) is in the page header. Links
@@ -37,8 +38,8 @@ from before the eight tabs became five still work (`MOVED` in `pages/supplies/in
 | Question | Decision |
 |---|---|
 | Who runs it | A new **Supplies Coordinator** role (the fifth; see [ROLES.md](./ROLES.md)) |
-| Who opens the page | The coordinator, **Supervisors** and Super Admins. **Team Leads don't** — they get the purchase-request form and their own requests' status only (phase 6) |
-| Can supervisors enter data | **Yes, they can cover** — counts, orders and deliveries — when the coordinator is out. Every entry records who made it |
+| Who opens the page | The coordinator and **Super Admins** (Jan 1, 2027; Supervisors and Site Managers could until then). **Supervisors, Site Managers and Team Leads don't**: they get purchase requests, their own requests' status and the "What's coming in" calendar (phase 6) |
+| Who covers when the coordinator is out | A **Super Admin**, or anyone given the Supplies Coordinator role. Every entry records who made it |
 | What the coordinator account reaches | **Supplies only** (and My account), locked there the way the kiosk is locked to its board |
 | Whose supplies | The **site's**, shared by every team at it — so sites came first (below) |
 | Daily usage | A planning number the coordinator enters (today's figures come from past counts or SAP reports). Each weekly count shows the usage actually seen, so drift shows up |
@@ -76,12 +77,12 @@ file disagrees with this one, this one is right.
   (`first_counted_on`).
 - **Expected is as of the day a supply is counted**, not the day the count was started.
 - **Nobody is asked to explain a count** (Michael, Dec 26). Any number is taken, and the count is
-  complete when every supply has one. Expected shows in whole units. A supervisor sees which
-  were far off in Past counts (`isFarOff`: more than 10% and more than one unit), and who
+  complete when every supply has one. Expected shows in whole units. Past counts show which
+  were far off (`isFarOff`: more than 10% and more than one unit) and who
   counted them. Notes written before stay on the old counts.
 - **On time is the day the supplies were counted.** A corrected number later doesn't
   make a count late, and whoever finished it first stays on record.
-- **Closed days** (`supply_closed_days`, Supervisors, in Settings): nothing is used, lead times
+- **Closed days** (`supply_closed_days`, in Settings): nothing is used, lead times
   skip them, and a count due on one is on time until the next working day (`countOnTimeUntil`).
   They are the site's holidays everywhere: the Staffing Outlook and the PTO Calendar show each
   with its name (`server/utils/closedDays.ts`), so name them as people know them.
@@ -151,18 +152,17 @@ tables later. The architecture is in [CONTEXT.md](./CONTEXT.md) → Multi-Tenanc
 
 ## Access (phase 2, migration 030)
 
-| | Supplies Coordinator | Supervisor / Super Admin | Team Lead | Kiosk / no role |
+| | Supplies Coordinator | Super Admin | Supervisor, Site Manager, Team Lead | Kiosk / no role |
 |---|---|---|---|---|
 | Open `/supplies` | ✓ (lands there, locked there) | ✓ (home card) | — | — |
 | Calendar, stock status, supply pages, Reports | ✓ | ✓ | — | — |
 | Ask for a purchase (phase 6) | — | ✓ (Supplies page header) | ✓ (Purchase requests home card → `/purchase-requests`, their own requests only) | — |
 | See what's coming in (deliveries + requests, no prices) | (the full calendar) | ✓ | ✓ (on `/purchase-requests`) | — |
 | Mark requests ordered / received / declined | ✓ | ✓ | — | — |
-| Change the days the site works (Settings) | sees them, can't change them | ✓ | — | — |
+| Change the count day, the days the site works, its closed days and the battery (Settings) | ✓ | ✓ | — | — |
 | Set up vendors and supplies | ✓ | ✓ | — | — |
 | Enter counts, orders, deliveries (phase 4) | ✓ | ✓ (cover) | — | — |
 | Edit the UofM / Category lists (Settings) | ✓ | ✓ | — | — |
-| Change the weekly count day (Settings) | sees it, can't change it | ✓ | — | — |
 | Read the Supplies change log | — (tab hidden, API 403) | ✓ | — | — |
 | Any team page or team data | **refused** | ✓ | ✓ | as before |
 
@@ -171,6 +171,11 @@ supply's page, prices and the Setup download, for their team's site, with nothin
 type in. Not Settings, the change log or Request a purchase. Every component here asks
 `viewOnly` from `useAuth()` before it draws a button or a box that saves; a new one must too.
 Opening the count doesn't catch it up for them (`syncOpenCount` saves), so they see it as it stands.
+
+**Supervisors and Site Managers** (Michael, Jan 1, 2027: "Calendar and purchase requests only")
+have exactly what a Team Lead has. The settings went to the coordinator at the same time, since
+nobody else at the site could reach them: that includes the site's holidays, which the Staffing
+Outlook, the PTO Calendar and Site Metrics all read.
 
 How it is enforced:
 
@@ -191,12 +196,12 @@ How it is enforced:
   teams. Supervisors create coordinator accounts for their own team in Settings → Users,
   as they do Team Leads.
 
-What a team lead or kiosk sees if they type `/supplies`: the page loads and says
-"Supplies Management is for the Supplies Coordinator and Supervisors" (the API's 403).
+A Supervisor, Site Manager or Team Lead who opens `/supplies` or a supply's page (an old
+bookmark) is sent to `/purchase-requests` by `middleware/auth.global.ts`; the API answers 403.
 
 ## Vendors and supplies (phase 3, migration 031)
 
-**Entered by hand, no import** (Michael, Oct 25): the coordinator or a supervisor types
+**Entered by hand, no import** (Michael, Oct 25): the coordinator types
 the site's ~8 vendors and ~100 supplies
 in on the Supplies page, as teams, shifts and job functions are set up on Team Setup.
 
@@ -300,8 +305,8 @@ before that is in the change log), an order that won't arrive is
 closed with a reason (never deleted), and a supply or vendor that has been counted or
 ordered can only be deactivated.
 
-**The weekly count** (Weekly count tab). Due on the **site's count day** — Monday unless a
-Supervisor changes it (below). "Start this week's count" makes a count due the latest
+**The weekly count** (Weekly count tab). Due on the **site's count day** — Monday unless it's
+changed (below). "Start this week's count" makes a count due the latest
 count day on or before the site's today, with a line for every active supply (and any added while it's under way — below); only one
 count can be in progress, and a week's count can't be taken twice. Each line shows what's
 **expected** — last count + deliveries since − planning usage × working days between
@@ -355,8 +360,8 @@ counts are listed (completed when, by whom, on time or late, how many were far o
 open read-only, with each line's counted-on date.
 
 **The count day** (Supplies → Settings, or "change" next to "Counts are due every …" on
-the Weekly count tab). **Supervisors and Super Admins** pick it; the coordinator sees it
-read-only (`PUT /api/supply-settings` is `requireSupervisor`). Stored on the site
+the Weekly count tab). The coordinator picks it
+(`PUT /api/supply-settings`, `requireSupplies`). Stored on the site
 (`sites.supply_count_weekday`, migration 034). A new day starts with **its next date on
 the calendar** (`sites.supply_count_day_from`): until then, the count due is that date, so
 changing the day never makes a count late after the fact — and a count already started
@@ -461,9 +466,9 @@ loose — "= 1,450 box" — and **Use** puts the total in the box and saves it (
 ## Change log (migration 034)
 
 Michael asked (Oct 25) for a change log of all Supplies activity, like the rest of the
-app's. **Supplies → Change log** tab — **Supervisors and Super Admins only**: the tab is
-hidden from the coordinator and `GET /api/supply-log` refuses them (it's the supervisors'
-view of the coordinator's work). Newest first, 25 a page, filtered by area (Counts,
+app's. **Supplies → Change log** tab — **Super Admins only**: the tab is
+hidden from the coordinator and `GET /api/supply-log` (`requireSuperAdmin`) refuses them, since it's
+the record of their work. Newest first, 25 a page, filtered by area (Counts,
 Orders, Requests, Supplies, Vendors, Settings); read-only, with no API to edit or delete an entry.
 
 `supply_log` keeps one row per action — the site, who (id and name, so a removed account
@@ -491,7 +496,7 @@ completion it causes list in order. The per-supply history in the edit window
 | Migrations | `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
 | Sites API (Super Admin) | `server/api/sites/` — list, create, rename, delete (only with no teams and no supplies data); names checked by `server/utils/siteName.ts` |
 | Team → site | `PUT /api/teams/:id` with `site_id` (a site id, or `null` to take the team out) |
-| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET list + this week's due date, POST start, GET `:id`, PUT `:id/lines/:lineId` — returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
+| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET list + this week's due date, POST start, GET `:id`, PUT `:id/lines/:lineId` — returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the settings; PUT them) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSuperAdmin`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
 | Page | `pages/supplies/index.vue`: the five tabs, Settings and Request a purchase in the header. In `components/supplies/`: `OverviewTab` (`MonthGrid`); `CountTab` (`CountLine`, `PastCounts`); `OrdersTab` (`ToOrder`, `OrderList`, `OrderWindow`, `NewOrderWindow`, `ReceiveWindow`, `SellingQty`, `RequestsTab`); `StockTab` (Stock, Setup, Vendors); `ReportsTab` (`LogTab`); `SettingsWindow`, `RequestFormWindow`. Shared data and types: `composables/useSupplyData.ts`; wording `utils/supplyFormat.ts` and `utils/supplyStatus.ts`; calendar entries `utils/supplyCalendarEvents.ts`. `pages/supplies/[id].vue`: one supply (`SupplyChart`). `pages/purchase-requests.vue`: Team Leads (`IncomingCalendar`) |
 | Arithmetic | `utils/supplyMath.ts` — the site's working days, annual cost, the count's due date, expected / on hand, the 10% rule, lead times, the projection, the status rules, usage the counts show, the level history, date labels, packaging (`orderUnitSize`, `orderQtyText`, `packsTotal`) and what To order suggests (`suggestOrder`) |
 | Dropdown defaults | `utils/supplyOptions.ts` — the UofM, Category and How to order lists a site starts with, and each list's label and length limit |
@@ -503,15 +508,15 @@ completion it causes list in order. The per-supply history in the edit window
 ## Calendar, status and chart (phase 5, migration 039)
 
 Every table is keyed by `site_id`, read through `getSiteFilter` and written through
-`getWriteSiteId`. Every row records the account that made it, so a count a supervisor
-covered shows their name. All of the arithmetic lives in **one pure module**,
+`getWriteSiteId`. Every row records the account that made it, so a count someone
+else covered shows their name. All of the arithmetic lives in **one pure module**,
 `utils/supplyMath.ts`, shared by the server and the page — this repo's recurring failure
 is one rule written twice ([CONTEXT.md](./CONTEXT.md)). `server/utils/supplyOutlook.ts`
 gathers the rows; every screen below reads the same outlook.
 
 **The rules.**
 
-- **Working days** are the site's own (Supplies → Settings, Supervisors; Monday–Friday
+- **Working days** are the site's own (Supplies → Settings; Monday–Friday
   until changed; `sites.supply_work_days`, migration 039). Usage happens on those days
   only — in what a count should find, on hand now, projections, order-by dates, vendor
   lead times and the annual-cost estimate (52 weeks × the days, less 10 holidays).
@@ -577,7 +582,7 @@ deliveries against the ETA, orders, ETA moves.
 Dec 26, 2026 from five mock-ups: a battery, on hand, min, coming, how many days it lasts;
 lowest stock first, filter by vendor and status, each name opens the supply.
 - **The battery is time, not amount.** Four bars, each so many weeks of what's on hand:
-  1 week until a Supervisor picks another in Supplies → Settings (half a week to 4;
+  1 week until another is picked in Supplies → Settings (half a week to 4;
   `sites.supply_weeks_per_bar`, migration 046), so a full battery is his month of stock. A week
   is the days the site works. A bar stays lit until its last day is used
   (`batteryBars`), so only a supply that's out is empty.
@@ -619,7 +624,7 @@ removed at Michael's request (Oct 25): the calendar's tiles carry that.
 
 ## Purchase requests (phase 6, migration 040)
 
-Supervisors and Team Leads ask the site's Supplies Coordinator to buy something
+Team Leads, Supervisors and Site Managers ask the site's Supplies Coordinator to buy something
 (`purchase_requests`; `server/utils/supplyRequests.ts`). The form is the approved one:
 what's needed, a link to the product (optional; must be a web address — `https://` is
 added if missing), quantity, price each (optional), needed-by date (not in the past),
@@ -640,22 +645,22 @@ after 7 pm Central read as the next day and couldn't be marked ordered that even
 can't have been ordered before it was asked for"); found while testing on Oct 25, fixed.
 The lists and the calendar's "waiting" use it too.
 
-- **Team Leads** get a **Purchase requests** home card → `/purchase-requests`: the form
+- **Team Leads, Supervisors and Site Managers** get a **Purchase requests** home card → `/purchase-requests`: the form
   and their own requests with where each is (Submitted, Ordered with the due date,
-  Received, or Declined with the reason). They still can't open Supplies Management.
+  Received, or Declined with the reason). They can't open Supplies Management.
 - **What's coming in** (Michael asked, Oct 25) — below their requests, a read-only month
   calendar of the site's deliveries due on their ETA (dashed when the vendor hasn't
   confirmed), overdue and received, and purchase requests on the day they're due or came
   in; each entry opens what's in it (supplies and quantities). No weekly counts, orders
-  placed, prices or stock levels — those stay with the coordinator and supervisors.
+  placed, prices or stock levels — those stay with the coordinator and Super Admins.
   `GET /api/supply-incoming?month=` (`requireTeamLead`; `incomingMonth` in
   `server/utils/supplyCalendar.ts`), `components/supplies/IncomingCalendar.vue`. It and the
   Calendar tab draw through the same `MonthGrid.vue` and entry builders
   (`utils/supplyCalendarEvents.ts`), so a delivery looks the same on both.
-- **Supervisors** ask from the **Request a purchase** button in the Supplies page header
+- **Super Admins** ask from the **Request a purchase** button in the Supplies page header
   (the coordinator doesn't see it — they don't ask themself); `/purchase-requests` works
   for them too.
-- **The coordinator** (or a supervisor covering) works them on the **Purchase requests**
+- **The coordinator** (or a Super Admin covering) works them on the **Purchase requests**
   tab (the approved list): open requests by needed-by date ("in 5 days", red when past),
   who asked and when, how long each has waited; **Mark ordered** (the day, and the date
   it's due if known), **Mark received**, **Decline** (a reason the requester sees — also
@@ -663,7 +668,7 @@ The lists and the calendar's "waiting" use it too.
   arrival", or the decline reason).
 - Open requests show on the calendar on their needed-by date, in the Purchase requests
   panel and tile. Every step is in the change log (area "Requests"). Never deleted.
-- Access: filing is `requireTeamLead` (Team Leads, Supervisors, Super Admins; the
+- Access: filing is `requireTeamLead` (Team Leads, Supervisors, Site Managers, Super Admins; the
   coordinator and kiosk can't); the list and the actions are `requireSupplies`; your own
   list is `GET /api/supply-requests/mine`. Site-wide like the rest of Supplies; the
   requester's team is kept for the record.

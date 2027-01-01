@@ -3,7 +3,7 @@ import { requireSupplies, getWriteSiteId } from '../../../utils/authorize'
 import { teamToday } from '../../../utils/teamTime'
 import { decline, getRequest } from '../../../utils/supplyRequests'
 
-/** Decline a request with a reason the requester sees. Coordinator, Supervisors, Super Admins. Logged. */
+/** Decline a request with a reason the requester sees. Coordinator, Super Admins. Logged. */
 export default defineEventHandler(async (event) => {
   const user = requireSupplies(event)
   const siteId = getWriteSiteId(user)

@@ -68,7 +68,7 @@ team elsewhere). "Today" is on the shown site's clock. The answer also lists eve
 | Came back | `employee_separations.reactivated_on` | Reactivate. If the last day is today or later, or the leaving was recorded today, it was a mistake: the record is removed instead |
 | Protected sick time | `schedule_requests.is_protected_sick`, `pto_days.is_protected_sick` (037) | Request form (time-off types only), schedule page time-off popup, call-in window |
 | Planned or unplanned | `pto_days.is_unplanned` (037) | Schedule page time-off popup: "Was this arranged ahead?" — starts on Unplanned for today or earlier, Planned for later. Not asked for a day a request created (that follows when the request was made) |
-| Holidays, shutdowns | `supply_closed_days` (045), per site | Supplies → Settings → Closed days (Supervisors and up) |
+| Holidays, shutdowns | `supply_closed_days` (045), per site | Supplies → Settings → Closed days (Supplies Coordinator, Super Admin) |
 | Leave of absence | `employee_leaves` (028) | Team Setup → Leave (unchanged) |
 | Attrition counts, what its rate covers, goals | `sites.attrition_counts`, `goal_unplanned_pct`, `goal_attrition_pct` (038), `attrition_over` (048) | Site Metrics → Settings (Super Admin) |
 | Target headcount | `teams.target_headcount` (038) | Site Metrics → Settings (Super Admin) |

@@ -3,7 +3,7 @@
  * On server: skip composables (useState/useRequestEvent cause "instance unavailable" in Nitro SSR).
  * On client: use useAuth for redirects.
  */
-import { roleOf, homePath, mayOpen } from '~/utils/roles'
+import { roleOf, homePath, mayOpen, canLead, canSeeSupplies, viewPageAt } from '~/utils/roles'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const publicRoutes = ['/login', '/display', '/reset-password']
@@ -52,6 +52,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // address, the display board included, goes back to where it starts.
   if (user.value && to.path !== '/reset-password' && !mayOpen(user.value, to.path)) {
     return navigateTo(homePath(user.value))
+  }
+
+  // Supplies Management belongs to its coordinator. Anyone else who leads a team asks for what
+  // they need on Purchase requests, so an old bookmark goes there instead of to an error.
+  if (canLead(user.value) && viewPageAt(to.path) === 'supplies' && !canSeeSupplies(user.value)) {
+    return navigateTo('/purchase-requests')
   }
 
   if (user.value && to.path === '/login') {

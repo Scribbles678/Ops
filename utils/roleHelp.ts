@@ -22,13 +22,14 @@ export const ROLE_TABLE: { area: string; cells: [string, string, string, string,
   { area: 'Employee Overview', cells: ['Edit', 'Edit', 'Edit', '', '', ''] },
   { area: 'Staffing Outlook', cells: ['View', 'View', 'View', '', 'If ticked', ''] },
   { area: 'Site Metrics', cells: ['Edit', 'View', '', '', 'If ticked', ''] },
-  { area: 'Supplies', cells: ['Edit', 'Edit', 'Ask only', 'Edit', 'If ticked', ''] },
+  { area: 'Supplies', cells: ['Edit', 'Ask only', 'Ask only', 'Edit', 'If ticked', ''] },
   { area: 'Leaves and request rules', cells: ['Edit', 'Edit', 'View', '', '', ''] },
   { area: 'User accounts', cells: ['Edit', 'Own team', '', '', '', ''] },
   { area: 'Teams and sites', cells: ['Edit', '', '', '', '', ''] },
 ]
 export const ROLE_NOTES = [
   'If ticked: view only, and only the pages and teams ticked for that person. Press Edit on their row to see them.',
+  "Ask only, for Supplies: send purchase requests, and see what's coming in on a calendar.",
   'Within limits: a blocked day, or one with no hours left, takes a Supervisor or above.',
   'Only a Super Admin makes someone a Site Manager or a Super Admin.',
 ]
@@ -37,27 +38,26 @@ const NOT_THEIRS = 'Everything else, including Employee Overview'
 
 export const ROLE_POWERS: Record<Role, Powers[]> = {
   super_admin: [
-    { lead: 'Can change', items: ['Everything a Supervisor can, on every team', 'Teams, their time zones and sites', 'Every account, Super Admins and Site Managers included', "Site Metrics' settings"] },
+    { lead: 'Can change', items: ['Everything a Supervisor can, on every team', 'Supplies and its settings', 'Teams, their time zones and sites', 'Every account, Super Admins and Site Managers included', "Site Metrics' settings"] },
     { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'The change logs'] },
   ],
   site_manager: [
     { lead: 'Can change', items: ["Everything a Supervisor can, on each team they're given"] },
-    { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'The change logs'] },
-    { lead: "Can't open", items: ['Teams and sites'] },
+    { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'What supplies are coming in', 'The change log'] },
+    { lead: "Can't open", items: ['Supplies', 'Teams and sites'] },
   ],
   supervisor: [
-    { lead: 'Can change', items: ['Everything a Team Lead can', 'Time off over the limits: a blocked day, or no hours left', 'Request rules and blocked dates', 'Leaves of absence', 'Supplies and its settings', "Their own team's accounts, except Super Admins'"] },
-    { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'The change logs', 'Who was late to the start of a shift'] },
-    { lead: "Can't open", items: ['Teams and sites'] },
+    { lead: 'Can change', items: ['Everything a Team Lead can', 'Time off over the limits: a blocked day, or no hours left', 'Request rules and blocked dates', 'Leaves of absence', "Their own team's accounts, except Super Admins'"] },
+    { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'What supplies are coming in', 'The change log', 'Who was late to the start of a shift'] },
+    { lead: "Can't open", items: ['Supplies', 'Teams and sites'] },
   ],
   team_lead: [
     { lead: 'Can change', items: ['Team Setup: employees, training, jobs, shifts and targets', 'Schedules and attendance', 'Time off, and the requests for it, within the limits', 'Employee Overview: notes, errors and attendance points', 'Their own purchase requests'] },
-    { lead: 'Can only see', items: ['Staffing Outlook', 'Leaves of absence', 'Request rules'] },
-    { lead: "Can't open", items: ['Supplies', 'Site Metrics', 'User accounts', 'The change logs', 'Late history'] },
+    { lead: 'Can only see', items: ['Staffing Outlook', 'What supplies are coming in', 'Leaves of absence', 'Request rules'] },
+    { lead: "Can't open", items: ['Supplies', 'Site Metrics', 'User accounts', 'The change log', 'Late history'] },
   ],
   supplies_coordinator: [
-    { lead: 'Can change', items: ['Supplies: counts, orders, deliveries, vendors and purchase requests'] },
-    { lead: 'Can only see', items: ["The count day and the site's working days"] },
+    { lead: 'Can change', items: ['Supplies: counts, orders, deliveries, vendors and purchase requests', "Its settings: the count day, the site's working days and holidays"] },
     { lead: "Can't open", items: ["Supplies' change log", 'Every other page'] },
   ],
   viewer: [
