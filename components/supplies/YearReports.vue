@@ -70,9 +70,10 @@
                 <th scope="row" class="max-md:basis-10">{{ m.label }}</th>
                 <td>{{ m.due ? `${m.on_time} of ${m.due}` : '—' }}<span class="md:hidden">{{ m.due ? ' on time' : '' }}</span></td>
                 <td class="fold-main">
-                  <template v-if="m.late.length || m.missed.length || m.in_progress">
+                  <template v-if="m.late.length || m.missed.length || m.unfinished.length || m.in_progress">
                     <span v-for="l in m.late" :key="l.due_date" class="block">Due {{ dayLabel(l.due_date) }}, <span class="font-medium text-orange-800">finished {{ dayLabel(l.finished_on) }}</span>{{ l.late_lines ? ` (${countText(l.late_lines, 'supply', 'supplies')} counted late)` : '' }}</span>
                     <span v-for="d in m.missed" :key="d" class="block">Due {{ dayLabel(d) }}, <span class="font-medium text-red-800">missed</span></span>
+                    <span v-for="u in m.unfinished" :key="u.due_date" class="block">Due {{ dayLabel(u.due_date) }}, <span class="font-medium text-orange-800">not finished</span> ({{ u.counted }} of {{ u.lines }} counted)</span>
                     <span v-if="m.in_progress" class="block text-gray-600">{{ m.in_progress }} under way</span>
                   </template>
                 </td>
@@ -185,7 +186,7 @@ interface YearOf {
   first_month: string | null
   months: { key: string; label: string }[]
   stock: StockMonth[]
-  counts: { month: string; label: string; due: number; on_time: number; late: { due_date: string; finished_on: string; late_lines: number }[]; in_progress: number; missed: string[] }[]
+  counts: { month: string; label: string; due: number; on_time: number; late: { due_date: string; finished_on: string; late_lines: number }[]; in_progress: number; unfinished: { due_date: string; counted: number; lines: number }[]; missed: string[] }[]
   deliveries: { by_vendor: (Tally & Missing & { vendor: string })[]; by_month: (Tally & { month: string; label: string })[]; total: Tally & Missing }
   spend: {
     by_vendor: SpendRow[]; by_category: SpendRow[]; month_totals: number[]; total: number; unpriced: number
@@ -238,7 +239,7 @@ const SECTIONS = computed<Record<Section, { title: string; help: HelpLine[] }>>(
   ] },
   counts: { title: 'Weekly counts', help: [
     `A count is on time when every supply is counted by its due day (${r.value?.count_day ?? ''}s now), or by the next working day if the site was closed.`,
-    'Missed means nothing was counted that week.',
+    'Missed means nothing was counted that week. Not finished means some supplies were never counted before the next count started.',
   ] },
   deliveries: { title: 'Deliveries by vendor', help: [
     'On time and late are orders that came in full, against the last date the vendor gave. An order without a date is neither.',
@@ -251,13 +252,13 @@ const tiles = computed(() => {
   const out = new Set(y.stock.flatMap((m) => m.ran_out.map((s) => s.name))).size
   const thisMonth = y.stock.at(-1)?.ran_out.length ?? 0
   const sum = (of: (m: YearOf['counts'][number]) => number) => y.counts.reduce((t, m) => t + of(m), 0)
-  const [due, onTime, late, missed, underWay] = [sum((m) => m.due), sum((m) => m.on_time), sum((m) => m.late.length), sum((m) => m.missed.length), sum((m) => m.in_progress)]
+  const [due, onTime, late, missed, unfinished, underWay] = [sum((m) => m.due), sum((m) => m.on_time), sum((m) => m.late.length), sum((m) => m.missed.length), sum((m) => m.unfinished.length), sum((m) => m.in_progress)]
   const d = y.deliveries.total
   const dated = d.received - d.no_eta
   const known = y.stock.some((m) => isKnown(m.month))
   return [
     { key: 'stock' as const, label: 'Supplies that ran out', value: known ? out : '—', sub: known ? `${thisMonth || 'none'} in ${y.months.at(-1)!.label}` : '', tone: out ? 'bad' as const : 'none' as const },
-    { key: 'counts' as const, label: 'Counts on time', value: due ? `${onTime} of ${due}` : '—', sub: list([late && `${late} late`, missed && `${missed} missed`, underWay && `${underWay} under way`]), tone: late || missed ? 'act' as const : 'none' as const },
+    { key: 'counts' as const, label: 'Counts on time', value: due ? `${onTime} of ${due}` : '—', sub: list([late && `${late} late`, missed && `${missed} missed`, unfinished && `${unfinished} not finished`, underWay && `${underWay} under way`]), tone: late || missed || unfinished ? 'act' as const : 'none' as const },
     { key: 'deliveries' as const, label: 'Deliveries on time', value: dated ? `${d.on_time} of ${dated}` : '—', sub: list([d.overdue && `${d.overdue} late now`, d.closed_short && `${d.closed_short} canceled short`]), tone: d.overdue ? 'bad' as const : 'none' as const },
     { key: 'spend' as const, label: `Spent in ${y.year}`, value: dollars(y.spend.total), sub: y.spend.increases.length ? countText(y.spend.increases.length, 'price increase') : '', tone: 'none' as const },
   ]

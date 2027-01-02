@@ -15,9 +15,9 @@ const skip = ready ? false : 'needs a running app: npm run check'
 let site, other, coord, boss, lead, stranger, vendor, today
 const supply = {} // name -> id
 
-const count = async () => ok(await coord('GET', `/api/supply-counts/${(await coord('GET', '/api/supply-counts')).body.counts[0].id}`))
-const line = async (name) => { const c = await count(); return { ...c.lines.find((l) => l.supply_id === supply[name]), count_id: c.id } }
-const enter = async (name, body) => { const l = await line(name); return coord('PUT', `/api/supply-counts/${l.count_id}/lines/${l.id}`, body) }
+const count = async () => ok(await coord('GET', '/api/supply-counts/this-week'))
+const line = async (name) => (await count()).lines.find((l) => l.supply_id === supply[name])
+const enter = async (name, body, who = coord) => who('PUT', `/api/supply-counts/due/${(await count()).due_date}/${supply[name]}`, body)
 const outlook = async (name) => ok(await coord('GET', '/api/supply-outlook')).supplies.find((s) => s.id === supply[name])
 const toOrder = async () => ok(await coord('GET', '/api/supply-order-suggestions'))
 const order = async (name, qty, extra = {}) => ok(await coord('POST', '/api/supply-orders', { vendor_id: vendor, ordered_on: today, lines: [{ supply_id: supply[name], qty_ordered: qty }], ...extra }))
@@ -48,8 +48,11 @@ after(() => db?.end())
 test('a delivery put away before the count is not added on top; one after it is', { skip }, async () => {
   const o = await order('Label', 80)
   ok(await receive(o, 30))
-  ok(await coord('POST', '/api/supply-counts'))
+  const empty = await count()
+  assert.deepEqual([empty.id, empty.lines.length, empty.lines.every((l) => l.counted_qty == null)], [null, 4, true])
+  eq(ok(await coord('GET', '/api/supply-counts')).counts.length, 0, 'looking at it starts nothing')
   ok(await enter('Label', { counted_qty: 100 }))
+  eq((await count()).started_by_name, 'Check DC coordinator', 'the first number starts it')
   eq((await outlook('Label')).on_hand, 100)
   ok(await receive(o, 50))
   eq((await outlook('Label')).on_hand, 150)
@@ -143,8 +146,7 @@ test('correcting an on-time count days later leaves it on time, with who finishe
   const { due } = await one('SELECT due_date::text AS due FROM supply_counts WHERE id = $1', [c.id])
   await db.query('UPDATE supply_count_lines SET first_counted_on = $2, stock_on = $2 WHERE count_id = $1', [c.id, due])
   await db.query('UPDATE supply_count_lines SET expected_qty = 60 WHERE count_id = $1 AND supply_id = $2', [c.id, supply.Glove])
-  const l = c.lines.find((x) => x.supply_id === supply.Glove)
-  const put = (body) => boss('PUT', `/api/supply-counts/${c.id}/lines/${l.id}`, body)
+  const put = (body) => boss('PUT', `/api/supply-counts/due/${due}/${supply.Glove}`, body)
   eq(ok(await put({ counted_qty: null })).count.finished_at, null, 'one supply has no number')
   // A third less than expected: taken as it is, and the count is complete.
   const done = ok(await put({ counted_qty: 40 })).count
@@ -154,8 +156,38 @@ test('correcting an on-time count days later leaves it on time, with who finishe
   assert.match(await lastLog(), /complete — .* on time/)
 })
 
+test("this week's count opens with last week's unfinished, which stays as it was", { skip }, async () => {
+  const list = async () => ok(await coord('GET', '/api/supply-counts'))
+  const last = (await list()).counts[0]
+  const lastWeeks = (name, counted_qty) => coord('PUT', `/api/supply-counts/due/${last.due_date}/${supply[name]}`, { counted_qty })
+  eq(ok(await lastWeeks('Glove', null)).count.finished_on, null)
+  const now = await list()
+  assert.deepEqual([now.count_id, now.due_date > last.due_date], [null, true])
+  assert.deepEqual([(await count()).id, (await count()).due_date], [null, now.due_date])
+  // A supply switched off and on again between the two weeks leaves last week's alone.
+  ok(await coord('PUT', `/api/supplies/${supply.Glove}`, { is_active: false }))
+  ok(await coord('PUT', `/api/supplies/${supply.Glove}`, { is_active: true }))
+  // Two people enter the first numbers at the same moment: one count, both numbers.
+  for (const r of await Promise.all([enter('Shipper', { counted_qty: 4000 }), enter('Tape', { counted_qty: 60 }, boss)])) ok(r)
+  const c = await count()
+  eq(c.lines.filter((l) => l.counted_qty != null).length, 2)
+  const before = (await list()).counts.find((x) => x.id === last.id)
+  assert.deepEqual([before.counted, before.lines, before.finished_on], [3, 4, null])
+  const ended = await lastWeeks('Glove', 50)
+  eq(ended.status, 409)
+  assert.match(ended.body.message, /newer count has started/)
+  assert.ok(await one("SELECT 1 FROM supply_log WHERE site_id = $1 AND summary LIKE '%ended with 1 of 4 supplies not counted'", [site.siteId]))
+  // What was counted on it is still where the next count starts from.
+  assert.notEqual((await line('Label')).expected_qty, null)
+  const due = new Date(`${last.due_date}T12:00:00Z`)
+  const month = ok(await coord('GET', `/api/supply-reports?year=${due.getUTCFullYear()}`)).counts.find((m) => m.month === last.due_date.slice(0, 7))
+  assert.deepEqual(month.unfinished, [{ due_date: last.due_date, counted: 3, lines: 4 }])
+  const cal = ok(await coord('GET', `/api/supply-calendar?month=${last.due_date.slice(0, 7)}`))
+  assert.deepEqual(cal.counts.filter((x) => x.ended).map((x) => x.id), [last.id])
+  for (const day of ['2020-01-06', 'nonsense']) assert.ok([400, 409].includes((await coord('PUT', `/api/supply-counts/due/${day}/${supply.Glove}`, { counted_qty: 1 })).status), day)
+})
+
 test('a number kept on the device through lost Wi-Fi is dated when it was typed', { skip }, async () => {
-  ok(await coord('POST', '/api/supply-counts'))
   const c = await count()
   await db.query('UPDATE supply_counts SET count_date = count_date - 3 WHERE id = $1', [c.id])
   const typed = new Date(Date.now() - 26 * 3_600_000)
@@ -168,7 +200,7 @@ test('a number kept on the device through lost Wi-Fi is dated when it was typed'
 
 test('a number typed over one the page had not seen is refused, however long ago', { skip }, async () => {
   const l = await line('Label')
-  ok(await boss('PUT', `/api/supply-counts/${l.count_id}/lines/${l.id}`, { counted_qty: 88 }))
+  ok(await enter('Label', { counted_qty: 88 }, boss))
   for (const typed_ago of [2, 3600]) {
     const late = await enter('Label', { counted_qty: 40, was: l.counted_qty, typed_ago })
     eq(late.status, 409)
@@ -346,7 +378,7 @@ test('nobody else gets in: other sites, team leads, the kiosk', { skip }, async 
   for (const [method, path, body] of [
     ['PUT', `/api/supply-orders/${o.id}`, { notes: 'x' }], ['POST', `/api/supply-orders/${o.id}/receive`, { received_on: today, lines: [] }],
     ['POST', `/api/supply-orders/${o.id}/close`, { reason: 'x' }], ['PUT', `/api/supply-orders/${o.id}/deliveries/${d.id}`, { qty: 9, reason: 'x' }],
-    ['GET', `/api/supply-counts/${c.id}`], ['PUT', `/api/supply-counts/${c.id}/lines/${c.lines[0].id}`, { counted_qty: 1 }],
+    ['GET', `/api/supply-counts/${c.id}`], ['PUT', `/api/supply-counts/due/${c.due_date}/${c.lines[0].supply_id}`, { counted_qty: 1 }],
     ['PUT', `/api/supplies/${supply.Label}`, { min_qty: 0 }], ['GET', `/api/supplies/${supply.Label}/outlook`],
   ]) {
     eq((await stranger(method, path, body)).status, 404, `${method} ${path}`)

@@ -10,9 +10,9 @@
  * and received, and purchase requests due or received — no counts, orders placed or prices.
  */
 import { listOrders, vendorLeadTimes } from './supplyOrders'
-import { countSchedule } from './supplyCounts'
+import { countSchedule, countWeek } from './supplyCounts'
 import { openOrdersOutlook } from './supplyOutlook'
-import { addDaysISO, monthGrid, weekStart, nextWeekdayAfter, countDueDate, countOnTimeUntil } from '../../utils/supplyMath'
+import { addDaysISO, monthGrid, weekStart, countDueDate, countOnTimeUntil } from '../../utils/supplyMath'
 
 interface Queryable {
   query(sql: string, params?: unknown[]): Promise<{ rows: any[]; rowCount?: number | null }>
@@ -56,7 +56,7 @@ async function deliveriesBetween(db: Queryable, siteId: string, start: string, e
 
 export async function calendarMonth(db: Queryable, siteId: string, today: string, month: string) {
   const grid = monthGrid(month)
-  const { weekday, from, days } = await countSchedule(db, siteId)
+  const { weekday, from, days, count: thisWeek, next: nextDue } = await countWeek(db, siteId, today)
 
   // Counts due or completed in (or a week either side of) the grid, with what they found.
   const counts = (await db.query(
@@ -76,17 +76,16 @@ export async function calendarMonth(db: Queryable, siteId: string, today: string
     [siteId, grid.start, grid.end]
   )).rows.map(({ counted_after, ...c }) => {
     const until = countOnTimeUntil(c.due_date, days)
-    return { ...c, on_time_until: until, late_lines: ((counted_after ?? []) as string[]).filter((d) => d > until).length }
+    // Its week ended with supplies never counted.
+    return { ...c, ended: !c.finished_on && c.id !== thisWeek?.id, on_time_until: until, late_lines: ((counted_after ?? []) as string[]).filter((d) => d > until).length }
   })
   const firstDue = (await db.query('SELECT min(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
-  const latestDue = (await db.query('SELECT max(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
   const activeSupplies = (await db.query('SELECT count(*)::int AS n FROM supplies WHERE site_id = $1 AND is_active', [siteId])).rows[0].n as number
 
   // The count due each week on the site's count day: missed once the next one is due with
   // no count that week (from the site's first count on). Until then it can still be done,
   // so it stays in `upcoming`, on its own day — the page says it's late.
   const thisDue = countDueDate(today, weekday, from)
-  const nextDue = latestDue && latestDue >= thisDue ? nextWeekdayAfter(latestDue, weekday) : thisDue
   const missed: string[] = []
   const upcoming: string[] = []
   for (let monday = grid.start; monday <= grid.end; monday = addDaysISO(monday, 7)) {

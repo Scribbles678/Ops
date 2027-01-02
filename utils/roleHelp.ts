@@ -12,7 +12,7 @@ export interface Powers { lead: string; items: string[] }
 export interface AccessNamed { name: string; site_name?: string | null; pages: readonly string[] }
 
 // ---- Every role side by side ----------------------------------------------------------------
-/** A Site Manager can do exactly what a Supervisor can, so they share a column. */
+/** A Site Manager can do what a Supervisor can, and make Supervisors (ROLE_NOTES), so they share a column. */
 export const ROLE_COLUMNS = ['Super Admin', 'Site Manager, Supervisor', 'Team Lead', 'Supplies Coordinator', 'View only', 'Kiosk'] as const
 /** '' = can't open it. In the order of ROLE_COLUMNS. */
 export const ROLE_TABLE: { area: string; cells: [string, string, string, string, string, string] }[] = [
@@ -30,6 +30,7 @@ export const ROLE_TABLE: { area: string; cells: [string, string, string, string,
 export const ROLE_NOTES = [
   'If ticked: view only, and only the pages and teams ticked for that person. Press Edit on their row to see them.',
   'Within limits: a blocked day, or one with no hours left, takes a Supervisor or above.',
+  'Only a Site Manager or Super Admin makes someone a Supervisor.',
   'Only a Super Admin makes someone a Site Manager or a Super Admin.',
 ]
 
@@ -41,12 +42,12 @@ export const ROLE_POWERS: Record<Role, Powers[]> = {
     { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'The change logs'] },
   ],
   site_manager: [
-    { lead: 'Can change', items: ["Everything a Supervisor can, on each team they're given"] },
+    { lead: 'Can change', items: ["Everything a Supervisor can, on each team they're given", 'Who is a Supervisor on those teams'] },
     { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'The change logs'] },
     { lead: "Can't open", items: ['Teams and sites'] },
   ],
   supervisor: [
-    { lead: 'Can change', items: ['Everything a Team Lead can', 'Time off over the limits: a blocked day, or no hours left', 'Request rules and blocked dates', 'Leaves of absence', 'The pick-error log, uploaded from Excel', 'Supplies and its settings', "Their own team's accounts, except Super Admins'"] },
+    { lead: 'Can change', items: ['Everything a Team Lead can', 'Time off over the limits: a blocked day, or no hours left', 'Request rules and blocked dates', 'Leaves of absence', 'The pick-error log, uploaded from Excel', 'Supplies and its settings', "Their own team's accounts, except Super Admins' and who is a Supervisor"] },
     { lead: 'Can only see', items: ['Staffing Outlook', 'Site Metrics, for any site', 'The change logs', 'Who was late to the start of a shift'] },
     { lead: "Can't open", items: ['Teams and sites'] },
   ],

@@ -1,9 +1,11 @@
 /**
  * The weekly count (docs/SUPPLIES.md; migrations 032 and 034). One count per site per
  * due date (the site's count day, which a Supervisor sets); a line per active supply,
- * with what was expected — as of the day it is counted — and what was counted. There is no Finish step: a count is
- * COMPLETE once every line is counted, and it stays correctable until the next
- * count starts, which locks it. Every start, save and completion goes into the
+ * with what was expected — as of the day it is counted — and what was counted. There is no Start and no Finish step: the
+ * first number starts the week's count, and it is COMPLETE once every line is counted. It
+ * stays correctable until the next count starts, which locks it as it is: complete, or
+ * with supplies never counted. `finished_on` is the day it was complete, null if it never
+ * was; `finished_at` only says it is no longer the one under way. Every start, save and completion goes into the
  * Supplies change log. The arithmetic is utils/supplyMath.ts; this file is the reads
  * and writes.
  */
@@ -12,7 +14,7 @@ import { readNumberField, readTextField, badRequest, MAX_QTY, UUID } from './sup
 import { logSupplyActivity, qtyText, listText } from './supplyLog'
 import { suggestFromCount } from './supplySuggestions'
 import {
-  countDueDate, countOnTimeUntil, expectedOnHand, isFarOff, dayLabel, nextWeekdayAfter, firstWeekdayOnOrAfter,
+  countDueDate, countOnTimeUntil, isCountOver, expectedOnHand, isFarOff, dayLabel, nextWeekdayAfter, firstWeekdayOnOrAfter,
   addDaysISO, WEEKDAY_NAMES, COUNT_WEEKDAY, DEFAULT_WORK_DAYS, BAR_WEEKS, DEFAULT_BAR_WEEKS, weeksText, type SiteDays, type StockCount, type StockReceipt,
 } from '../../utils/supplyMath'
 import { isCalendarDate } from '../../utils/localDate'
@@ -67,20 +69,40 @@ export async function countSchedule(db: Queryable, siteId: string): Promise<{ we
   }
 }
 
+type CountRow = { id: string; due_date: string; count_date: string; finished_at: string | null; finished_on: string | null }
+
+/**
+ * Where the site's weekly count stands today: the day this week's is `due`, the `count` for
+ * it (null = nobody has entered a number yet, or the week of the last one is over), the
+ * `latest` one there is, and when the `next` not yet started is due.
+ */
+export async function countWeek(db: Queryable, siteId: string, today: string) {
+  const schedule = await countSchedule(db, siteId)
+  const due = countDueDate(today, schedule.weekday, schedule.from)
+  const latest = (await db.query(
+    `SELECT id, due_date::text, count_date::text, finished_at, finished_on::text FROM supply_counts
+     WHERE site_id = $1 ORDER BY due_date DESC LIMIT 1`, [siteId]
+  )).rows[0] as CountRow | undefined
+  const count = latest && !isCountOver(latest, due, today) ? latest : null
+  return {
+    ...schedule, latest: latest ?? null, count,
+    due: count?.due_date ?? due,
+    next: latest && latest.due_date >= due ? nextWeekdayAfter(latest.due_date, schedule.weekday) : due,
+  }
+}
+
 /** How far back a closed day can be added (a holiday remembered after the fact), and how far ahead. */
 const CLOSED_DAY_BACK = 60
 const CLOSED_DAY_AHEAD = 730
 
 /** The settings window's view: the count day, the next due date, the working days, what a battery bar stands for, and whether this person may change them. */
 export async function countSettings(db: Queryable, siteId: string, today: string, canEdit: boolean) {
-  const { weekday, from, days, weeksPerBar } = await countSchedule(db, siteId)
-  const due = countDueDate(today, weekday, from)
-  const latest = (await db.query('SELECT max(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
+  const { weekday, days, weeksPerBar, next } = await countWeek(db, siteId, today)
   return {
     count_weekday: weekday,
     count_day: WEEKDAY_NAMES[weekday],
     // The next count not yet started: this period's, or the one after the last count.
-    next_due_date: latest && latest >= due ? nextWeekdayAfter(latest, weekday) : due,
+    next_due_date: next,
     work_days: days.weekdays,
     weeks_per_bar: weeksPerBar,
     closed_days: (await db.query(
@@ -205,6 +227,31 @@ export async function listCounts(db: Queryable, siteId: string, limit = 26): Pro
 const DELIVERED_SINCE = `EXISTS (SELECT 1 FROM supply_receipts r WHERE r.supply_id = l.supply_id AND r.site_id = l.site_id AND r.voided_at IS NULL
     AND (r.received_on > l.stock_on OR (r.received_on = l.stock_on AND r.created_at > l.stock_at)))`
 
+/** What a count line shows of its supply and its vendor. */
+const LINE_SUPPLY = `s.id AS supply_id, s.name AS supply_name, s.uom, v.id AS vendor_id, v.name AS vendor_name, v.order_method,
+            s.min_qty::float8 AS min_qty, s.max_qty::float8 AS max_qty, s.price::float8 AS price,
+            s.case_pack::float8 AS case_pack, s.pallet_cases, s.order_unit, s.order_unit_size::float8 AS order_unit_size`
+
+/**
+ * This week's count: the one under way or done, or the same sheet still empty (`id` null)
+ * when nobody has entered a number. Reading it starts nothing.
+ */
+export async function getThisWeeksCount(db: Queryable, siteId: string, today: string) {
+  const { count, due, days } = await countWeek(db, siteId, today)
+  if (count) return getCount(db, siteId, count.id)
+  const lines = (await db.query(
+    `SELECT NULL AS id, ${LINE_SUPPLY}, NULL AS expected_qty, NULL AS counted_qty, NULL AS note, NULL AS counted_at, NULL AS first_counted_on,
+            NULL AS stock_on, NULL AS counted_by_name, false AS delivered_since, NULL AS to_order_qty
+     FROM supplies s JOIN supply_vendors v ON v.id = s.vendor_id
+     WHERE s.site_id = $1 AND s.is_active
+     ORDER BY lower(v.name), lower(s.name)`, [siteId]
+  )).rows
+  return {
+    id: null, due_date: due, count_date: null, started_by_name: null, started_at: null, finished_by_name: null,
+    finished_at: null, finished_on: null, late_reason: null, on_time_until: countOnTimeUntil(due, days), lines,
+  }
+}
+
 /** One count with its lines, grouped by the page by vendor (sorted vendor, then supply). */
 export async function getCount(db: Queryable, siteId: string, countId: string) {
   const count = (await db.query(
@@ -215,9 +262,7 @@ export async function getCount(db: Queryable, siteId: string, countId: string) {
   )).rows[0]
   if (!count) throw createError({ statusCode: 404, message: 'Count not found' })
   const lines = (await db.query(
-    `SELECT l.id, l.supply_id, s.name AS supply_name, s.uom, v.id AS vendor_id, v.name AS vendor_name,
-            s.min_qty::float8 AS min_qty, s.max_qty::float8 AS max_qty,
-            s.case_pack::float8 AS case_pack, s.pallet_cases, s.order_unit, s.order_unit_size::float8 AS order_unit_size,
+    `SELECT l.id, ${LINE_SUPPLY},
             l.expected_qty::float8 AS expected_qty, l.counted_qty::float8 AS counted_qty,
             -- Written before Dec 2026, when a count far off had to be explained.
             l.note, l.counted_at, l.first_counted_on::text, COALESCE(l.stock_on, l.first_counted_on)::text AS stock_on, up.full_name AS counted_by_name,
@@ -247,7 +292,7 @@ async function whatsLeft(db: Queryable, countId: string): Promise<{ lines: numbe
 const leftText = ({ toCount }: { toCount: number }) => `${toCount} suppl${toCount === 1 ? 'y' : 'ies'} still to count`
 
 /**
- * What each supply should be on `onDate`: its last complete count from before the one due
+ * What each supply should be on `onDate`: the last number counted for it before the count due
  * `due`, plus what arrived since, less the planning usage (utils/supplyMath.ts
  * expectedOnHand). null when there's no earlier count or no usage.
  */
@@ -260,7 +305,7 @@ async function expectedAmounts(
       `SELECT DISTINCT ON (l.supply_id) l.supply_id, l.counted_qty::float8 AS qty,
               COALESCE(l.stock_on, l.first_counted_on, c.count_date)::text AS date, extract(epoch FROM l.stock_at)::float8 AS at
        FROM supply_count_lines l JOIN supply_counts c ON c.id = l.count_id
-       WHERE l.site_id = $1 AND l.supply_id = ANY($2::uuid[]) AND c.finished_at IS NOT NULL AND c.due_date < $3 AND l.counted_qty IS NOT NULL
+       WHERE l.site_id = $1 AND l.supply_id = ANY($2::uuid[]) AND c.due_date < $3 AND l.counted_qty IS NOT NULL
        ORDER BY l.supply_id, c.due_date DESC`,
       [siteId, ids, due]
     )).rows.map((r) => [r.supply_id, { qty: r.qty, date: r.date, at: r.at }])
@@ -283,53 +328,45 @@ async function expectedAmounts(
 // ---- Start ---------------------------------------------------------------------------------
 
 /**
- * Start the count for `today`: due on the site's count day (utils/supplyMath.ts
- * countDueDate), with a line per active supply and what each is expected to be (last
- * count + received since − planning usage × working days). Refused while the last count
- * isn't complete, or when this period already has its count.
+ * Start this week's count, on the site's count day (utils/supplyMath.ts countDueDate), with
+ * a line per active supply and what each is expected to be (last count + received since −
+ * planning usage × working days). The first number entered does it (saveCountLine);
+ * `startedOn` is the day that number was typed. A count left with supplies to count ends
+ * here as it is: what was counted stands, the rest is never filled in later.
  */
-export async function startCount(db: Queryable, siteId: string, user: AuthUser, today: string): Promise<string> {
-  const { weekday, from, days } = await countSchedule(db, siteId)
-  const due = countDueDate(today, weekday, from)
-  const open = (await db.query(
-    'SELECT id, due_date::text FROM supply_counts WHERE site_id = $1 AND finished_at IS NULL', [siteId]
-  )).rows[0]
-  if (open) {
-    throw createError({ statusCode: 409, message: `The count due ${dayLabel(open.due_date)} isn't complete yet: ${leftText(await whatsLeft(db, open.id))}.` })
-  }
-  const latest = (await db.query('SELECT max(due_date)::text AS d FROM supply_counts WHERE site_id = $1', [siteId])).rows[0]?.d as string | null
-  if (latest && latest >= due) {
-    throw createError({ statusCode: 409, message: `This week's count (due ${dayLabel(latest)}) is already done. The next is due ${dayLabel(nextWeekdayAfter(latest, weekday))}.` })
-  }
-
+async function startCount(db: Queryable, siteId: string, user: AuthUser, today: string, startedOn: string): Promise<CountRow> {
+  const { latest, due, days } = await countWeek(db, siteId, today)
   const supplies = (await db.query(
     'SELECT id, daily_usage::float8 AS daily_usage FROM supplies WHERE site_id = $1 AND is_active', [siteId]
   )).rows
-  if (!supplies.length) throw badRequest('There are no active supplies to count yet. Add them on the Supplies tab.')
   const ids = supplies.map((s) => s.id as string)
-  const expected = await expectedAmounts(db, siteId, supplies, due, today, days)
+  const expected = await expectedAmounts(db, siteId, supplies, due, startedOn, days)
 
-  try {
-    const id = (await db.query(
-      `INSERT INTO supply_counts (site_id, due_date, count_date, started_by, started_by_name)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [siteId, due, today, user.id, actorName(user)]
-    )).rows[0].id
-    await db.query(
-      `INSERT INTO supply_count_lines (site_id, count_id, supply_id, expected_qty)
-       SELECT $1, $2, unnest($3::uuid[]), unnest($4::numeric[])`,
-      [siteId, id, ids, expected]
-    )
+  const ended = latest && await db.query(
+    'UPDATE supply_counts SET finished_at = now() WHERE id = $1 AND site_id = $2 AND finished_at IS NULL', [latest.id, siteId]
+  )
+  if (latest && ended?.rowCount) {
+    const left = await whatsLeft(db, latest.id)
     await logSupplyActivity(db, {
-      siteId, actor: user, area: 'count', action: 'add', entityId: id,
-      summary: `Started the count due ${dayLabel(due)} (${ids.length} suppl${ids.length === 1 ? 'y' : 'ies'})`,
+      siteId, actor: user, area: 'count', action: 'edit', entityId: latest.id,
+      summary: `The count due ${dayLabel(latest.due_date)} ended with ${left.toCount} of ${left.lines} supplies not counted`,
     })
-    return id
-  } catch (e: any) {
-    // Two people pressed Start at once: the unique indexes keep it to one count.
-    if (e?.code === '23505') throw createError({ statusCode: 409, message: 'A count was just started. Reload to see it.' })
-    throw e
   }
+  const count = (await db.query(
+    `INSERT INTO supply_counts (site_id, due_date, count_date, started_by, started_by_name)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id, due_date::text, count_date::text, finished_at, finished_on::text`,
+    [siteId, due, startedOn, user.id, actorName(user)]
+  )).rows[0] as CountRow
+  await db.query(
+    `INSERT INTO supply_count_lines (site_id, count_id, supply_id, expected_qty)
+     SELECT $1, $2, unnest($3::uuid[]), unnest($4::numeric[])`,
+    [siteId, count.id, ids, expected]
+  )
+  await logSupplyActivity(db, {
+    siteId, actor: user, area: 'count', action: 'add', entityId: count.id,
+    summary: `Started the count due ${dayLabel(due)} (${ids.length} suppl${ids.length === 1 ? 'y' : 'ies'})`,
+  })
+  return count
 }
 
 // ---- Keeping the count in progress in step with the supplies ---------------------------------
@@ -344,19 +381,15 @@ const namesText = (rows: { name: string }[]) => listText(rows.map((r) => `"${r.n
  * as it is — new supplies join the next one. Each change is in the change log, and the
  * count then completes itself if nothing is left. What isn't counted yet is expected as
  * of today, so a count spread over several days compares like with like. Called in the
- * same transaction as every write that changes which supplies are active, and when a
- * count is opened.
+ * same transaction as every write that changes which supplies are active, and when this
+ * week's count is opened. One left unfinished when its week ended is not touched.
  */
 export async function syncOpenCount(db: Queryable, siteId: string, user: AuthUser, today: string): Promise<void> {
-  const c = (await db.query(
-    `SELECT id, due_date::text, count_date::text, finished_at FROM supply_counts
-     WHERE site_id = $1 AND finished_at IS NULL FOR UPDATE`,
-    [siteId]
-  )).rows[0] as { id: string; due_date: string; count_date: string; finished_at: null } | undefined
-  if (!c) return
+  await db.query('SELECT 1 FROM supply_counts WHERE site_id = $1 AND finished_at IS NULL FOR UPDATE', [siteId])
+  const { count: c, days } = await countWeek(db, siteId, today)
+  if (!c || c.finished_at) return
   const logLine = (summary: string) => logSupplyActivity(db, { siteId, actor: user, area: 'count', action: 'edit', entityId: c.id, summary })
 
-  const { days } = await countSchedule(db, siteId)
   const missing = (await db.query(
     `SELECT s.id, s.name, s.daily_usage::float8 AS daily_usage FROM supplies s
      WHERE s.site_id = $1 AND s.is_active
@@ -418,21 +451,28 @@ export async function releaseFromOpenCount(db: Queryable, siteId: string, supply
 // ---- Entering counts -------------------------------------------------------------------------
 
 /**
- * The count, locked, if it can still change: 404 when it isn't this site's, 409 once a
- * newer count has started (that locks it — its numbers are the next count's starting point).
+ * The count due `due`, locked, if it can still change: 409 once a newer count has started
+ * (that locks it — its numbers are the next count's starting point), or when that week is
+ * over and nobody had started it. This week's is started here if this is its first number.
  */
-async function editableCount(db: Queryable, siteId: string, countId: string) {
-  if (!UUID.test(countId)) throw createError({ statusCode: 404, message: 'Count not found' })
-  const c = (await db.query(
-    'SELECT id, due_date::text, count_date::text, finished_at FROM supply_counts WHERE id = $1 AND site_id = $2 FOR UPDATE',
-    [countId, siteId]
-  )).rows[0]
-  if (!c) throw createError({ statusCode: 404, message: 'Count not found' })
+async function editableCount(db: Queryable, siteId: string, user: AuthUser, today: string, due: string, typedAgo: unknown): Promise<CountRow> {
+  const find = async () => (await db.query(
+    'SELECT id, due_date::text, count_date::text, finished_at, finished_on::text FROM supply_counts WHERE site_id = $1 AND due_date = $2 FOR UPDATE', [siteId, due]
+  )).rows[0] as CountRow | undefined
+  let c = await find()
+  if (!c) {
+    // Two people entering the first number at once: one starts the count, the other finds it.
+    await db.query('SELECT 1 FROM sites WHERE id = $1 FOR UPDATE', [siteId])
+    c = await find()
+  }
   const newer = (await db.query(
-    'SELECT 1 FROM supply_counts WHERE site_id = $1 AND due_date > $2 LIMIT 1', [siteId, c.due_date]
+    'SELECT 1 FROM supply_counts WHERE site_id = $1 AND due_date > $2 LIMIT 1', [siteId, due]
   )).rows[0]
   if (newer) throw createError({ statusCode: 409, message: 'A newer count has started, so this one can no longer be changed.' })
-  return c as { id: string; due_date: string; count_date: string; finished_at: string | null }
+  if (c) return c
+  const week = await countWeek(db, siteId, today)
+  if (week.count || week.due !== due) throw createError({ statusCode: 409, message: `The week of the count due ${dayLabel(due)} is over. Reload to see this week's.` })
+  return startCount(db, siteId, user, today, (await countedWhen(db, user, today, due, typedAgo)).on)
 }
 
 /**
@@ -499,7 +539,8 @@ async function countedWhen(db: Queryable, user: AuthUser, today: string, started
 }
 
 /**
- * Save one line: the counted amount (null clears it). The first save of an amount
+ * Save one supply on the count due `due`: the counted amount (null clears it). The week's
+ * first number starts its count. The first save of an amount
  * dates the line twice: first_counted_on (the On time / Late badge, never
  * moved) and stock_on / stock_at (when the amount was true). A later change is either a
  * typing mistake — the stock stays dated as it was — or, with `recount: true`, the supply
@@ -507,31 +548,34 @@ async function countedWhen(db: Queryable, user: AuthUser, today: string, started
  * page showed when it was typed: a number someone else entered since isn't overwritten.
  */
 export async function saveCountLine(
-  db: Queryable, siteId: string, user: AuthUser, today: string, countId: string, lineId: string, body: unknown
+  db: Queryable, siteId: string, user: AuthUser, today: string, due: string, supplyId: string, body: unknown
 ) {
-  const c = await editableCount(db, siteId, countId)
-  if (!UUID.test(lineId)) throw createError({ statusCode: 404, message: 'Line not found' })
+  if (!isCalendarDate(due)) throw badRequest('Pick the count.')
+  const known = UUID.test(supplyId) && (await db.query('SELECT 1 FROM supplies WHERE id = $1 AND site_id = $2', [supplyId, siteId])).rows[0]
+  if (!known) throw createError({ statusCode: 404, message: 'Supply not found' })
+  const b = (body ?? {}) as Record<string, unknown>
+  if (!('counted_qty' in b)) throw badRequest('Nothing to change.')
+  const counted = readNumberField(b, 'counted_qty', 'the count', { min: 0, max: MAX_QTY, decimals: 2 })
+  const c = await editableCount(db, siteId, user, today, due, b.typed_ago)
+  const countId = c.id
   const before = (await db.query(
-    `SELECT l.supply_id, l.counted_qty::float8 AS counted_qty, l.expected_qty::float8 AS expected_qty, l.counted_at,
+    `SELECT l.id, l.supply_id, l.counted_qty::float8 AS counted_qty, l.expected_qty::float8 AS expected_qty, l.counted_at,
             COALESCE(l.stock_on, l.first_counted_on)::text AS stock_on, up.full_name AS counted_by_name,
             s.name, s.uom, s.daily_usage::float8 AS daily_usage
      FROM supply_count_lines l JOIN supplies s ON s.id = l.supply_id LEFT JOIN user_profiles up ON up.id = l.counted_by
-     WHERE l.id = $1 AND l.count_id = $2 AND l.site_id = $3`,
-    [lineId, countId, siteId]
+     WHERE l.supply_id = $1 AND l.count_id = $2 AND l.site_id = $3`,
+    [supplyId, countId, siteId]
   )).rows[0]
-  if (!before) throw createError({ statusCode: 404, message: 'Line not found' })
+  if (!before) throw createError({ statusCode: 404, message: "This supply isn't on the count." })
 
-  const b = (body ?? {}) as Record<string, unknown>
   // `was`: what the page showed when this was typed. Someone may have counted it since, on
   // another device or while this one had no connection: theirs stands until a person decides.
-  if (!('counted_qty' in b)) throw badRequest('Nothing to change.')
-  const counted = readNumberField(b, 'counted_qty', 'the count', { min: 0, max: MAX_QTY, decimals: 2 })
   if ('was' in b && (b.was ?? null) !== before.counted_qty && counted !== before.counted_qty) {
     const by = before.counted_by_name ? ` by ${before.counted_by_name}` : ''
     throw createError({ statusCode: 409, message: before.counted_qty == null ? 'Its count was cleared meanwhile. Enter yours again if it is right.' : `Counted as ${qtyText(before.counted_qty)}${by} meanwhile. Enter yours again if it is right.` })
   }
 
-  const params: unknown[] = [lineId, countId, siteId, counted, user.id]
+  const params: unknown[] = [before.id, countId, siteId, counted, user.id]
   const sets = ['counted_qty = $4', 'counted_by = $5', 'counted_at = now()']
   let sentLater = ''
   const recounted = counted != null && before.counted_qty != null && b.recount === true
@@ -553,7 +597,7 @@ export async function saveCountLine(
   }
   const line = (await db.query(
     `UPDATE supply_count_lines l SET ${sets.join(', ')} WHERE id = $1 AND count_id = $2 AND site_id = $3
-     RETURNING ${DELIVERED_SINCE} AS delivered_since, id, expected_qty::float8 AS expected_qty, counted_qty::float8 AS counted_qty, counted_at, first_counted_on::text, stock_on::text`,
+     RETURNING ${DELIVERED_SINCE} AS delivered_since, id, supply_id, expected_qty::float8 AS expected_qty, counted_qty::float8 AS counted_qty, counted_at, first_counted_on::text, stock_on::text`,
     params
   )).rows[0]
 

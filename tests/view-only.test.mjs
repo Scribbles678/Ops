@@ -16,7 +16,7 @@ const skip = ready ? false : 'needs a running app: npm run check'
 const PAGE_READS = {
   schedule: ['/api/employees', '/api/job-functions', '/api/shifts', '/api/target-hours', '/api/schedule/2026-09-18', '/api/pto/2026-09-18', '/api/shift-swaps/2026-09-18', '/api/schedule/export'],
   staffing_outlook: ['/api/staffing-outlook'],
-  supplies: ['/api/supplies', '/api/supplies/site', '/api/supplies/00000000-0000-4000-8000-000000000000/outlook', '/api/supply-calendar', '/api/supply-counts', '/api/supply-counts/00000000-0000-4000-8000-000000000000',
+  supplies: ['/api/supplies', '/api/supplies/site', '/api/supplies/00000000-0000-4000-8000-000000000000/outlook', '/api/supply-calendar', '/api/supply-counts', '/api/supply-counts/this-week', '/api/supply-counts/00000000-0000-4000-8000-000000000000',
     '/api/supply-options', '/api/supply-order-suggestions', '/api/supply-orders', '/api/supply-outlook', '/api/supply-reports', '/api/supply-requests', '/api/supply-vendors'],
   site_metrics: ['/api/site-metrics'],
 }
@@ -104,8 +104,10 @@ test('the outlook names who is off, not who is on leave', { skip }, async () => 
 test('opening the weekly count leaves it exactly as it was', { skip }, async () => {
   const vendor = ok(await boss('POST', '/api/supply-vendors', { name: 'Tape Co' }))
   const supply = (name) => ({ name, vendor_id: vendor.id, uom: 'each', min_qty: 1, max_qty: 9 })
-  ok(await boss('POST', '/api/supplies', supply('Tape')))
-  const count = ok(await boss('POST', '/api/supply-counts'))
+  const { id: tape } = ok(await boss('POST', '/api/supplies', supply('Tape')))
+  ok(await boss('POST', '/api/supplies', supply('Glue')))
+  const { due_date } = ok(await boss('GET', '/api/supply-counts'))
+  ok(await boss('PUT', `/api/supply-counts/due/${due_date}/${tape}`, { counted_qty: 5 }))
   // Behind the app's back, as a count from before a change would be: opening it would add this one.
   await db.query(`INSERT INTO supplies (site_id, vendor_id, name, uom, min_qty, max_qty) VALUES ($1, $2, 'Late arrival', 'each', 1, 9)`, [a.siteId, vendor.id])
   await db.query('UPDATE sites SET supply_option_kinds_seeded = $2 WHERE id = $1', [a.siteId, '{}'])
@@ -113,12 +115,11 @@ test('opening the weekly count leaves it exactly as it was', { skip }, async () 
     (SELECT supply_option_kinds_seeded FROM sites WHERE id = $1) AS lists`, [a.siteId])
   const was = await state()
   await tick(a.viewer, a.teamId, ['supplies'])
-  const id = count.id ?? ok(await viewer('GET', '/api/supply-counts')).counts[0].id
-  eq(ok(await viewer('GET', `/api/supply-counts/${id}`)).lines.length, 1)
+  eq(ok(await viewer('GET', '/api/supply-counts/this-week')).lines.length, 2)
   for (const p of PAGE_READS.supplies) await viewer('GET', p)
   assert.deepEqual(await state(), was)
   // Someone who works in Supplies opens it: now it catches up.
-  eq(ok(await boss('GET', `/api/supply-counts/${id}`)).lines.length, 2)
+  eq(ok(await boss('GET', '/api/supply-counts/this-week')).lines.length, 3)
 })
 
 test('Site Metrics: their own site only', { skip }, async () => {

@@ -42,7 +42,7 @@ export async function as(email, password = 'testpass123') {
   return call
 }
 
-const ROLE = { super: 'is_super_admin', supervisor: 'is_admin', lead: 'is_team_lead', coordinator: 'is_supplies_coordinator', viewer: 'is_viewer', kiosk: 'is_display_user' }
+const ROLE = { super: 'is_super_admin', manager: 'is_site_manager', supervisor: 'is_admin', lead: 'is_team_lead', coordinator: 'is_supplies_coordinator', viewer: 'is_viewer', kiosk: 'is_display_user' }
 /** A site of its own with one team and the accounts asked for; returns their emails. */
 export async function makeSite(name, roles) {
   const siteId = randomUUID(), teamId = randomUUID()
@@ -54,7 +54,7 @@ export async function makeSite(name, roles) {
     const email = `${role}@${name.toLowerCase().replace(/\W+/g, '')}.check`
     await db.query(
       `INSERT INTO user_profiles (username, email, password_hash, full_name, team_id, is_active, ${Object.values(ROLE).join(', ')})
-       VALUES ($1, $1, $2, $3, $4, true, $5, $6, $7, $8, $9, $10)`,
+       VALUES ($1, $1, $2, $3, $4, true, $5, $6, $7, $8, $9, $10, $11)`,
       [email, hash, `${name} ${role}`, teamId, ...Object.keys(ROLE).map((r) => r === role)]
     )
     out[role] = email

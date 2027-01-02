@@ -11,7 +11,7 @@ gates and the Settings page alike — if you change a role's meaning, change it 
 | Role | Stored as | Who | Can |
 |---|---|---|---|
 | **Super Admin** | `is_super_admin` | system owner / IT | everything, on every team: creating and deleting teams and setting their time zones, every team's accounts (including making Super Admins, moving accounts between teams and deleting accounts), switching their own team |
-| **Site Manager** | `is_site_manager` (migration 035) | manages a site | **exactly a Supervisor's rights** on the teams they work in (usually given every team at the site as extra teams), including **Site Metrics** ([SITE-METRICS.md](./SITE-METRICS.md)). Only a Super Admin makes someone a Site Manager or changes a Site Manager's role. Its own role so managers can be given more later without touching Supervisor accounts |
+| **Site Manager** | `is_site_manager` (migration 035) | manages a site | **a Supervisor's rights, and making Supervisors**, on the teams they work in (usually given every team at the site as extra teams), including **Site Metrics** ([SITE-METRICS.md](./SITE-METRICS.md)). Only a Super Admin makes someone a Site Manager or changes a Site Manager's role. Its own role so managers can be given more later without touching Supervisor accounts |
 | **Supervisor** | `is_admin` | runs the team | everything on the floor **plus** time off over the limits (a blocked day, no hours left, short notice; see PTO-AND-REQUESTS.md → Going over the limits), Request Rules, blocked dates, **uploading the pick-error log** ([ERROR-LOG.md](./ERROR-LOG.md)), **leaves of absence** (Team Setup → Leave; Team Leads see them read-only), the **change log** (who approved / rejected / deleted what — see PTO-AND-REQUESTS.md), **their own team's accounts** (see "Who manages accounts" below) and **Supplies Management** for their team's site, where they can cover for the coordinator, set the weekly count day and the site's working days, read the Supplies change log and ask for purchases ([SUPPLIES.md](./SUPPLIES.md)), and **Site Metrics** for any site, read-only ([SITE-METRICS.md](./SITE-METRICS.md)) — the one place a Supervisor sees past their own site. *(Labelled "Admin" until Sep 2026 — same flag, same rights.)* |
 | **Team Lead / Coordinator** | `is_team_lead` | day-to-day leads | schedules, employees, training, shifts, targets, PTO entries; approve / reject / delete requests, **within the limits** (Dec 2026); errors, performance notes and attendance points; the Employee Overview, without the late history and with **supervisors' notes hidden** (PTO-AND-REQUESTS.md → Employee Overview); the **Staffing Outlook** ([STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md)); **purchase requests** to the site's Supplies Coordinator and their own requests' status (Purchase requests home card → `/purchase-requests`) — but not Supplies Management itself. On Settings they see their own account and the Request rules, view only. |
 | **Supplies Coordinator** | `is_supplies_coordinator` (migration 030) | runs a site's supplies | **Supplies Management only** — the calendar, weekly counts, orders, deliveries, working the purchase requests, Reports ([SUPPLIES.md](./SUPPLIES.md)) — plus My account. Not the count day, the working days or the Supplies change log (Supervisors'), and doesn't file purchase requests. Signs in to `/supplies` and is kept there; the API refuses them every team read and write |
@@ -154,13 +154,15 @@ other site's. Everything else is still walled by team.
 Settings → Users (`server/api/admin/users/*`, rules in
 `assertAccountManageable`, `server/utils/teamOwnership.ts`):
 
-A **Site Manager** manages accounts exactly as a Supervisor does (the Supervisor column).
+A **Site Manager** manages accounts as a Supervisor does (the Supervisor column), and also makes
+someone a Supervisor, or changes a Supervisor's role (Michael, Jan 2027; supervisors could until
+then). Who may give which role is `canGiveRole` in `utils/roles.ts`, for the page and the server.
 
 | | Super Admin | Supervisor |
 |---|---|---|
 | Sees | every team's accounts | their own team's |
-| Creates | any role, on any team | Supervisor, Team Lead / Coordinator, Supplies Coordinator, View only or Kiosk, on their own team — never a Super Admin or a Site Manager |
-| Edits (name, role, active), resets passwords | any account | their team's accounts, except Super Admins' (listed, marked "Managed by a Super Admin"); a Site Manager's name, password and active, but not their role (the box is locked) |
+| Creates | any role, on any team | Team Lead / Coordinator, Supplies Coordinator, View only or Kiosk, on their own team — never a Supervisor, a Site Manager or a Super Admin |
+| Edits (name, role, active), resets passwords | any account | their team's accounts, except Super Admins' (listed, marked "Managed by a Super Admin"); a Supervisor's or Site Manager's name, password and active, but not their role (the box is locked), and nobody is made one |
 | Moves an account to another team | yes | no |
 | Gives an account more teams (Site Managers, Supervisors and Team Leads; never a kiosk or a Supplies Coordinator) | yes | no |
 | Ticks a View only account's pages | on any team, and on several | on the team they're in; other teams' ticks show but stay a Super Admin's |

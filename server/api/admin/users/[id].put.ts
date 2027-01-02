@@ -3,7 +3,7 @@ import { requireSupervisor } from '../../../utils/authorize'
 import { assertAccountManageable } from '../../../utils/teamOwnership'
 import { canHoldExtraTeams, readViewAccess, setExtraTeams, setViewAccess, extraTeamsByUser, viewAccessByUser } from '../../../utils/teamMembership'
 import { logAccountSaved, logTeamAccessChanges, logViewAccessChanges } from '../../../utils/auditLog'
-import { flagsForRole, isRole, isViewer, roleLabel, roleOf, SUPER_ADMIN_ASSIGNED_ROLES } from '../../../../utils/roles'
+import { canGiveRole, flagsForRole, giversOf, isRole, isViewer, roleLabel, roleOf } from '../../../../utils/roles'
 
 export default defineEventHandler(async (event) => {
   // A supervisor edits their own team's accounts, other than Super Admins; a
@@ -19,14 +19,14 @@ export default defineEventHandler(async (event) => {
   if (role !== undefined && !isRole(role)) {
     throw createError({ statusCode: 400, message: 'Unknown role' })
   }
-  // Super Admin and Site Manager are given, and taken away, by a Super Admin only.
+  // A role is given, and taken away, only by someone who may give it (canGiveRole).
   if (role !== undefined && !actor.is_super_admin) {
     const current = roleOf((await query('SELECT * FROM user_profiles WHERE id = $1', [id])).rows[0])
-    if (role !== current && SUPER_ADMIN_ASSIGNED_ROLES.includes(role)) {
-      throw createError({ statusCode: 403, message: `Only a Super Admin can make someone a ${roleLabel(role)}` })
+    if (role !== current && !canGiveRole(actor, role)) {
+      throw createError({ statusCode: 403, message: `Only ${giversOf(role)} can make someone a ${roleLabel(role)}` })
     }
-    if (role !== current && current && SUPER_ADMIN_ASSIGNED_ROLES.includes(current)) {
-      throw createError({ statusCode: 403, message: `Only a Super Admin can change a ${roleLabel(current)}'s role` })
+    if (role !== current && current && !canGiveRole(actor, current)) {
+      throw createError({ statusCode: 403, message: `Only ${giversOf(current)} can change a ${roleLabel(current)}'s role` })
     }
   }
   if (team_id != null && !actor.is_super_admin && team_id !== actor.team_id) {

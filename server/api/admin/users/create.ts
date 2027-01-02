@@ -1,7 +1,7 @@
 import { assertNewPassword, hashPassword } from '../../../utils/password'
 import { query, transaction } from '../../../utils/db'
 import { requireSupervisor, getWriteTeamId } from '../../../utils/authorize'
-import { flagsForRole, isRole, roleLabel, ROLES, SUPER_ADMIN_ASSIGNED_ROLES } from '../../../../utils/roles'
+import { canGiveRole, flagsForRole, giversOf, isRole, roleLabel, ROLES } from '../../../../utils/roles'
 import { canHoldExtraTeams, readViewAccess, setExtraTeams, setViewAccess } from '../../../utils/teamMembership'
 import { logAccountSaved, logTeamAccessChanges, logViewAccessChanges } from '../../../utils/auditLog'
 
@@ -10,8 +10,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 405, message: 'Method not allowed' })
   }
 
-  // A supervisor adds accounts to their own team (never a Super Admin); a super
-  // admin, to any team.
+  // A supervisor or Site Manager adds accounts to their own team, with the roles they may
+  // give (canGiveRole); a super admin, any role on any team.
   const actor = requireSupervisor(event)
 
   const body = await readBody(event)
@@ -33,8 +33,8 @@ export default defineEventHandler(async (event) => {
   if (!isRole(role)) {
     throw createError({ statusCode: 400, message: `A role is required (${ROLES.map((r) => r.label).join(', ')})` })
   }
-  if (SUPER_ADMIN_ASSIGNED_ROLES.includes(role) && !actor.is_super_admin) {
-    throw createError({ statusCode: 403, message: `Only a Super Admin can create a ${roleLabel(role)} account` })
+  if (!canGiveRole(actor, role)) {
+    throw createError({ statusCode: 403, message: `Only ${giversOf(role)} can create a ${roleLabel(role)} account` })
   }
   const flags = flagsForRole(role)
 

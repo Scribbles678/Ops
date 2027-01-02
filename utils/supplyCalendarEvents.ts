@@ -121,6 +121,8 @@ export function receivedEvent(d: Delivery, link?: [string, string]): CalEvent {
 export interface CalendarCount {
   id: string; due_date: string; on_time_until: string; count_date: string; started_at: string; started_by_name: string | null
   finished_at: string | null; finished_on: string | null; finished_by_name: string | null; late_reason: string | null
+  /** Its week ended with supplies never counted. */
+  ended: boolean
   lines: number; counted: number; below_min: number; over_max: number; late_lines: number
 }
 export interface CalendarMonth {
@@ -142,16 +144,17 @@ function countEvent(k: CalendarCount, today: string): CalEvent {
     ['Due', dayLabel(k.due_date)],
     ['Counted', `${k.counted} of ${k.lines}${k.late_lines ? `, ${k.late_lines} late` : ''}`],
     ['Found', `${k.below_min} below min, ${k.over_max} over max`],
-    [k.finished_at ? 'Finished' : 'Started', k.finished_at ? `${dayLabel(k.finished_on!)}${byline(k.finished_by_name)}` : `${dayLabel(k.count_date)}${byline(k.started_by_name)}`],
+    [k.finished_on ? 'Finished' : 'Started', k.finished_on ? `${dayLabel(k.finished_on)}${byline(k.finished_by_name)}` : `${dayLabel(k.count_date)}${byline(k.started_by_name)}`],
   ]
   const base = { key: `count-${k.id}`, dialogTitle: `Weekly count due ${dayLabel(k.due_date)}`, facts, lines: [], link: ['Open this count', `/supplies?tab=count&count=${k.id}`] as [string, string] }
-  if (!k.finished_at) {
+  if (k.ended) return { ...base, date: k.due_date, tone: 'late', icon: 'warn', title: `Count: ${k.counted} of ${k.lines}`, detail: '', status: 'Not finished', statusCls: 'text-orange-800' }
+  if (!k.finished_on) {
     const late = today > k.on_time_until
     return { ...base, date: k.due_date, tone: late ? 'late' : 'due_count', icon: 'clock', title: `Count: ${k.counted} of ${k.lines}`, detail: '', status: late ? 'Under way, past its due day' : 'Under way', statusCls: late ? 'text-orange-800' : 'text-blue-800' }
   }
-  const late = k.finished_on! > k.on_time_until ? daysBetween(k.on_time_until, k.finished_on!) : 0
+  const late = k.finished_on > k.on_time_until ? daysBetween(k.on_time_until, k.finished_on) : 0
   return {
-    ...base, date: k.finished_on!, tone: late ? 'late' : 'done', icon: late ? 'clock' : 'check', title: late ? 'Count done late' : '✓ Count done', detail: '',
+    ...base, date: k.finished_on, tone: late ? 'late' : 'done', icon: late ? 'clock' : 'check', title: late ? 'Count done late' : '✓ Count done', detail: '',
     status: late ? `${countText(late, 'day')} late` : 'On time', statusCls: late ? 'text-orange-800' : 'text-green-800',
     note: k.late_reason ? ['Reason given:', k.late_reason] : undefined,
   }

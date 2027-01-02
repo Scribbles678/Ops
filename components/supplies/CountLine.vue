@@ -1,39 +1,32 @@
 <!--
-  One supply on the weekly count: its name, what to expect, and a box to type the count
-  in. One layout at every width, with the box always on screen: it's filled in standing in
-  an aisle. A number far from expected is taken like any other; nobody is asked why.
+  One supply on the weekly count: its name and a box to type the count in, nothing to compare
+  it with (Michael, Jan 2027). One layout at every width, with the box always on screen: it's
+  filled in standing in an aisle. Low is the one thing said back, as it has to be ordered.
 -->
 <template>
   <li class="px-4 py-3">
-    <div class="flex items-center gap-2 sm:gap-3">
+    <div class="flex items-center gap-3">
       <div class="min-w-0 flex-1">
         <p class="break-words text-[15px] font-medium leading-5 text-gray-900">{{ line.supply_name }}</p>
-        <p class="text-[13px] leading-[18px] text-gray-600">
-          <template v-if="line.expected_qty != null">Expected {{ qtyText(expected) }} {{ line.uom }}<template v-if="difference"> ({{ difference > 0 ? '+' : '−' }}{{ qtyText(Math.abs(difference)) }})</template></template><template v-else>First count, in {{ line.uom }}</template>
-          · min {{ qtyText(line.min_qty) }}
-          <template v-if="line.counted_qty != null">
-            <span v-if="late" class="font-medium text-orange-800"> · Late</span>
-            <span v-if="line.counted_qty <= line.min_qty" class="font-medium text-orange-800"> · Low</span>
-            <span v-else-if="line.counted_qty > line.max_qty" class="text-gray-800"> · Over max</span>
-          </template>
-        </p>
-        <p v-if="line.to_order_qty" class="text-[13px] leading-[18px]"><NuxtLink :to="{ query: { tab: 'orders', view: 'to-order' } }" class="font-medium text-blue-700 hover:underline">To order: {{ orderQtyText(line.to_order_qty, line) }}</NuxtLink></p>
+        <p v-if="showVendor" class="break-words text-[13px] leading-[18px] text-gray-600">{{ line.vendor_name }}</p>
+        <p v-if="line.counted_qty != null && line.counted_qty <= line.min_qty" class="text-[13px] font-medium leading-[18px] text-orange-800">Low<template v-if="line.to_order_qty">, {{ orderQtyText(line.to_order_qty, line) }} to order</template></p>
+        <button v-if="line.case_pack && !viewOnly" type="button" class="link -my-1 min-h-[32px] text-[13px]" :aria-expanded="packing" :aria-label="`Count ${line.supply_name} in cases`" @click="togglePacks">Count in cases</button>
       </div>
       <p v-if="viewOnly" class="shrink-0 text-right text-[15px] tabular-nums" :class="line.counted_qty == null ? 'text-gray-600' : 'font-medium text-gray-900'">
         <template v-if="line.counted_qty == null">Not counted yet</template><template v-else>{{ qtyText(line.counted_qty) }} <span class="text-[13px] font-normal text-gray-600">{{ line.uom }}</span></template>
       </p>
       <template v-else>
-      <button v-if="line.case_pack" type="button" class="btn-line shrink-0 !px-3" :aria-expanded="packing" :aria-label="`Count ${line.supply_name} in cases`" @click="togglePacks">Cases</button>
-      <UiNumberBox
-        :id="`count-${line.id}`"
-        class="shrink-0"
-        data-count-box
-        :boxes="counts"
-        :box-key="line.id"
-        :label="`Counted, ${line.supply_name}`"
-        :before="askFirst"
-        @enter="emit('next')"
-      />
+        <UiNumberBox
+          :id="`count-${line.supply_id}`"
+          class="shrink-0"
+          data-count-box
+          :boxes="counts"
+          :box-key="boxKey"
+          :label="`Counted, ${line.supply_name}, in ${line.uom}`"
+          :before="askFirst"
+          @enter="emit('next')"
+        />
+        <span class="w-10 shrink-0 break-words text-[13px] text-gray-600" aria-hidden="true">{{ line.uom }}</span>
       </template>
     </div>
 
@@ -71,17 +64,16 @@ import { qtyText } from '~/utils/supplyStatus'
 const props = defineProps<{
   line: SupplyCountLine
   today: string
-  onTimeUntil: string
   counts: ReturnType<typeof useBoxSave<number | null>>
+  /** This supply's box in `counts`. */
+  boxKey: string
+  /** Found among every vendor's: say whose it is. */
+  showVendor?: boolean
 }>()
 /** next: Enter was pressed; the sheet moves to the next box. asking: a question about this line is open (or answered). */
 const emit = defineEmits<{ next: []; asking: [open: boolean] }>()
 
 const { viewOnly } = useAuth()
-const late = computed(() => !!props.line.first_counted_on && props.line.first_counted_on > props.onTimeUntil)
-/** Whole units: the estimate has fractions, and nobody can count a quarter of a printhead. */
-const expected = computed(() => Math.round(props.line.expected_qty ?? 0))
-const difference = computed(() => (props.line.counted_qty == null || props.line.expected_qty == null ? 0 : Math.round(props.line.counted_qty - expected.value)))
 
 // ---- Changed on a later day, or after a delivery: when is the new number true for? -----------
 const asking = ref<{ value: number | null } | null>(null)
@@ -93,11 +85,11 @@ const askFirst = (value: number | null) => {
   return true
 }
 const answer = (recount: boolean) => {
-  props.counts.commit(props.line.id, { recount })
+  props.counts.commit(props.boxKey, { recount })
   asking.value = null
 }
 const cancelAsk = () => {
-  props.counts.undo(props.line.id)
+  props.counts.undo(props.boxKey)
   asking.value = null
 }
 
@@ -121,10 +113,10 @@ const packsValue = computed(() => {
 const usePacks = () => {
   const value = packsValue.value
   if (value == null) return
-  props.counts.setDraft(props.line.id, value)
+  props.counts.setDraft(props.boxKey, value)
   packing.value = false
   if (askFirst(value)) return
-  props.counts.commit(props.line.id)
+  props.counts.commit(props.boxKey)
   emit('next')
 }
 </script>
