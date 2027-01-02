@@ -590,6 +590,10 @@ removed in Sep 2026 (the overview has its own line in the side menu).
 **Week Availability strip** reads `/api/pto/availability`, which runs the same
 `ptoHours` / `ptoUsage` helpers as approval. If the strip and the approval decision
 ever disagree again, that is the signal something bypassed the shared module.
+The week it shows follows the date picked: a new date, pressed or typed, always brings its own
+week, and ← → only look at other weeks. A day picked in the week on screen loads nothing, and only
+the newest load's answer is shown, so a slow older one can't put another week's days under the label
+(`requestFormWeek` in `scripts/check-flows.mjs`).
 
 **Builder integration:** the builder reads `/api/pto/[date]` (`pto_days` only, not
 pending requests), so only approved PTO affects schedule generation. The engine's

@@ -1082,7 +1082,52 @@ const displayBoard = async () => {
   await leads.close()
 }
 
-const flows = [newSchedulePage, displayBoard, settingsSplit, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, minsThatAreTooLow, addedEarly, uploadTheErrorLog, noteStaysWithThePerson]
+/** The week on the request form: its dates, its boxes and the day picked always agree, however late an answer comes. The hours are made up here. */
+const requestFormWeek = async () => {
+  const { page, context } = await signIn(null, 'lead@mock.dc.example.com')
+  const plus = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  const words = (iso, more = {}) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC', ...more })
+  // The first answer asked for after each press comes last, which is when an older one could win.
+  let asked = 0
+  await page.route('**/api/pto/availability?*', async (route) => {
+    const q = new URL(route.request().url()).searchParams
+    const wait = Math.max(50, 700 - 300 * asked++)
+    const days = Array.from({ length: 7 }, (_, i) => ({ date: plus(q.get('date_from'), i), cap: 8, used: 0, remaining: q.get('employee_id') ? 4 : 8, open: i < 5, eligible: i < 5 }))
+    await new Promise((r) => setTimeout(r, wait))
+    await route.fulfill({ json: { days, openWeekendDays: [] } }).catch(() => {})
+  })
+  await page.route('**/api/employees?*', (route) => route.fulfill({ json: [{ id: 'ann', first_name: 'Ann', last_name: 'Able', is_active: true }] }))
+  await page.goto(`${BASE}/pto-calendar`, { waitUntil: 'networkidle', timeout: 60000 })
+  await page.getByRole('button', { name: 'New request' }).click()
+  const form = page.locator('#request-form'), boxes = form.locator('button[aria-pressed]'), date = form.locator('#request-date')
+  await boxes.first().waitFor()
+  await settle(page)
+  const first = await date.inputValue()
+  const monday = plus(first, -((new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7))
+  const next = form.getByRole('button', { name: 'Next week' }), back = form.getByRole('button', { name: 'Previous week' })
+  /** Do this, wait for every answer, then compare what's on the form with the week and the day it should show. */
+  const then = async (what, act, week, picked, loads, left = '8h left') => {
+    asked = 0
+    await act()
+    await settle(page, 1200)
+    const shown = { label: await form.getByText(/^\w+ \d+ to \w+ \d+$/).innerText(), boxes: (await boxes.evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).join('; '), pressed: (await form.locator('button[aria-pressed=true]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).join('; '), date: await date.inputValue() }
+    const box = (iso) => `${words(iso, { weekday: 'short' })}: ${left}`
+    const right = shown.label === `${words(week)} to ${words(plus(week, 6))}` && shown.boxes === [0, 1, 2, 3, 4].map((i) => box(plus(week, i))).join('; ')
+      && shown.date === picked && shown.pressed === (picked >= week && picked <= plus(week, 4) ? box(picked) : '')
+    say(`request form: ${what}`, right && asked <= loads, right ? `asked ${asked} times` : JSON.stringify(shown))
+  }
+  const week = (n) => plus(monday, 7 * n), pick = (i) => () => boxes.nth(i).click()
+  await then('→ shows the next week', () => next.click(), week(1), first, 1)
+  await then('a day picked there is the day shown', pick(2), week(1), plus(week(1), 2), 0)
+  await then('← goes back a week', () => back.click(), week(0), plus(week(1), 2), 1)
+  await then('a day picked there is the day shown too', pick(4), week(0), plus(week(0), 4), 0)
+  await then('→ pressed twice, fast, shows the second week', async () => { await next.click(); await next.click() }, week(2), plus(week(0), 4), 2)
+  await then('a date typed brings its own week', () => date.fill(plus(week(4), 1)), week(4), plus(week(4), 1), 1)
+  await then('→, then another person: that week, with their hours', async () => { await next.click(); await form.locator('#request-person').selectOption({ index: 1 }) }, week(5), plus(week(4), 1), 2, '4h left')
+  await context.close()
+}
+
+const flows = [newSchedulePage, displayBoard, requestFormWeek, settingsSplit, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, minsThatAreTooLow, addedEarly, uploadTheErrorLog, noteStaysWithThePerson]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {
