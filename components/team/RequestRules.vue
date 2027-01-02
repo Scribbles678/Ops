@@ -1,4 +1,4 @@
-<!-- Settings › Request rules: the limits requests are answered by, and the blocked dates. Team Leads see them; Supervisors and up change them. -->
+<!-- Team Setup › Request rules: the limits requests are answered by, and the blocked dates. Team Leads see them; Supervisors and up change them. -->
 <template>
   <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
     <!-- ===== Request rules ===== -->
@@ -224,7 +224,7 @@ const HOURS_HELP = [
   'Counted: approved requests, time off added on the Schedule page, and call-ins. Each at the paid hours it takes.',
   '0 means no time off that day.',
   'Saturday and Sunday count only when Open is ticked. A closed day is skipped in a longer request, and refused on its own.',
-  'With leave of absence ticked, each day somebody is on leave takes their shift hours, like a full day off. Leaves are set in Team Setup.',
+  'With leave of absence ticked, each day somebody is on leave takes their shift hours, like a full day off. Leaves are set under Employees.',
 ]
 const PST_HELP = [
   'Without these ticks it follows the same rules as other time off.',
@@ -380,7 +380,7 @@ const undo = () => {
   saveError.value = ''
 }
 
-// Unsaved edits count as unsaved work for the page's leave guard (pages/settings.vue).
+// Unsaved edits count as unsaved work for the page's leave guard (pages/details.vue).
 const LEAVE_KEY = 'form:request-rules'
 watch(dirty, (d) => { if (!saving.value) registry.mark(LEAVE_KEY, d ? 'failed' : null) })
 onBeforeUnmount(() => registry.mark(LEAVE_KEY, null))

@@ -36,7 +36,7 @@ export default defineEventHandler(async (event): Promise<SiteMetricsPage> => {
   if (!siteId) {
     throw createError({
       statusCode: 403,
-      message: "This team isn't part of a site yet, so it has no site-wide data (supplies, Site Metrics) to show. A Super Admin sets the site in Settings → Teams.",
+      message: "This team isn't part of a site yet, so it has no site-wide data (supplies, Site Metrics) to show. A Super Admin sets the site in Users → Teams.",
     })
   }
   const teamId = asked(team, 'team')

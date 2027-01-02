@@ -3,7 +3,7 @@ import { requireSupervisor, getTeamFilter, readsAllTeams } from '../../../utils/
 import { extraTeamsByUser, viewAccessByUser } from '../../../utils/teamMembership'
 
 /**
- * Settings → Users. A Super Admin: every account. A supervisor: the accounts that
+ * Users. A Super Admin: every account. A supervisor: the accounts that
  * work in the team they're in — its own, plus anyone given it as an extra team
  * (migration 027) or View only access to it (047). Each row carries `extra_teams` for the
  * badges and `view_access`, what a View only account may open.

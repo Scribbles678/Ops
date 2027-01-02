@@ -6,7 +6,7 @@ import { checkTeamName } from '../../utils/teamName'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * Rename a team, change its time zone, or put it in a site (Settings → Teams). Sends
+ * Rename a team, change its time zone, or put it in a site (Users → Teams). Sends
  * only what changes. `site_id: null` takes the team out of its site, so a missing key
  * and a null mean different things here — hence `setSite`.
  */

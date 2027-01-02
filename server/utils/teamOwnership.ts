@@ -88,7 +88,7 @@ export async function assertScheduleRowsOnTeam(
 }
 
 /**
- * User accounts (Settings → Users). A super admin manages every account. A
+ * User accounts (the Users page). A super admin manages every account. A
  * supervisor manages their own site's: the accounts that work in the team they're
  * in, other than super admins — so each site runs its own people without reaching
  * another site's accounts or the install's administrators. Another team's account

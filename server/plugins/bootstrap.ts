@@ -250,7 +250,7 @@ async function maybeSeedFirstAdmin(client: any): Promise<void> {
       '[bootstrap]   ⚠ USING DEFAULT CREDENTIALS ⚠\n' +
         `            Email:    ${email}\n` +
         `            Password: ${password}\n` +
-        '            Log in, then go to Settings → Change Password to replace them immediately.'
+        '            Log in, then go to My account to replace them immediately.'
     )
   }
 }

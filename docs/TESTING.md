@@ -11,7 +11,7 @@ database, Supplies' rules, everyday saves, attendance, who can read what, who ma
 someone which role (`tests/access.test.mjs`), who may go over the time-off limits and the Staffing Outlook's gaps,
 shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, and every
 screen at eight widths, then the Supplies jobs a mistake would hurt most in a browser
-(`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
+(`scripts/check-flows.mjs`; since Jan 2, 2027 also that old Settings links open the right page and an unsaved rule survives a change of tab; since Dec 28, 2026 also that each number on the Overview opens a tab
 that agrees with it, and that the stock battery's color is what's on site, orders or not; since Jan 2027 that a lead time changed on a supply's page is its vendor's other supplies' too, and that
 the last number of the week's count, found by name, finishes it and shows what to order, and that an order goes with the delivery date typed and warns when it's after the first supply runs out). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
@@ -351,7 +351,7 @@ a collision is exactly what would break a cross-team build.
 Any change touching `team_id`, `getTeamFilter`, `getWriteTeamId` or the builder
 should confirm:
 
-1. A super admin sees only their **current** team's data (switch in Settings).
+1. A super admin sees only their **current** team's data (switch in the side menu).
 2. A team's admin sees only that team's data and cannot change team.
 3. A build writes only rows whose employee, job function and `team_id` all belong
    to one team:
@@ -380,7 +380,7 @@ Any change to a **write** endpoint, the roles, or account management should also
    (`server/utils/teamOwnership.ts`).
 5. The kiosk gets 403 on everything except the board's reads, submitting a request
    and the UPI lookup, and the employee list it reads has no `upi`.
-6. `siteb.admin` (a Supervisor) sees only Site B's accounts in Settings → Users, and
+6. `siteb.admin` (a Supervisor) sees only Site B's accounts on the Users page, and
    is refused when creating a Super Admin, a Site Manager or a Supervisor, making someone
    one, or changing a Supervisor's role, and when adding an account to Default Team, or
    editing or resetting an account on another team or a Super Admin's. Nobody can

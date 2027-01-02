@@ -40,17 +40,20 @@ scheduling-app-v2/
 │   │                          #   into Team Setup, Sep 2026; kept so bookmarks work)
 │   ├── details.vue            # "Team Setup" (renamed from Details, Sep 2026). Tabs, each
 │   │                          #   addressable as ?tab=: employees | training-matrix |
-│   │                          #   job-functions | shifts | target-hours. Jobs, Shifts and Daily
-│   │                          #   hours goal are inline; Employees and Training Matrix are in
+│   │                          #   job-functions | shifts | target-hours | request-rules. Jobs, Shifts and Daily
+│   │                          #   hours goal are inline; Employees, Training Matrix and Request rules are in
 │   │                          #   components/team/
 │   ├── display.vue            # Read-only wall/iPad board, auto-refresh every 2 min.
 │   │                          #   Sized for DISTANCE reading, not a desktop dashboard.
 │   │                          #   Chip text colour comes from measured WCAG contrast
 │   │                          #   (getTextColor) - see the note under Display Board.
-│   ├── settings.vue           # Settings — only the tab shell (Oct 2026), ?tab=account |
-│   │                          #   rules | users | teams; tabs by role. The tabs are in
-│   │                          #   components/settings/. One user list and team list,
-│   │                          #   loaded once and shared by the Users and Teams tabs
+│   ├── account.vue            # My account: your details, role and password. Everyone; opened
+│   │                          #   from your name at the bottom of the side menu
+│   ├── users.vue              # Users: the accounts (Supervisors and up). A Super Admin also has
+│   │                          #   the teams and sites, ?tab=teams. One user list and team list,
+│   │                          #   loaded once and shared by both tabs (components/users/)
+│   ├── settings.vue           # Only leads on, for old links: Settings was split in Jan 2027
+│   │                          #   (?tab=rules → Team Setup, users / teams → /users, else /account)
 │   ├── pto-calendar.vue       # PTO calendar (week/month views) + request approval workflow
 │   ├── schedule/[date].vue    # View/Edit Schedule: one day's grid, hours by job, time off, swaps.
 │   │                          #   View only accounts get the same page with nothing to press
@@ -75,7 +78,7 @@ scheduling-app-v2/
 │   └── admin/
 │       └── business-rules.vue # Only leads to Create Schedule's Targets tab, for old links
 │                              # NOTE: users.vue and cleanup.vue were DELETED. User
-│                              #   management is Settings → Users (components/settings/
+│                              #   management is the Users page (components/users/
 │                              #   UsersTab.vue); the Database Cleanup feature was
 │                              #   removed (migration 014).
 ├── plugins/
@@ -91,19 +94,18 @@ scheduling-app-v2/
 │   ├── SignInCard.vue         # The frame of the sign-in and password pages
 │   ├── create-schedule/       # Create Schedule's pieces: DayPreview + DayBars (the day before it's
 │   │                          #   saved), DayFacts, TargetsTab, RequiredTab + RequiredForm
-│   ├── settings/              # The Settings tabs (pages/settings.vue is the shell):
-│   │   ├── AccountTab.vue     #   My account — details, password
+│   ├── account/RoleHelp.vue   # the ⓘ beside your own role on My account (utils/roleHelp.ts)
+│   ├── users/                 # The Users page (pages/users.vue)
+│   │   ├── UsersTab.vue       #   accounts: search, team filter, last signed in
 │   │   ├── ExtraTeamsField.vue #  "More teams" in Add / Edit user (Super Admin only)
 │   │   ├── ViewAccessField.vue #  View only: site, team and a tick per page, in the same windows
-│   │   ├── RoleCompare.vue    #   the ⓘ beside Users' title: every role side by side
-│   │   ├── RoleHelp.vue       #   the ⓘ beside your own role on My account (utils/roleHelp.ts)
-│   │   ├── RequestRulesTab.vue #  Request rules (one Save, all or nothing; leaving with
-│   │   │                      #   unsaved edits asks) + blocked dates (upcoming first)
-│   │   ├── UsersTab.vue       #   accounts: search, team filter, last signed in
+│   │   ├── RoleCompare.vue    #   the ⓘ beside the list's title: every role side by side
 │   │   ├── TeamsTab.vue       #   create, rename, site, time zone, delete (empty teams only)
 │   │   └── SitesSection.vue   #   sites (Oct 2026): add, rename, delete (no teams only);
 │   │                          #   mounted at the top of TeamsTab
 │   ├── team/
+│   │   ├── RequestRules.vue          # Request rules tab of Team Setup (one Save, all or nothing;
+│   │   │                             #   leaving with unsaved edits asks) + blocked dates
 │   │   ├── TrainingMatrix.vue        # Training Matrix tab of Team Setup: per job and hour, how
 │   │   │                             #   many trained people are on shift (regular shifts, no
 │   │   │                             #   date), against the trained goal
@@ -298,7 +300,7 @@ scheduling-app-v2/
 │   │                          #   it opens and closes, in milliseconds (MENU_MS)
 │   ├── roleHelp.ts            # What each role can do, in words, for the ⓘ beside a role
 │   ├── requestRuleSettings.ts # SINGLE SOURCE for the Request Rules a team can set: which
-│   │                          #   keys, what each accepts, the defaults. The Settings form
+│   │                          #   keys, what each accepts, the defaults. The Request rules form
 │   │                          #   checks boxes with it and POST /api/team-settings refuses
 │   │                          #   with it; requestRules.ts + ptoCapForDate read the defaults
 │   ├── localDate.ts           # SINGLE SOURCE for "today" as YYYY-MM-DD (local / named TZ).
@@ -394,7 +396,7 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 
 | Table | Purpose |
 |-------|---------|
-| **teams** | Multi-tenant root. name (unique), **timezone** (IANA name, default `America/Chicago`; migration 025) — the site's clock for "today": request notice and past dates, availability, the display board, the swap-date trigger. **site_id** (migration 029, nullable, `ON DELETE RESTRICT`) — the site it belongs to, set by a Super Admin in Settings → Teams. **target_headcount** (038, NULL = none) — for Site Metrics, set by a Super Admin there. |
+| **teams** | Multi-tenant root. name (unique), **timezone** (IANA name, default `America/Chicago`; migration 025) — the site's clock for "today": request notice and past dates, availability, the display board, the swap-date trigger. **site_id** (migration 029, nullable, `ON DELETE RESTRICT`) — the site it belongs to, set by a Super Admin in Users → Teams. **target_headcount** (038, NULL = none) — for Site Metrics, set by a Super Admin there. |
 | **sites** | name (unique ignoring case). Groups the teams in one building; site-wide data (Supplies Management, [SUPPLIES.md](./SUPPLIES.md)) belongs to the site. Migration 029; starts empty. Supplies settings on the row: `supply_options_seeded` (033), `supply_count_weekday` (0 = Sunday; default 1, Monday) and `supply_count_day_from` (the first due date on the current day, NULL = always) (034), `supply_work_days` (smallint[], default `{1,2,3,4,5}` — the days supplies are used; 039). Site Metrics settings (038): `attrition_counts` (`employees` default / `contractors` / `both`), `goal_unplanned_pct`, `goal_attrition_pct` (NULL = no goal), and `attrition_over` (048) — [SITE-METRICS.md](./SITE-METRICS.md) |
 | **supply_vendors** | site_id, name (unique per site ignoring case), lead_time_days, contact_name / phone / email, website, account_number, notes (≤ 1,000), order_method (How to order, ≤ 60, NULL = not set; one of the site's `order_method` options — 041), is_active, created_by. Migration 031 |
 | **supplies** | site_id, vendor_id (same-site composite FK), name (unique per site), description, vendor / SAP part numbers, category, uom, min_qty ≤ max_qty, daily_usage (NULL = not known), moq (in the selling unit), case_pack (UofM per case), pallet_cases (cases per pallet, 042), order_unit (`uom` default = its own UofM, or a unit on the site's UofM list — what the vendor sells it by, 042) and order_unit_size (UofM per selling unit, required unless `uom`, 042), price (per UofM), is_active, created_by. Quantities `numeric(12,2)`, price `numeric(12,4)` — read with `::float8` (`server/utils/supplies.ts`), since pg returns numeric as text. Migration 031 |
@@ -456,7 +458,7 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 1. User logs in via `/login` → POST `/api/auth/login` → bcrypt verify (an unknown email is compared against a real dummy hash, so both take the same time) → `last_login` updated → JWT set as HttpOnly cookie by `setSessionCookie()` (`sameSite=strict`; `secure` exactly when the request arrived over HTTPS, directly or per `X-Forwarded-Proto`). The client then calls `/api/auth/me` to confirm the browser kept the cookie before treating it as a sign-in. Lifetime: **8 h idle** normally, **30 d** for display/kiosk accounts. The `/display` page also POSTs `/api/auth/refresh` on every data refresh; it reloads + re-checks the date on visibility/focus regain (wake from sleep) and rolls over at midnight.
 2. Every `/api` request → `server/middleware/auth.ts` reads the cookie → verifies the JWT → **loads the account from `user_profiles`** (team, role flags, `is_active`) → populates `event.context.user`, or leaves it empty for a deleted/inactive account. A token older than 10 minutes is re-issued on use (sliding session). **A token issued before `password_changed_at` is refused** (migration 026), so a password reset — or the person changing it — signs them out on every other device, the wall kiosk included; their own change re-issues this browser's cookie. Until Oct 2026 a reset left every existing session signed in. Until Sep 2026 the claims came from the token: a deactivated or moved account kept its old access for up to 8 hours, and a kiosk forever. The cookie used to be `secure` whenever `NODE_ENV` was production — always, in a build — so a site on plain `http://` "signed in" and then got 401 on everything.
    - **Any 401 in the browser** → `plugins/session.client.ts` raises `components/SessionEndedModal.vue` ("Your session ended — sign in again") over the current page. The same person signing back in keeps the page (unsaved edits too); a different person or team reloads it. On `/display` only the kiosk account (or whoever was signed in) is accepted. Sign-in, sign-out and a team switch are broadcast to the browser's other tabs, which reload if the person or team changed. Signing back in over a page carries on in the team that page showed (if the account still works there).
-3. Client middleware (`middleware/auth.global.ts`) redirects unauthenticated users to `/login`. **Display-only (kiosk) users are redirected to `/display` on login and locked there** — the middleware bounces them back to `/display` from any other route. **A Supplies Coordinator is kept on `/supplies`** the same way (Settings excepted), `/display` included — the middleware loads the account on `/display` for that, since the board is a public route.
+3. Client middleware (`middleware/auth.global.ts`) redirects unauthenticated users to `/login`. **Display-only (kiosk) users are redirected to `/display` on login and locked there** — the middleware bounces them back to `/display` from any other route. **A Supplies Coordinator is kept on `/supplies`** the same way (My account excepted), `/display` included — the middleware loads the account on `/display` for that, since the board is a public route.
 4. Public routes: `/login`, `/display`, `/reset-password`
 
 The login endpoint always runs a bcrypt comparison (against a dummy hash when the email is unknown) so response timing doesn't leak whether an account exists.
@@ -469,12 +471,12 @@ The signed token carries: `id`, `email`, `username`, `full_name`, `team_id`, `is
 |------|-------------|
 | **Super Admin** | Everything on every team: teams (and their time zones), every team's accounts |
 | **Supervisor** | Team-scoped data + approvals + review material + Request Rules / blocked dates + **their team's accounts** (never a Super Admin's; Sep 2026) (was "Admin") |
-| **Team Lead / Coordinator** | Same as Supervisor minus changing Request Rules / blocked dates and accounts; Settings shows their own account and the Request rules **view only** (Oct 2026) |
+| **Team Lead / Coordinator** | Same as Supervisor minus changing Request Rules / blocked dates and accounts; Team Setup shows them the Request rules **view only** (Oct 2026) |
 | **Supplies Coordinator** | Supplies Management only (Oct 2026, [SUPPLIES.md](./SUPPLIES.md)); locked to `/supplies` plus My account; every team read and write refuses them |
 | **View only** | The pages ticked for them, per team (Schedule, Staffing Outlook, Supplies, Site Metrics); saves nothing — refused in `server/middleware/auth.ts` before any route runs (Dec 2026) |
 | **Kiosk** | Locked to `/display`; submits requests and looks them up by UPI |
 
-Exactly one role per account; **no role = no access** (kept on `/settings` until their supervisor or a Super Admin assigns one).
+Exactly one role per account; **no role = no access** (kept on `/account` until their supervisor or a Super Admin assigns one).
 
 See `ROLES.md` for the full permission matrix.
 
@@ -485,7 +487,7 @@ See `ROLES.md` for the full permission matrix.
 - **Site-wide reads** (Oct 2026, migration 029) use `getSiteFilter(user)`, and site-wide writes stamp `getWriteSiteId(user)` — both → the `site_id` of the session's team (`server/middleware/auth.ts` loads it with the team). Only Supplies Management is site-wide: one supply room shared by every team in the building. A team a Super Admin hasn't put in a site gets a 403 that says so, never an unfiltered read. Everything else stays team-walled; the site layer is the start of a wider site → team change, not yet applied to schedules, time off or accounts. A **Supplies Coordinator** is refused by `getTeamFilter` / `getWriteTeamId` and allowed by `getSiteFilter` — that pair is how the role is kept out of all team data. See [SUPPLIES.md](./SUPPLIES.md).
 - **Writes** use `getWriteTeamId(user)` → always the user's own `team_id`, **including super admins**. A new record is stamped with the creating user's team so the rest of that team can see it.
   - Reads and writes now agree: both use the caller's team. **Until Aug 2026 a super admin's reads spanned every team while their saves landed in one**, and the Automated Builder is where that bit — it read every team's employees, training and targets, then wrote the result into the super admin's own team, putting another site's people on this site's board. A super admin (or any account with more than one team) changes site and team in the **side menu of every page** (`components/SideMenu.vue`), one list of teams under their sites, which re-issues THIS browser's session for that team and reloads the page and the browser's other tabs. Someone with one team sees its name there with nothing to press. The account's home team is unchanged, so another device stays where it was. (Until Oct 2026 Change team rewrote `user_profiles.team_id`, which silently moved every device; before Sep 2026 a Settings page left open kept the old team's Request Rules on screen, which Save then copied into the new team.)
-  - **Accounts in more than one team (migration 027).** A Super Admin gives a Supervisor or Team Lead extra teams in Settings → Users (`user_teams`); `server/utils/teamMembership.ts` is the one rule for who may work where (home + extra teams; Super Admin every team; kiosk its home only). They work in ONE at a time: `server/middleware/auth.ts` sets `user.team_id` to the session's team and `user.home_team_id` to the home team, so every `getTeamFilter` / `getWriteTeamId` route and the 024 foreign keys apply exactly as for a one-team account. Each team's user list includes its extra-team members; such an account is changed only by a Super Admin or a supervisor of all its teams. Taking a team away signs out the sessions working in it. Never read `user_profiles.team_id` as "the caller's team". (`PUT /api/auth/me`, the old self team change, was removed: it was the tenant boundary, now the switch is.)
+  - **Accounts in more than one team (migration 027).** A Super Admin gives a Supervisor or Team Lead extra teams on the Users page (`user_teams`); `server/utils/teamMembership.ts` is the one rule for who may work where (home + extra teams; Super Admin every team; kiosk its home only). They work in ONE at a time: `server/middleware/auth.ts` sets `user.team_id` to the session's team and `user.home_team_id` to the home team, so every `getTeamFilter` / `getWriteTeamId` route and the 024 foreign keys apply exactly as for a one-team account. Each team's user list includes its extra-team members; such an account is changed only by a Super Admin or a supervisor of all its teams. Taking a team away signs out the sessions working in it. Never read `user_profiles.team_id` as "the caller's team". (`PUT /api/auth/me`, the old self team change, was removed: it was the tenant boundary, now the switch is.)
   - **Never stamp writes with `getTeamFilter`** — use `getWriteTeamId`. Both now return the caller's team, and **both throw 403 when the account has no team**: reads fail closed (a null filter would have meant "every team") and writes fail rather than stamping `team_id = NULL` and creating a fresh orphan. A team-less account can still sign in and read `/api/auth/me` and `/api/teams`, so a super admin can assign it a team — it is not locked out of the app, only out of data.
   - **Every account must have a team.** The create-user form requires one and `POST /api/admin/users/create` rejects a request without one (validating the team exists). Only a **super admin** may change an account's home team or extra teams, in user management.
   - `team-settings` and `team-blocked-dates` writes require a team and reject the request if the user has none.
@@ -544,7 +546,7 @@ One pattern, set on Team Setup in Sep 2026; new screens should follow it.
   and offering **Deactivate instead**. Inactive items stay listed, greyed, with Reactivate.
 - **Leaving** the page mid-save waits for it; leaving with a failed save asks first
   (`useLeaveGuard` in `composables/useSaveRegistry.ts`).
-- **The one form with a Save button: Settings → Request rules.** The rules are read
+- **The one form with a Save button: Team Setup → Request rules.** The rules are read
   together, so they save together — one request, all or nothing, with Undo — and
   each box is checked as it's typed (`utils/requestRuleSettings.ts`, the same rules
   the server applies). Unsaved edits register as unsaved work, so leaving asks.
@@ -661,11 +663,11 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | 021-add-team-lead-role | `user_profiles.is_team_lead` — the Team Lead / Coordinator role flag. No data change and no exclusivity CHECK on purpose: existing accounts keep their flags, so nobody is locked out on deploy; the user endpoints enforce one-role-per-account from here on. |
 | 023-add-job-function-training-target | `job_functions.training_target` (integer, nullable, CHECK ≥ 0) — the Training Matrix goal: the fewest trained people wanted on shift in any hour the job is worked. Informational; the builder never reads it. NULL for every existing row, so it changes nothing on deploy. Additive; multi-team safe. |
 | 024-same-team-references | Walls the teams off in the database: `UNIQUE (id, team_id)` on employees, job_functions, shifts and preferred_assignments; 27 composite foreign keys `<table>_<column>_same_team` (ON DELETE mirrors the existing single-column keys) added NOT VALID, then validated one by one — a key the data already breaks stays NOT VALID and the boot log prints a `WARNING` naming it, nothing is rewritten; `team_id` NOT NULL where the table is clean; 10 indexes for 5–10 sites (e.g. `idx_sa_team_date`). Pre-flight query: `RANCHER-DEPLOYMENT.md` → multi-site readiness. Also: 011 and 017 now leave their CHECK alone when it's already right, instead of dropping and re-adding it on every boot. |
-| 025-team-timezone | `teams.timezone` (text, NOT NULL, default `America/Chicago`) and `validate_shift_swap_date()` judging "past" at the team's zone (falls back to the server date if the zone is unknown). Every existing team starts on Central; a Super Admin sets each in Settings → Teams. Additive; multi-team safe. |
+| 025-team-timezone | `teams.timezone` (text, NOT NULL, default `America/Chicago`) and `validate_shift_swap_date()` judging "past" at the team's zone (falls back to the server date if the zone is unknown). Every existing team starts on Central; a Super Admin sets each in Users → Teams. Additive; multi-team safe. |
 | 026-password-changed-at | `user_profiles.password_changed_at` (NULL for everyone, so nobody is signed out on deploy) — `server/middleware/auth.ts` refuses a session issued before it; and `audit_log` accepts `entity_type = 'account'` (password resets and changes, never the password). The CHECK is replaced only when it doesn't already allow `account`, like 011. Additive; multi-team safe. |
 | 027-user-teams | `user_teams (user_id, team_id)` — an account's EXTRA teams (Supervisors and Team Leads; `user_profiles.team_id` stays the home team). Starts empty, so nobody reaches another team until a Super Admin assigns one; deleting a team or an account removes its rows. Additive; multi-team safe. |
 | 028-employee-leaves | `employee_leaves` — a leave of absence per person: `start_date`, `end_date` (NULL = return date not known), optional `notes` (≤ 500), same-team composite FK to employees (ON DELETE CASCADE); `audit_log` accepts `entity_type = 'leave'` (CHECK replaced only when it doesn't already allow it, like 026). Starts empty. Read through `server/utils/leave.ts`; see PTO-AND-REQUESTS.md → Leave of absence. Additive; multi-team safe. |
-| 029-sites | `sites` (name unique ignoring case) and `teams.site_id` (nullable FK, `ON DELETE RESTRICT`, indexed). Starts empty and **backfills nothing**: a Super Admin puts teams in sites in Settings → Teams. Only Supplies Management reads it ([SUPPLIES.md](./SUPPLIES.md)). Additive; multi-team safe. |
+| 029-sites | `sites` (name unique ignoring case) and `teams.site_id` (nullable FK, `ON DELETE RESTRICT`, indexed). Starts empty and **backfills nothing**: a Super Admin puts teams in sites in Users → Teams. Only Supplies Management reads it ([SUPPLIES.md](./SUPPLIES.md)). Additive; multi-team safe. |
 | 030-supplies-coordinator-role | `user_profiles.is_supplies_coordinator` (boolean, NOT NULL DEFAULT false) — the fifth role flag. No account changes on deploy. Additive; multi-team safe. |
 | 031-supplies | `supply_vendors`, `supplies`, `supply_changes`, all keyed by `site_id` (`ON DELETE RESTRICT`, so a site with supplies data can't be deleted); case-insensitive unique names per site; CHECKs on min ≤ max and the other quantities; a supply's vendor must be at its site (composite FK, like 024). All empty; entered by hand on the Supplies page ([SUPPLIES.md](./SUPPLIES.md)). Additive; multi-team safe. |
 | 032-supply-counts-orders | The weekly count (`supply_counts`, `supply_count_lines`), orders (`supply_orders`, `supply_order_lines` with the price paid), deliveries (`supply_receipts`) and confirmed-date history (`supply_order_date_changes`), all keyed by `site_id` with same-site composite FKs (adds `UNIQUE (id, site_id)` on `supplies`). Counted / ordered supplies and vendors are `ON DELETE RESTRICT`. All empty. Additive; multi-team safe. |
@@ -702,7 +704,7 @@ The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of go
 | `NODE_ENV` | recommended | `production`. It no longer decides the cookie's `Secure` flag: that follows the request's protocol (HTTPS, or `X-Forwarded-Proto: https`) |
 | `APP_URL` | no | Base URL for password reset links, read at run time (e.g. `https://scheduling.yourcompany.com`). Before Sep 2026 only the build-time value counted, so reset emails linked to `http://localhost:3000` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | no | First-boot admin seed (only when `user_profiles` is empty) |
-| `SMTP_HOST/PORT/USER/PASS/FROM` | no | Email for "Forgot your password?" links. Without HOST, USER and PASS the page says to ask a supervisor (Settings → Users) instead of promising a link |
+| `SMTP_HOST/PORT/USER/PASS/FROM` | no | Email for "Forgot your password?" links. Without HOST, USER and PASS the page says to ask a supervisor (the Users page) instead of promising a link |
 
 ---
 

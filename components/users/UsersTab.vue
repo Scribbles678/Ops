@@ -1,10 +1,10 @@
-<!-- Settings › Users: the accounts of the team worked in now; every team's for a Super Admin. Supervisors and up. -->
+<!-- Users: the accounts of the team worked in now; every team's for a Super Admin. Supervisors and up. -->
 <template>
   <section aria-labelledby="users-title">
     <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
       <div>
         <!-- The ⓘ is here, not beside the Role heading: a phone has no headings. -->
-        <h2 id="users-title" class="flex items-center gap-1 text-base font-semibold text-gray-900">Users in {{ isSuperAdmin ? 'every team' : ownTeamName || 'your team' }} <SettingsRoleCompare /></h2>
+        <h2 id="users-title" class="flex items-center gap-1 text-base font-semibold text-gray-900">Users in {{ isSuperAdmin ? 'every team' : ownTeamName || 'your team' }} <UsersRoleCompare /></h2>
         <p v-if="state === 'ready'" class="text-[13px] text-gray-600">{{ found.length === users.length ? `${users.length} in all` : `${found.length} of ${users.length}` }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -103,13 +103,13 @@
           </select>
           <p v-if="roleDescription(createForm.role)" class="mt-1 text-[13px] text-gray-600">{{ roleDescription(createForm.role) }}</p>
         </div>
-        <SettingsExtraTeamsField
+        <UsersExtraTeamsField
           v-if="isSuperAdmin && multiTeamRole(createForm.role) && createForm.team_id"
           v-model="createForm.extra_team_ids"
           :teams="teams"
           :home-team-id="createForm.team_id"
         />
-        <SettingsViewAccessField v-if="createForm.role === 'viewer'" v-model="createForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" />
+        <UsersViewAccessField v-if="createForm.role === 'viewer'" v-model="createForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" />
         <p v-if="createError" role="alert" class="form-error">{{ createError }}</p>
       </form>
       <template #footer>
@@ -148,13 +148,13 @@
             }}
           </p>
         </div>
-        <SettingsExtraTeamsField
+        <UsersExtraTeamsField
           v-if="isSuperAdmin && multiTeamRole(editForm.role)"
           v-model="editForm.extra_team_ids"
           :teams="teams"
           :home-team-id="editForm.team_id"
         />
-        <SettingsViewAccessField v-if="editForm.role === 'viewer'" v-model="editForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" :elsewhere="seenElsewhere" />
+        <UsersViewAccessField v-if="editForm.role === 'viewer'" v-model="editForm.view_access" :teams="teams" :can-pick-team="isSuperAdmin" :elsewhere="seenElsewhere" />
         <UiCheck v-model="editForm.is_active" label="Active: can sign in" :disabled="editingSelf" />
         <p v-if="editError" role="alert" class="form-error">{{ editError }}</p>
       </form>

@@ -46,7 +46,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | Page | `min-h-screen bg-gray-50` › `mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8` | `pages/supplies/index.vue` |
 | `SideMenu` | the menu beside every page (`app.vue`), in Abbott blue (`abbott` in `tailwind.config.js`, white logo): every page the account may open; the site and team, and the one list that changes them; your account. Folded to icons, it opens over the page for a mouse or Tab, by ☰ for a finger, and the pin keeps it open from 1280 px. Its pages and its speed in milliseconds (`MENU_MS`) are in `utils/sideMenu.ts`. There is no Home page, and a page never draws its own menu | every page |
 | `UiPageHeader` | title (with a `badge`: "View only", or its `title` slot for an ⓘ), one line, Back only to the page it belongs to (a supply, to Supplies), actions (a Menu on a phone) | every page |
-| `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`). `short` is a shorter name for a phone, so they all fit | Supplies |
+| `UiTabs` | a page's sections: six at most, kept in the address (`?tab=`). `short` is a shorter name for a phone, so they all fit | Supplies |
 | `UiSegments` | views inside a tab (`?view=`), or an either/or choice | Orders |
 | `UiStatTile` | a headline number; with `action` the whole tile opens what it counts | Overview |
 | `UiBadge` | a status in a word: `good` `act` `bad` `info` `none` | Orders |
@@ -58,7 +58,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | `UiHelpButton` | the ⓘ: `title`, `how` (plain lines, or a lead with a list), and `numbers` for the sums on screen; its slot is for a window that needs more. The icon is small, its tap area is 44 px on a phone. Wording for more than one place lives in a `utils/*Help.ts` | Count, Schedule |
 | `PrintSheet` | a printed page: only its slot, letter landscape, `one-page` to shrink a near fit. Never says why someone is off | Schedule, PTO calendar |
 | `UiHolidayBadge` | a holiday on any calendar: a dark strip with its name; `short` says "Holiday" on a phone | Staffing Outlook, PTO Calendar |
-| `SettingsRoleCompare` | the ⓘ beside the page's title: every role side by side, in one table | Settings › Users |
+| `UsersRoleCompare` | the ⓘ beside the page's title: every role side by side, in one table | Users |
 | `.panel` | white box, gray border, no shadow | |
 | `.btn-main` `.btn-line` `.btn-danger` `.link` | buttons | `assets/css/main.css` |
 | `.field` `.field-label` `.form-error` | boxes, their labels, a window's error. A time box takes `step="900"`, so its clock offers quarter hours, not minutes | a shift's times |
@@ -106,7 +106,7 @@ for a price per unit; quantities `qtyText()`. A missing value is "—", never 0.
 | Site Metrics | Dec 26, 2026 |
 | Create Schedule: all three tabs and the preview | Jan 1, 2027 |
 | PTO Calendar | Jan 1, 2027 |
-| Settings: all four tabs | Jan 1, 2027 |
-| Team Setup: all five tabs | Jan 1, 2027 |
+| My account, Users (both tabs) | Jan 1, 2027 |
+| Team Setup: all six tabs | Jan 1, 2027 |
 | Display board | Jan 1, 2027 |
 | Employee Overview: all four tabs and its windows | Jan 1, 2027 |

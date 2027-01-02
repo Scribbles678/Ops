@@ -175,7 +175,7 @@ const rolloverInterval = ref<NodeJS.Timeout | null>(null)
 // Timezone-aware date helper, to avoid the UTC off-by-one
 import { getTZISODate } from '~/utils/localDate'
 
-// "Today" in the SITE's time zone (the team's, set in Settings → Teams). This was
+// "Today" in the SITE's time zone (the team's, set in Users → Teams). This was
 // hard-wired to America/Chicago, so a Pacific site's board showed tomorrow from 10pm
 // and an Eastern one yesterday until 1am. Until the kiosk's account has loaded, the
 // device's own zone is the best guess — a wall display sits at its site.

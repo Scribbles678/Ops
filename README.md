@@ -21,7 +21,7 @@ A web-based scheduling application for distribution center operations. Built wit
 - **Staff self-service** - From the kiosk, an employee types their UPI to see their own requests and whether they were approved
 - **Display Mode** - Wall-mounted iPad/TV board of today's schedule, auto-refreshing every 2 min, sized for reading at a distance
 - **Multi-Tenant Teams** - Data isolation by team enforced on every request and by same-team foreign keys in the database; an account with no team is refused all data. Each team has its own time zone, rules and weekend days. A Supervisor or Team Lead can be given extra teams and changes between them in the bar at the top of every page
-- **Sites** - A Super Admin groups teams into sites (Settings → Teams). Site-wide data — so far only Supplies Management — is shared by every team at the site
+- **Sites** - A Super Admin groups teams into sites (Users → Teams). Site-wide data — so far only Supplies Management — is shared by every team at the site
 - **Supplies Management** - Each site's operating supplies, run by a Supplies Coordinator and watched by supervisors: the **weekly count** on a phone (expected against counted, safe through lost Wi-Fi), **orders** the count builds by itself, deliveries and vendors' dates, **purchase requests**, a run-out projection and chart for every supply, monthly reports and a full change log ([docs/SUPPLIES.md](docs/SUPPLIES.md))
 - **Authentication** - JWT-based auth with HttpOnly cookies; five exclusive roles (Super Admin, Supervisor, Team Lead / Coordinator, Supplies Coordinator, Kiosk) — an account with no role can do nothing. A password change or reset signs the account out everywhere and is recorded in the change log
 
@@ -90,12 +90,14 @@ npm run dev
 | `/schedule/tomorrow` | Create Schedule: build or copy a day and see it before saving; staffing targets and required assignments are tabs (`?tab=`) |
 | `/schedule/[date]` | View/edit schedule for a specific date: by person, or by job (`?view=jobs`) |
 | `/schedule-old/[date]` | The same schedule in its old look, hidden: nothing links to it |
-| `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a goal), jobs, shifts, daily hours goal (`?tab=`) |
+| `/details` | Team Setup: employees & training (auto-saves), Training Matrix (trained people per hour vs a goal), jobs, shifts, daily hours goal, request rules (`?tab=`) |
 | `/training` | Redirects to `/details?tab=employees` |
 | `/pto-calendar` | PTO calendar (week/month) + request approval workflow |
 | `/employee-overview` | One employee's attendance, work, errors and review notes (`?employee=&period=&tab=`) |
 | `/display` | TV display mode (read-only, auto-refresh every 2 min) |
-| `/settings` | User settings, password, and team settings |
+| `/account` | My account: your details and password |
+| `/users` | Users: who can sign in, and as what (Supervisors and up); a Super Admin's teams and sites (`?tab=teams`) |
+| `/settings` | Leads old links to the three places it was split into |
 | `/admin/business-rules` | Redirects to `/schedule/tomorrow?tab=targets` |
 
 ## Project Structure

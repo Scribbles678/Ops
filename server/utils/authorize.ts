@@ -186,7 +186,7 @@ export function requireSuperAdmin(event: H3Event): AuthUser {
  * Returns team_id for filtering READ queries.
  *
  * EVERY role reads within their own team — super admins included. A super admin
- * moves between teams by changing their team in Settings, and their reads and
+ * moves between teams by changing their team in the side menu, and their reads and
  * writes move together.
  *
  * Super admins used to get null here (= no filter, see every team). That made
@@ -207,7 +207,7 @@ export function requireSuperAdmin(event: H3Event): AuthUser {
  *
  * Deliberately NOT thrown from requireAuth: /api/auth/me, logout and the teams
  * list don't call this, so a team-less super admin can still sign in and fix
- * themselves in Settings → Change Team instead of being locked out entirely.
+ * themselves in the side menu instead of being locked out entirely.
  */
 export function getTeamFilter(user: AuthUser): string {
   requireTeamRole(user)
@@ -242,7 +242,7 @@ export function readsAllTeams(user: AuthUser): boolean {
  * being orphaned with team_id = NULL.
  *
  * A super admin moves their "write target" by changing their own team
- * assignment in Settings; their reads remain unfiltered (they see all teams).
+ * assignment on the Users page; their reads remain unfiltered (they see all teams).
  *
  * Throws 403 for an account with no team, rather than stamping team_id = NULL.
  * Orphaned NULL rows are invisible to every team-scoped read and have caused
@@ -280,7 +280,7 @@ export function getSiteFilter(user: AuthUser): string {
   if (!user.site_id) {
     throw createError({
       statusCode: 403,
-      message: "This team isn't part of a site yet, so it has no site-wide data (supplies, Site Metrics) to show. A Super Admin sets the site in Settings → Teams.",
+      message: "This team isn't part of a site yet, so it has no site-wide data (supplies, Site Metrics) to show. A Super Admin sets the site in Users → Teams.",
     })
   }
   return user.site_id
@@ -297,7 +297,7 @@ export function getWriteSiteId(user: AuthUser): string {
   if (!user.team_id || !user.site_id) {
     throw createError({
       statusCode: 403,
-      message: "This team isn't part of a site yet, so nothing site-wide can be saved for it. A Super Admin sets the site in Settings → Teams.",
+      message: "This team isn't part of a site yet, so nothing site-wide can be saved for it. A Super Admin sets the site in Users → Teams.",
     })
   }
   return user.site_id

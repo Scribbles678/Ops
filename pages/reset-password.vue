@@ -6,7 +6,7 @@
     <div v-if="emailLinks === false" class="space-y-4">
       <p class="text-sm text-gray-700">
         This site can't send email. Ask your supervisor to set a new password for you
-        (Settings, Users), then sign in with it.
+        (on the Users page), then sign in with it.
       </p>
       <NuxtLink to="/login" class="btn-main w-full">Back to sign in</NuxtLink>
     </div>

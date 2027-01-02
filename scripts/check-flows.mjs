@@ -354,7 +354,7 @@ const batteryFollowsTheSetting = async () => {
 /** A supervisor makes a View only account with one page; that person gets the page, and nothing to press on it. */
 const viewOnlyFromScratch = async () => {
   const { page: boss } = await signIn(null, 'supervisor@mock.dc.example.com')
-  await boss.goto(`${BASE}/settings?tab=users`, { waitUntil: 'networkidle' })
+  await boss.goto(`${BASE}/users`, { waitUntil: 'networkidle' })
   await boss.getByRole('button', { name: 'Add user', exact: true }).click()
   const email = `look.${Date.now()}@mock.dc.example.com`
   await boss.locator('#new-user-email').fill(email)
@@ -878,7 +878,45 @@ const leadTimeFromASupply = async () => {
   say("supply: and it's the same for the vendor's other supplies", await seen(arrives('13 working days')))
 }
 
-const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog, noteStaysWithThePerson]
+/** Settings was split (Jan 2027): each part is where its people look, an old link finds it, and nobody sees more than they did. */
+const settingsSplit = async () => {
+  const at = async (page, path) => {
+    await page.goto(BASE + path, { waitUntil: 'networkidle' })
+    const u = new URL(page.url())
+    return u.pathname + u.search
+  }
+  const { page: boss } = await signIn(null, 'supervisor@mock.dc.example.com')
+  const lands = []
+  for (const old of ['/settings', '/settings?tab=account', '/settings?tab=rules', '/settings?tab=users', '/settings#user-management', '/settings?tab=teams']) lands.push(await at(boss, old))
+  say('settings: old links open the part they meant', lands.slice(0, 5).join() === '/account,/account,/details?tab=request-rules,/users,/users' && lands[5].startsWith('/users'), lands.join())
+  say('users: a supervisor has no Teams tab', await seen(boss.locator('#users-title')) && !(await boss.locator('#teams-title').count()))
+
+  // A rule half changed stays while another tab is looked at, and leaving the page asks.
+  await at(boss, '/details?tab=request-rules')
+  const swaps = boss.locator('input[type=number]:not([id^=hours-])').first()
+  await swaps.waitFor({ timeout: 8000 })
+  const typed = String(Number(await swaps.inputValue() || 0) + 3)
+  await swaps.fill(typed)
+  const tab = (name) => boss.getByRole('navigation', { name: 'Team Setup' }).getByRole('button', { name })
+  await tab(/Shifts/).click()
+  await boss.locator('#shifts-title').waitFor()
+  await tab(/Request rules/).click()
+  say('request rules: a change not saved yet is still there after looking at another tab', await swaps.inputValue() === typed)
+  let asked = ''
+  boss.on('dialog', (d) => { asked = d.message(); d.dismiss() })
+  await boss.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Users', exact: true }).click()
+  await settle(boss, 400)
+  say('request rules: leaving with it asks first', /haven't saved/.test(asked) && boss.url().includes('request-rules'), asked)
+
+  const { page: lead } = await signIn(null, 'lead@mock.dc.example.com')
+  say('request rules: a team lead sees them, locked', await at(lead, '/details?tab=request-rules') === '/details?tab=request-rules' && await seen(lead.getByText('A supervisor changes these.')) && await lead.locator('#hours-mon').isDisabled())
+  say('users: not for a team lead', /^\/schedule\//.test(await at(lead, '/users')) && !(await lead.getByRole('navigation', { name: 'Pages' }).getByText('Users', { exact: true }).count()))
+  const { page: coordinator } = await signIn(null)
+  say('my account: a supplies coordinator still has it', await at(coordinator, '/account') === '/account' && await seen(coordinator.locator('#current-password')))
+  say('users: not for a supplies coordinator', (await at(coordinator, '/users')).startsWith('/supplies'))
+}
+
+const flows = [newSchedulePage, settingsSplit, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog, noteStaysWithThePerson]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

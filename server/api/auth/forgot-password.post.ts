@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
     return {
       success: false,
       emailLinks: false,
-      message: "This site can't send email, so no reset link can be sent. Ask your supervisor to set a new password for you (Settings → Users).",
+      message: "This site can't send email, so no reset link can be sent. Ask your supervisor to set a new password for you on the Users page.",
     }
   }
 

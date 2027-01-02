@@ -2,7 +2,7 @@ import { toLocalISO } from './localDate'
 
 /**
  * The role universe — ONE place, shared by the server (authorize.ts, the user
- * endpoints) and the client (Settings page, route middleware).
+ * endpoints) and the client (the Users page, route middleware).
  *
  * Roles are stored as seven boolean flags on user_profiles, for history's sake
  * (is_team_lead arrived in migration 021, is_supplies_coordinator in 030,
@@ -15,7 +15,7 @@ import { toLocalISO } from './localDate'
  *
  * An account with no flag at all has NO role and can do nothing: every
  * team-scoped read and write is refused (see getTeamFilter / getWriteTeamId),
- * and the route middleware keeps it on the Settings page so a Super Admin can
+ * and the route middleware keeps it on My account so a Super Admin can
  * assign one.
  */
 export type Role = 'super_admin' | 'site_manager' | 'supervisor' | 'team_lead' | 'supplies_coordinator' | 'viewer' | 'kiosk'
@@ -210,7 +210,7 @@ export const viewPageAt = (path: string): ViewPage | null => {
 /**
  * Where an account lands after signing in, and for some the one place they may stay: a
  * kiosk is locked to the display board, a Supplies Coordinator to Supplies Management
- * (plus Settings, for their own account). Team Leads and above start on today's
+ * (plus My account). Team Leads and above start on today's
  * Schedule, and View only on the first page it has. middleware/auth.global.ts enforces it.
  */
 export const homePath = (u: Viewer | null | undefined): string => {
@@ -221,14 +221,14 @@ export const homePath = (u: Viewer | null | undefined): string => {
     const pages = VIEW_PAGES.filter((p) => canView(u, p.key))
     // The Staffing Outlook isn't in the menu for now (utils/sideMenu.ts): only when it's all they have.
     const first = pages.find((p) => p.key !== 'staffing_outlook') ?? pages[0]
-    return first ? viewPagePath(first.key) : '/settings'
+    return first ? viewPagePath(first.key) : '/account'
   }
-  return r ? viewPagePath('schedule') : '/settings'
+  return r ? viewPagePath('schedule') : '/account'
 }
 
 /** May this account open this page of the app? Only View only is walled page by page. */
 export const mayOpen = (u: Viewer | null | undefined, path: string): boolean => {
-  if (!isViewer(u) || path === '/settings') return true
+  if (!isViewer(u) || path === '/account') return true
   const page = viewPageAt(path)
   return !!page && canView(u, page)
 }

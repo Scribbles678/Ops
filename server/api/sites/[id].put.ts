@@ -4,7 +4,7 @@ import { checkSiteName } from '../../utils/siteName'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Rename a site (Settings → Teams). */
+/** Rename a site (Users → Teams). */
 export default defineEventHandler(async (event) => {
   requireSuperAdmin(event)
   const id = getRouterParam(event, 'id')

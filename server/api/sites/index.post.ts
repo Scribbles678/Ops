@@ -2,7 +2,7 @@ import { query } from '../../utils/db'
 import { requireSuperAdmin } from '../../utils/authorize'
 import { checkSiteName } from '../../utils/siteName'
 
-/** Create a site. Teams join it from their Site dropdown in Settings → Teams. */
+/** Create a site. Teams join it from their Site dropdown in Users → Teams. */
 export default defineEventHandler(async (event) => {
   requireSuperAdmin(event)
   const body = await readBody(event)

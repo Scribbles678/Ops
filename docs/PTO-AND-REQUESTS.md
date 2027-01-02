@@ -137,7 +137,7 @@ shows a state the app cannot produce.
 | Protected sick time skips the notice | `pst_skips_notice` (`'true'` / `'false'`) — such a request passes rule 1 | *unset = off* |
 
 **Weekends (Oct 2026).** Saturday and Sunday count only if the site works them —
-Settings → Request rules → tick **Open** above the day. A closed day has no
+Team Setup → Request rules → tick **Open** above the day. A closed day has no
 time-off limit to set, the request form skips it in a multi-day request (a two-week
 stretch becomes its ten working days), and a request for it alone is refused with
 "Saturdays aren't working days at this site" (400, nothing saved, like a duplicate).
@@ -159,7 +159,7 @@ SELECT t.name AS team,
 FROM teams t ORDER BY 1;
 ```
 
-**Where they're set, and what's accepted.** Settings → Request rules: Supervisors and
+**Where they're set, and what's accepted.** Team Setup → Request rules: Supervisors and
 up change them; Team Leads see them locked (view only). What each rule counts is behind its ⓘ. `utils/requestRuleSettings.ts` is the one list of these keys, what each
 accepts and the defaults above; the form checks each box with it and
 `POST /api/team-settings` refuses anything else, saving the whole form in one
@@ -402,7 +402,7 @@ change**, by `logChange()` in `server/utils/auditLog.ts`:
 | PTO day or call-in added / removed on the schedule page | `add` / `delete` on `pto_day`; removing a day an approved request created deletes the request: `delete` on `request`, *"… (was approved; removed on the schedule page)"* |
 | PTO day changed in the schedule page's popup | `edit` on `pto_day`, *"… (and the approved request)"* when its request was updated to match; an unchanged Save writes nothing |
 | time off replaced by a call-in | `delete` on `request` / `pto_day`, *"… (replaced by a call-in)"* |
-| a password reset (Settings → Users), the person's own change, or an emailed reset link | `edit` on `account` (migration 026), *"Reset the password for … They were signed out on every device"* — never the password. Logged under the account's team, with no employee |
+| a password reset (the Users page), the person's own change, or an emailed reset link | `edit` on `account` (migration 026), *"Reset the password for … They were signed out on every device"* — never the password. Logged under the account's team, with no employee |
 | attendance point given / removed | `add` / `delete` on `attendance_point` |
 | a wrong attendance mark removed | `delete` on `attendance_mark` |
 | performance note added / edited / deleted, error logged / removed | `add` / `edit` / `delete` on `performance_note` / `performance_error` |
@@ -415,7 +415,7 @@ blur who did what.
 **Read-only, Supervisor and above.** `GET /api/audit-log` is the only route; there
 is no update or delete. The **Change log** button at the top of the PTO
 calendar shows request changes for the team; the one on the Employee Overview shows
-every kind of change for the selected person; the one on Settings → Users shows
+every kind of change for the selected person; the one on the Users page shows
 password resets and changes on the team's accounts. All three are `components/audit/
 ChangeLogModal.vue`, paged 15 at a time with an action filter. Team Leads never
 see the button and the endpoint refuses them.
@@ -458,7 +458,7 @@ any of them can be **protected sick time** (migration 037).
   creates (`insertPtoForRequest`, the submit and the override alike). A request made
   before the day is **planned**; one made on the day or after is **unplanned**.
 - **The rules** treat it like any other time off unless the team turns on one of the two
-  switches above (Settings → Request rules → Protected sick time). Blocked dates, closed
+  switches above (Team Setup → Request rules → Protected sick time). Blocked dates, closed
   weekends and one absence at a time always apply.
 - **The schedule page's time-off popup** asks **Was this arranged ahead?** (planned /
   unplanned, `pto_days.is_unplanned`) and has a **Protected sick time** box. A day an

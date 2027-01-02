@@ -1,7 +1,7 @@
 <!--
   Change log — the read-only audit view. One component, three windows: the PTO
   calendar opens it for request changes across the team; the Employee Overview
-  opens it for every kind of change to one person; Settings → Users opens it for
+  opens it for every kind of change to one person; Users opens it for
   password resets and changes (entity 'account'). Supervisor and above only
   (the endpoint refuses anyone else).
 -->

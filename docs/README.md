@@ -52,7 +52,7 @@ all three drifted apart.
 ## Where the editors actually live
 
 This repo used to carry unused twins of its live editors — `components/details/*Tab.vue`
-beside `pages/details.vue`, `pages/admin/users.vue` beside `pages/settings.vue` — and
+beside `pages/details.vue`, `pages/admin/users.vue` beside the Settings page of the time — and
 edits landed in the dead copy more than once. Both twins are gone now (Jul and Sep
 2026). The rule survives them: **before editing a component, grep for where it is
 mounted.** Today the live homes are:
@@ -62,7 +62,9 @@ mounted.** Today the live homes are:
 | Jobs / Shifts / Daily hours goal editors | inline in `pages/details.vue` (Team Setup) |
 | Employees tab (and their training) | `components/team/EmployeesTraining.vue` |
 | Leave of absence window (Oct 2026) | `components/team/LeaveModal.vue`, opened from that tab |
-| Settings (tabs, Oct 2026) | `pages/settings.vue` is only the tab shell. My account → `components/settings/AccountTab.vue`; Request rules + blocked dates → `RequestRulesTab.vue`; users → `UsersTab.vue`; teams → `TeamsTab.vue`, with sites in `SitesSection.vue` at its top (all in `components/settings/`) |
+| Request rules + blocked dates | `components/team/RequestRules.vue`, the last tab of Team Setup |
+| My account | `pages/account.vue` |
+| Users, and a Super Admin's teams and sites (Jan 2027) | `pages/users.vue` holds the lists; accounts → `components/users/UsersTab.vue`; teams → `TeamsTab.vue`, with sites in `SitesSection.vue`. `pages/settings.vue` only leads old links on |
 | Supplies Management | `pages/supplies/index.vue` (five tabs) and `components/supplies/` — see [SUPPLIES.md](./SUPPLIES.md) |
 | Staffing Outlook (Oct 2026) | `pages/staffing-outlook.vue`, `components/staffing-outlook/` (Calendar, DayPanel); the counting → `utils/staffingGaps.ts`; its rows and words → `server/utils/staffingOutlook.ts`; the ⓘ → `utils/staffingOutlookDisplay.ts`; holidays → `server/utils/closedDays.ts` — see [STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md) |
 | Site Metrics (Oct 2026) | `pages/site-metrics.vue`; the team rows → `components/site-metrics/TeamTable.vue`, the absence chart → `AbsenceChart.vue`, settings → `SettingsModal.vue`, the ⓘ "how it's worked out" windows → `HelpButton.vue` → shared `components/ui/HelpButton.vue` (text in `utils/siteMetricsHelp.ts`) — see [SITE-METRICS.md](./SITE-METRICS.md) |

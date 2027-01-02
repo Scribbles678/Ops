@@ -157,7 +157,7 @@ tables later. The architecture is in [CONTEXT.md](./CONTEXT.md) → Multi-Tenanc
 - `sites` (id, name — unique ignoring case) and `teams.site_id` (NULL = not in a site).
   Migration 029 adds both and **backfills nothing**: which teams share a building is a
   Super Admin's call.
-- **Settings → Teams** (Super Admin): a Sites section (add, rename, delete) above the
+- **Users → Teams** (Super Admin): a Sites section (add, rename, delete) above the
   teams table, and a **Site** column on each team. A site with teams can't be deleted —
   the API names them (409) and the foreign key is `ON DELETE RESTRICT`.
 - **Scope:** Supplies routes read `getSiteFilter(user)` (`server/utils/authorize.ts`) —
@@ -204,10 +204,9 @@ How it is enforced:
   through those two helpers. Supplies routes use `getSiteFilter`, which lets the
   coordinator in.
 - `middleware/auth.global.ts` sends the coordinator to `/supplies` from every page
-  except Settings (`homePath` in `utils/roles.ts`; `/display` included). Settings shows
-  them only My account, with "← Back to Supplies".
+  except My account (`homePath` in `utils/roles.ts`; `/display` included).
 - A coordinator has one team (their home team — any team at the site), never extra
-  teams. Supervisors create coordinator accounts for their own team in Settings → Users,
+  teams. Supervisors create coordinator accounts for their own team on the Users page,
   as they do Team Leads.
 
 A Team Lead who types `/supplies` is sent to `/purchase-requests`, a kiosk to its board
@@ -511,7 +510,7 @@ completion it causes list in order. The per-supply history in the edit window
 | Page | `pages/supplies/index.vue`: the five tabs, Settings and Request a purchase in the header. In `components/supplies/`: `OverviewTab` (`MonthGrid`); `CountTab` (`CountLine`, `PastCounts`); `OrdersTab` (`ToOrder`, `OrderList`, `OrderWindow`, `NewOrderWindow`, `ReceiveWindow`, `SellingQty`, `RequestsTab`); `StockTab` (Stock, Setup, Vendors); `ReportsTab` (`LogTab`); `SettingsWindow`, `RequestFormWindow`. Shared data and types: `composables/useSupplyData.ts`; wording `utils/supplyFormat.ts` and `utils/supplyStatus.ts`; calendar entries `utils/supplyCalendarEvents.ts`. `pages/supplies/[id].vue`: one supply (`SupplyChart`). `pages/purchase-requests.vue`: Team Leads (`IncomingCalendar`) |
 | Arithmetic | `utils/supplyMath.ts` — the site's working days, annual cost, the count's due date, expected / on hand, the 10% rule, lead times, the projection, the status rules, usage the counts show, the level history, date labels, packaging (`orderUnitSize`, `orderQtyText`, `packsTotal`) and what To order suggests (`suggestOrder`) |
 | Dropdown defaults | `utils/supplyOptions.ts` — the UofM, Category and How to order lists a site starts with, and each list's label and length limit |
-| Settings | `components/settings/SitesSection.vue` (mounted by `TeamsTab.vue`), the Site column in `TeamsTab.vue` |
+| Sites | `components/users/SitesSection.vue` (mounted by `TeamsTab.vue`), the Site column in `TeamsTab.vue` |
 | Role | `utils/roles.ts` (`supplies_coordinator`, `canUseSupplies`, `homePath`), `server/utils/authorize.ts` (`requireSupplies`, `getSiteFilter`, `getWriteSiteId`, the team-helper refusal) |
 
 ---

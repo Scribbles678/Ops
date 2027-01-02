@@ -1,6 +1,6 @@
-<!-- A page's sections: one underlined row, five at most, so it fits a phone. `short` is a tab's name there, when its whole name is too long. docs/UI-STANDARD.md. -->
+<!-- A page's sections: one underlined row, six at most, so it fits a phone. `short` is a tab's name there, when its whole name is too long. docs/UI-STANDARD.md. -->
 <template>
-  <nav class="mb-4 flex gap-2.5 border-b border-gray-300 min-[360px]:gap-4 sm:gap-7" :aria-label="label">
+  <nav class="mb-4 flex gap-1.5 border-b border-gray-300 min-[360px]:gap-3 min-[390px]:gap-4 lg:gap-7" :aria-label="label">
     <button
       v-for="t in tabs"
       :key="t.key"

@@ -57,7 +57,7 @@
 
 <script setup lang="ts">
 /**
- * Sites (migration 029), on Settings → Teams for a Super Admin. A site holds teams;
+ * Sites (migration 029), on Users → Teams for a Super Admin. A site holds teams;
  * everything site-wide — Supplies Management first — is shared by its teams.
  */
 const props = defineProps<{ sites: any[]; teams: any[] }>()

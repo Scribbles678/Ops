@@ -1,5 +1,5 @@
 <!--
-  "More teams" in Settings → Users (Add / Edit; Super Admin only): the extra teams
+  "More teams" on the Users page (Add / Edit; Super Admin only): the extra teams
   an account may also work in, besides its home team (migration 027). Supervisors and
   Team Leads only — the parent hides this for other roles, and the server refuses it.
 -->

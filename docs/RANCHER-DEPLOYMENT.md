@@ -97,7 +97,7 @@ The app only sets up an empty database when told to. Once, for a brand-new datab
 
 1. **IT** adds `BOOTSTRAP_ALLOW_INIT=true`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` to the app
    workload and starts it. It creates the tables and that one Super Admin account.
-2. **The Super Admin** signs in and changes the password (Settings → My account).
+2. **The Super Admin** signs in and changes the password (My account).
 3. **IT** removes `BOOTSTRAP_ALLOW_INIT`. The two `ADMIN_` values do nothing once an account
    exists and can go too.
 
@@ -173,7 +173,7 @@ WHERE setting_key IN ('max_leave_early_per_employee_per_day',
                       'max_shift_change_per_employee_per_day');
 ```
 
-**After** the first boot, in Settings → Users:
+**After** the first boot, on the Users page:
 
 1. Open each team lead and change their role from Supervisor to **Team Lead /
    Coordinator** (one dropdown each; applies immediately).
@@ -225,7 +225,7 @@ notice:
 - Account creation is no longer limited to 5 an hour; a second site's `kiosk@…`
   account gets the username `kiosk2` instead of an error. Change Password says
   "Current password is incorrect" and asks for 8 characters, like the server.
-- Changing team in Settings reloads the page (and other open tabs), so the old
+- Changing team reloads the page (and other open tabs), so the old
   team's request rules can no longer be saved into the new one.
 
 ### Release checklist — multi-site readiness (late Sep 2026)
@@ -270,7 +270,7 @@ WHERE s.end_time <= s.start_time;
 **After deploying**, look for `024:` warnings in the app pod's boot log. None means
 every team is walled off at the database level too. Then, as a Super Admin:
 
-1. In **Settings → Teams**, set each team's **time zone**. Migration **025**
+1. In **Users → Teams**, set each team's **time zone**. Migration **025**
    starts every team on Central. The zone decides "today" at that site, which drives
    the notice period and past-date checks on requests, the availability strip and the
    display board.
@@ -296,7 +296,7 @@ What people will notice:
   approvals no longer show "saved" when they weren't.
 - Requests and availability only accept dates within two years of today — a far-off
   date used to freeze the app for every site.
-- **Supervisors manage their own site's accounts** in Settings → Users.
+- **Supervisors manage their own site's accounts** on the Users page.
   They can add people, change roles, reset passwords and deactivate accounts. They
   can't make anyone a Super Admin, move an account to another site or change a Super
   Admin's account. Creating teams and deleting accounts stay with Super Admins.
@@ -317,7 +317,7 @@ What people will notice:
 
 Migration **047** (`user_profiles.is_viewer`, `user_view_access`) only adds: nobody's role or
 access changes on deploy, and there is **no pre-flight query**. After the first boot, create the
-View only people in Settings → Users: role **View only**, then the site, the team and a tick per
+View only people on the Users page: role **View only**, then the site, the team and a tick per
 page ([ROLES.md](./ROLES.md)). Rolling back to an older image is safe; until the newer one is
 back, View only accounts have no role there and open nothing.
 
@@ -328,7 +328,7 @@ only add: every team starts with no site, every account keeps its role, and noth
 backfilled, so there is **no pre-flight query**. An older image ignores both, so rolling
 back is safe. The detail is in [SUPPLIES.md](./SUPPLIES.md).
 
-**After** the first boot, a Super Admin in Settings → Teams:
+**After** the first boot, a Super Admin in Users → Teams:
 
 1. Under **Sites**, add each site (one per building, e.g. "Memphis DC").
 2. In the **Site** column of the teams table, put each team in its site. Teams that share
@@ -352,7 +352,7 @@ image afterwards is safe, except that the older one counts a corrected delivery 
 wrong entry and the right one) and **046** (what one bar of the stock battery stands for, 1 week
 until a Supervisor changes it) ship with the Supplies screens and are additive too. Then:
 
-3. In Settings → Users, create each site's coordinator with the role **Supplies
+3. On the Users page, create each site's coordinator with the role **Supplies
    Coordinator** (home team: any team at the site). Supervisors have **Supplies** in
    the side menu.
 4. The coordinator (or a supervisor) enters the site's vendors, then its supplies, on the
@@ -410,7 +410,7 @@ Secure by itself when the request arrived over HTTPS.
    tools (Application → Cookies) show `auth_token` with **Secure** ticked.
 3. On the app workload, set `APP_URL=https://<host>` and redeploy. It's the address in
    password-reset emails, which are sent only if the `SMTP_*` variables are set.
-   Without SMTP, people ask their supervisor, who resets passwords in Settings → Users.
+   Without SMTP, people ask their supervisor, who resets passwords on the Users page.
 4. Point the wall displays and everyone's bookmarks at the `https://` address.
 
 ### 2. Nightly backups
@@ -592,7 +592,7 @@ probe it keeps traffic off the pod while it starts.
 ### Can't log in
 - Check the app pod logs for `[bootstrap]` lines — did it say it created the admin?
 - If it says `no users exist, but ADMIN_EMAIL / ADMIN_PASSWORD env vars not set`, set them and restart the pod
-- If a user exists but with wrong credentials, log in as super admin and reset their password in **Settings → Users** (or connect to the DB and run an `UPDATE user_profiles SET password_hash = ... WHERE email = ...`)
+- If a user exists but with wrong credentials, log in as super admin and reset their password on the **Users** page (or connect to the DB and run an `UPDATE user_profiles SET password_hash = ... WHERE email = ...`)
 
 ### Bootstrap skipped migrations
 - Migration files must be in `sql-schema/migrations/` inside the image
@@ -629,7 +629,7 @@ Before going live with real data:
 
 - [ ] `JWT_SECRET` is a unique random string (not a dev default)
 - [ ] `POSTGRES_PASSWORD` is strong
-- [ ] `ADMIN_PASSWORD` was changed after first login (Settings → My account → Change password)
+- [ ] `ADMIN_PASSWORD` was changed after first login (My account → Change password)
 - [ ] DB is not exposed outside the cluster (only the app pod should reach it)
 - [ ] Ingress uses HTTPS, and `APP_URL` is the `https://` address — see "For IT" §1
 - [ ] Nightly backups run and have been restored once — "For IT" §2 and §3
