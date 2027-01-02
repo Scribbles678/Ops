@@ -20,7 +20,7 @@ A distribution center scheduling application for managing employee work assignme
 | Database | PostgreSQL 16 (direct `pg` library, no ORM) |
 | Auth | JWT (HttpOnly cookies; sessions slide — 8 h idle, 30 d for display/kiosk accounts; the account is re-read from the DB on every API call), bcryptjs passwords |
 | Email | Nodemailer (SMTP) for password resets (optional) |
-| Export | xlsx for Excel export |
+| Excel | No library. Downloads are CSV (`utils/csv.ts`), and the error log is read by `utils/errorLog.ts` |
 | Deployment | Docker Compose / Rancher (Kubernetes) / Netlify |
 
 ---
