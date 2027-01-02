@@ -5,6 +5,8 @@
  *   npm run seed:supplies                 the dev database (localhost:5433)
  *   npm run seed:supplies -- --clear      take it away again
  *   node scripts/seed-supplies-mock.mjs [--db <url>] [--weeks 26] [--supplies 104] [--site "Mock DC"]
+ *   … --into "Lakeside DC (mock)" --mail lakeside.mock.example.com   fill a mock site that is already
+ *     there, with its own teams, closed days, supervisor and team leads (scripts/seed-demo.mjs)
  *
  * Refuses any database that isn't on this machine. Nothing outside the mock site is touched:
  * a re-run deletes and rebuilds that site only. Every rule (due day, expected, what to
@@ -18,10 +20,13 @@ const argv = process.argv.slice(2)
 const flag = (n, d = null) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d }
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
 const DB = flag('db', 'postgresql://postgres:postgres@localhost:5433/scheduling')
-const SITE = flag('site', 'Mock DC')
+const INTO = flag('into')
+const SITE = INTO ?? flag('site', 'Mock DC')
 const WEEKS = Number(flag('weeks', 26))
 const WANT = Number(flag('supplies', 104))
 const TAG = SITE.toLowerCase().replace(/[^a-z0-9]+/g, '.')
+const MAIL = flag('mail', `${TAG}.example.com`)
+if (INTO && (!/\(mock\)$/.test(INTO) || !MAIL.endsWith('.mock.example.com'))) { console.error('Refusing: --into only fills a site named "… (mock)" with accounts at a mock address.'); process.exit(1) }
 const PASSWORD = 'testpass123'
 
 if (!['localhost', '127.0.0.1', '::1'].includes(new URL(DB).hostname)) {
@@ -45,18 +50,25 @@ const near = (spread) => 1 + (rnd() + rnd() + rnd() - 1.5) / 1.5 * spread
 
 const c = new Client({ connectionString: DB })
 await c.connect()
+const existing = INTO && (await c.query('SELECT id FROM sites WHERE name = $1', [INTO])).rows[0]
+if (INTO && !existing) { console.error(`No site named "${INTO}".`); process.exit(1) }
+/** The days the site works, less the ones it is closed. */
+const DAYS = { weekdays: M.DEFAULT_WORK_DAYS, closed: existing ? (await c.query('SELECT day::text AS day FROM supply_closed_days WHERE site_id = $1', [existing.id])).rows.map((r) => r.day) : [] }
+const ACCOUNTS = INTO ? ['supplies', 'viewer'] : ['supplies', 'supervisor', 'lead', 'lead2', 'viewer']
 
 async function clear() {
   const s = (await c.query('SELECT id FROM sites WHERE name = $1', [SITE])).rows[0]
   if (!s) return
   await c.query('BEGIN')
-  for (const t of ['supply_closed_days', 'supply_order_suggestions', 'purchase_requests', 'supply_receipts', 'supply_order_date_changes', 'supply_order_lines', 'supply_orders',
-    'supply_count_lines', 'supply_counts', 'supply_changes', 'supply_log', 'supplies', 'supply_vendors', 'supply_options']) {
+  for (const t of [...(INTO ? [] : ['supply_closed_days']), 'supply_order_suggestions', 'purchase_requests', 'supply_receipts', 'supply_order_date_changes', 'supply_order_lines', 'supply_orders',
+    'supply_count_changes', 'supply_count_lines', 'supply_counts', 'supply_changes', 'supply_log', 'supplies', 'supply_vendors', 'supply_options']) {
     await c.query(`DELETE FROM ${t} WHERE site_id = $1`, [s.id])
   }
-  await c.query(`DELETE FROM user_profiles WHERE email LIKE $1`, [`%@${TAG}.example.com`])
-  await c.query('DELETE FROM teams WHERE site_id = $1', [s.id])
-  await c.query('DELETE FROM sites WHERE id = $1', [s.id])
+  await c.query(`DELETE FROM user_profiles WHERE email = ANY($1)`, [ACCOUNTS.map((k) => `${k}@${MAIL}`)])
+  if (!INTO) {
+    await c.query('DELETE FROM teams WHERE site_id = $1', [s.id])
+    await c.query('DELETE FROM sites WHERE id = $1', [s.id])
+  }
   await c.query('COMMIT')
 }
 
@@ -106,7 +118,7 @@ add(2, 'Tape & adhesives', 'roll', [
 add(2, 'Stretch wrap & strapping', 'roll', [
   ['Stretch wrap, machine, 20 in x 5,000 ft, 80 gauge', 5, 42.5, 1, 50, 'pallet'], ['Stretch wrap, hand, 18 in x 1,500 ft', 8, 11.9, 4, 48, 'case'], ['Bundling film 5 in x 1,000 ft', 3, 5.6, 12],
   ['Poly strapping 1/2 in x 7,200 ft', 0.7, 58.3, 1, 28], ['Polyester strapping 5/8 in x 4,200 ft', 0.4, 71.5, 1, 28]])
-add(2, 'Stretch wrap & strapping', 'each', [['Strapping seal 1/2 in, open', 180, 0.03, 1000], ['Edge protector 2 x 2 x 48 in', 55, 0.44, 90, 12, 'case'], ['Dessicant-free top sheet 60 x 60 in, 1.5 mil', 90, 0.29, 500]])
+add(2, 'Stretch wrap & strapping', 'each', [['Strapping seal 1/2 in, open', 180, 0.03, 1000], ['Edge protector 2 x 2 x 48 in', 55, 0.44, 90, 12, 'case'], ['Desiccant-free top sheet 60 x 60 in, 1.5 mil', 90, 0.29, 500]])
 add(3, 'Pallets & slip sheets', 'each', [
   ['Pallet 48 x 40 in, heat treated, grade A', 85, 13.75, null, null, 'uom'], ['Pallet 48 x 40 in, grade B', 40, 8.9], ['Pallet 42 x 42 in, heat treated', 12, 14.6], ['Export pallet 48 x 40 in, ISPM 15 stamped', 18, 16.2],
   ['Half pallet 24 x 40 in, plastic', 6, 21.9], ['Slip sheet 48 x 40 in, corrugated', 30, 1.35, 100], ['Pallet cap 48 x 40 x 6 in', 22, 2.1, 50], ['Gaylord box 48 x 40 x 36 in, triple wall', 4, 24.8, 5]])
@@ -140,18 +152,26 @@ const today = flag('today', (await c.query(`SELECT (now() AT TIME ZONE 'America/
 const at = (iso, h, m = 0) => `${iso}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00-06:00`
 
 // ---- Site, teams, accounts -----------------------------------------------------------------
-const siteId = randomUUID()
-const teamDay = randomUUID(), teamNight = randomUUID()
+const siteId = existing?.id ?? randomUUID()
+const teams = existing
+  ? (await c.query('SELECT id, name FROM teams WHERE site_id = $1 ORDER BY target_headcount DESC NULLS LAST, name', [siteId])).rows
+  : [{ id: randomUUID(), name: `${SITE} Days` }, { id: randomUUID(), name: `${SITE} Nights` }]
+const [teamDay, teamNight] = teams.map((t) => t.id)
+const teamName = (id) => teams.find((t) => t.id === id).name
 const hash = await bcrypt.hash(PASSWORD, 10)
 const person = (key, full_name, flags, team = teamDay) => ({
-  id: randomUUID(), username: `${key}.${TAG}`, email: `${key}@${TAG}.example.com`, password_hash: hash, full_name, team_id: team,
+  id: randomUUID(), username: INTO ? `${MAIL.split('.')[0]}.${key}` : `${key}.${TAG}`, email: `${key}@${MAIL}`, password_hash: hash, full_name, team_id: team,
   is_super_admin: false, is_admin: false, is_display_user: false, is_active: true, created_at: at(today, 0), updated_at: at(today, 0),
   is_team_lead: false, is_supplies_coordinator: false, is_site_manager: false, is_viewer: false, ...flags,
 })
 const coord = person('supplies', 'Dana Whitfield', { is_supplies_coordinator: true })
-const boss = person('supervisor', 'Chris Alvarez', { is_admin: true })
-const lead = person('lead', 'Jordan Lee', { is_team_lead: true })
-const lead2 = person('lead2', 'Morgan Price', { is_team_lead: true }, teamNight)
+const boss = existing
+  ? (await c.query('SELECT id, full_name, team_id FROM user_profiles WHERE email = $1', [`supervisor@${MAIL}`])).rows[0]
+  : person('supervisor', 'Chris Alvarez', { is_admin: true })
+const leads = existing
+  ? (await c.query('SELECT id, full_name, team_id FROM user_profiles WHERE is_team_lead AND team_id = ANY($1) ORDER BY email', [teams.map((t) => t.id)])).rows
+  : [person('lead', 'Jordan Lee', { is_team_lead: true }), person('lead2', 'Morgan Price', { is_team_lead: true }, teamNight)]
+if (!boss || leads.length < 2) { console.error(`"${SITE}" has no supervisor or team leads: run npm run seed:metrics first.`); process.exit(1) }
 /** View only: every page on Days, the schedule on Nights. */
 const viewer = person('viewer', 'Sam Okafor', { is_viewer: true })
 const ticks = [['schedule', 'staffing_outlook', 'supplies', 'site_metrics'].map((page) => [teamDay, page]), [[teamNight, 'schedule']]].flat()
@@ -177,19 +197,25 @@ vendors.forEach((v, i) => say(at(start, 9, i), coord, 'vendor', 'add', v.id, `Ad
 const DRIFT = { 1: 1.38, 14: 0.68, 26: 1.3, 45: 1.25, 60: 0.72, 88: 1.45 }   // planning number is wrong for these
 const LOW_MIN = new Set([20, 36, 44, 53, 63])                                 // min set too low for the lead time
 const NEW = new Set([CAT.length - 1])                                         // added this week, never counted
+/** No longer bought, from that week on. */
+const RETIRED = new Map(INTO ? [[70, WEEKS - 10], [95, WEEKS - 25]] : [])
 const NO_USE = new Set([39, 101])                                             // no daily usage entered
 const nice = (n) => (n >= 1000 ? Math.round(n / 50) * 50 : n >= 100 ? Math.round(n / 10) * 10 : n >= 10 ? Math.round(n) : Math.max(1, Math.ceil(n)))
 const supplies = CAT.map((s, i) => {
   const leadDays = VENDORS[s.v][1]
-  const min = nice(s.use * (LOW_MIN.has(i) ? leadDays * 0.6 : leadDays + int(6, 10)))
   const size = s.by === 'uom' ? 1 : s.by === 'case' ? s.cs : s.cs * s.pal
-  const max = nice(Math.max(min + s.use * int(14, 24), min + size))
+  const moq = s.by === 'case' && i % 3 === 0 ? 2 : null
+  let min = nice(s.use * (LOW_MIN.has(i) ? leadDays * 0.6 : leadDays + int(6, 10)))
+  let max = nice(Math.max(min + s.use * int(14, 24), min + size))
+  // A site that has taken the app's suggested min and max, but for a few supplies.
+  const suggested = INTO && !LOW_MIN.has(i) && M.suggestedMinMax({ dailyUsage: s.use, leadDays, minimumOrder: size * (moq ?? 1), daysPerWeek: 5 })
+  if (suggested) { min = suggested.min; max = Math.max(suggested.max, min + size * (moq ?? 1)) }
   return {
     row: {
       id: randomUUID(), site_id: siteId, vendor_id: vendors[s.v].id, name: s.name, description: i % 7 === 0 ? 'Used at pack-out on both shifts. Reorder the same spec only; substitutes need quality approval first.' : null,
       vendor_part_number: `${VENDORS[s.v][0].slice(0, 2).toUpperCase()}-${10440 + i * 13}`, sap_part_number: `400${10000 + i * 7}`, category: s.cat, uom: s.uom, min_qty: min, max_qty: max,
-      daily_usage: NO_USE.has(i) ? null : s.use, moq: s.by === 'case' && i % 3 === 0 ? 2 : null, case_pack: s.cs, pallet_cases: s.pal, order_unit: s.by, order_unit_size: s.by === 'uom' ? null : size,
-      price: i === 30 ? null : s.price, is_active: true, created_by: coord.id, created_at: at(NEW.has(i) ? M.addDaysISO(today, -2) : start, 10, i % 60), updated_at: at(start, 10, i % 60),
+      daily_usage: NO_USE.has(i) ? null : s.use, moq, case_pack: s.cs, pallet_cases: s.pal, order_unit: s.by, order_unit_size: s.by === 'uom' ? null : size,
+      price: i === 30 ? null : s.price, is_active: true, own_min_max: !!INTO && (i === 36 || i === 63), created_by: coord.id, created_at: at(NEW.has(i) ? M.addDaysISO(today, -2) : start, 10, i % 60), updated_at: at(start, 10, i % 60),
     },
     i, v: s.v, real: s.use * (DRIFT[i] ?? near(0.06)), level: Math.round(max - s.use * between(0, 7)), counts: [], receipts: [], inbound: [], isNew: NEW.has(i),
   }
@@ -214,33 +240,35 @@ const receive = (d) => {
       receipts.push({ id: randomUUID(), site_id: siteId, line_id: l.id, supply_id: l.s.row.id, qty: got, received_on: d, received_by: coord.id, received_by_name: coord.full_name, created_at: at(d, 13, int(0, 50)) })
       l.s.receipts.push({ date: d, qty: got }); l.s.level += got
     }
+    const came = o.lines.filter((l) => l.got > 0)
     const full = o.lines.every((l) => l.got >= l.qty)
-    say(at(d, 13, 55), coord, 'order', 'receive', o.row.id, `Recorded a delivery on ${M.dayLabel(d)} for the ${o.vendor} order of ${M.dayLabel(o.row.ordered_on)} (PO ${o.row.po_number}): ${o.lines.slice(0, 6).map((l) => `${l.s.row.name} ${q(l.got)} ${l.s.row.uom}`).join(', ')}${o.lines.length > 6 ? ` and ${o.lines.length - 6} more` : ''} — ${full ? 'received in full' : 'the rest stays open'}`)
-    if (full) { o.row.received_on = d; open.splice(open.indexOf(o), 1) } else { o.split = true; o.arrive = week >= lastWeek - 1 ? '9999-01-01' : M.addWorkingDays(d, int(2, 5)) }
+    say(at(d, 13, 55), coord, 'order', 'receive', o.row.id, `Recorded a delivery on ${M.dayLabel(d)} for the ${o.vendor} order of ${M.dayLabel(o.row.ordered_on)} (PO ${o.row.po_number}): ${came.slice(0, 6).map((l) => `${l.s.row.name} ${q(l.got)} ${l.s.row.uom}`).join(', ')}${came.length > 6 ? ` and ${came.length - 6} more` : ''} — ${full ? 'received in full' : 'the rest stays open'}`)
+    if (full) { o.row.received_on = d; open.splice(open.indexOf(o), 1) } else { o.split = true; o.arrive = week >= lastWeek - 1 ? '9999-01-01' : M.addWorkingDays(d, int(2, 5), DAYS) }
   }
 }
 const place = (v, list, d, who) => {
   const vendor = vendors[v], id = randomUUID(), good = VENDORS[v][4]
   const lead = VENDORS[v][1]
-  const promised = M.addWorkingDays(d, Math.max(1, lead + int(-1, 1)))
+  const promised = M.addWorkingDays(d, Math.max(1, lead + int(-1, 1)), DAYS)
   const slip = chance(good) ? (chance(0.25) ? -1 : 0) : int(1, 3)
-  let arrive = slip < 0 ? M.subtractWorkingDays(promised, 1) : M.addWorkingDays(promised, slip)
-  if (arrive <= d) arrive = M.addWorkingDays(d, 1)
+  let arrive = slip < 0 ? M.subtractWorkingDays(promised, 1, DAYS) : M.addWorkingDays(promised, slip, DAYS)
+  if (arrive <= d) arrive = M.addWorkingDays(d, 1, DAYS)
   const confirmed = chance(0.9)
   const moved = slip > 1 && confirmed && chance(0.6)
-  const row = { id, site_id: siteId, vendor_id: vendor.id, ordered_on: d, po_number: String(po++), confirmed_arrival: confirmed ? (moved ? M.addWorkingDays(promised, slip - 1) : promised) : null, notes: null, received_on: null,
+  const row = { id, site_id: siteId, vendor_id: vendor.id, ordered_on: d, po_number: String(po++), confirmed_arrival: confirmed ? (moved ? M.addWorkingDays(promised, slip - 1, DAYS) : promised) : null, notes: null, received_on: null,
     closed_on: null, closed_reason: null, closed_by: null, closed_by_name: null, created_by: who.id, created_by_name: who.full_name, created_at: at(d, 14, int(0, 55)), updated_at: at(d, 15) }
   const ls = list.map(({ s, qty }) => ({ id: randomUUID(), s, qty, got: 0, size: M.orderUnitSize(s.row) ?? 1 }))
   orders.push(row)
   ls.forEach((l) => orderLines.push({ id: l.id, site_id: siteId, order_id: id, supply_id: l.s.row.id, qty_ordered: l.qty, price_paid: l.s.row.price }))
   if (confirmed) moves.push({ id: randomUUID(), site_id: siteId, order_id: id, old_date: null, new_date: promised, changed_by: who.id, changed_by_name: who.full_name, changed_at: at(M.addDaysISO(d, 1) > today ? d : M.addDaysISO(d, 1), 9) })
-  if (moved) { const on = M.subtractWorkingDays(promised, 1); moves.push({ id: randomUUID(), site_id: siteId, order_id: id, old_date: promised, new_date: row.confirmed_arrival, changed_by: coord.id, changed_by_name: coord.full_name, changed_at: at(on > today ? today : on, 11) }) }
+  if (moved) { const on = M.subtractWorkingDays(promised, 1, DAYS); moves.push({ id: randomUUID(), site_id: siteId, order_id: id, old_date: promised, new_date: row.confirmed_arrival, changed_by: coord.id, changed_by_name: coord.full_name, changed_at: at(on > today ? today : on, 11) }) }
   const total = ls.reduce((t, l) => t + l.qty * (l.s.row.price ?? 0), 0)
   say(row.created_at, who, 'order', 'add', id, `Placed an order with ${vendor.name} (PO ${row.po_number}) on ${M.dayLabel(d)} from To order: ${ls.slice(0, 6).map((l) => `${l.s.row.name} ${q(l.qty)} ${l.s.row.uom}`).join(', ')}${ls.length > 6 ? ` and ${ls.length - 6} more` : ''} — ${total.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}`)
   const o = { row, lines: ls, arrive, partial: chance(0.14), vendor: vendor.name }
   // The last two weeks leave real life on the board: one delivery overdue, one part-delivered, one never confirmed.
-  if (week === lastWeek - 1 && v === 4) { row.confirmed_arrival = M.addWorkingDays(d, 6); o.arrive = '9999-01-01' }
-  if (week === lastWeek - 1 && v === 1) { o.partial = true; o.arrive = M.addWorkingDays(d, 7) }
+  if (week === lastWeek - 1 && v === 4) { row.confirmed_arrival = M.addWorkingDays(d, 6, DAYS); o.arrive = '9999-01-01' }
+  if (INTO && week === lastWeek - 1 && v === 0) { o.partial = true; o.arrive = M.addWorkingDays(d, 4, DAYS) }
+  if (week === lastWeek - 1 && v === 1) { o.partial = true; o.arrive = M.addWorkingDays(d, 7, DAYS) }
   if (week === lastWeek && v === 2) row.confirmed_arrival = null
   open.push(o)
   return o
@@ -250,13 +278,13 @@ let week = 0
 for (let d = firstDue; d <= today; d = M.addDaysISO(d, 1)) {
   const due = M.addDaysISO(firstDue, 7 * week)
   const missed = week === missedWeek
-  const countDay = missed ? null : lateWeeks.has(week) ? M.addDaysISO(due, week === 11 ? 2 : 1) : due
+  const countDay = missed ? null : lateWeeks.has(week) ? M.addWorkingDays(due, week === 11 ? 2 : 1, DAYS) : M.countOnTimeUntil(due, DAYS)
   if (week < WEEKS && d === countDay) {
     const who = coverWeeks.has(week) ? boss : coord
     const current = week === lastWeek
     const id = randomUUID()
     const counted = (s) => !current || s.v <= 4 && !(s.v === 4 && s.i % 3 === 0)
-    const active = supplies.filter((s) => !s.isNew || current)
+    const active = supplies.filter((s) => (!s.isNew || current) && !(week >= RETIRED.get(s.i)))
     const row = { id, site_id: siteId, due_date: due, count_date: d, started_by: who.id, started_by_name: who.full_name, started_at: at(d, 8), finished_by: current ? null : who.id, finished_by_name: current ? null : who.full_name,
       finished_at: current ? null : at(d, 11, 20), finished_on: current ? null : d, late_reason: null }
     counts.push(row)
@@ -264,7 +292,7 @@ for (let d = firstDue; d <= today; d = M.addDaysISO(d, 1)) {
     const toOrder = new Map()
     active.forEach((s, n) => {
       const last = s.counts.at(-1)
-      const expected = last ? M.expectedOnHand({ count: last, receipts: s.receipts, dailyUsage: s.row.daily_usage, onDate: d }) : null
+      const expected = last ? M.expectedOnHand({ count: last, receipts: s.receipts, dailyUsage: s.row.daily_usage, onDate: d, days: DAYS }) : null
       const line = { id: randomUUID(), site_id: siteId, count_id: id, supply_id: s.row.id, expected_qty: expected, counted_qty: null, note: null, counted_by: null, counted_at: null, first_counted_on: null, stock_on: null, stock_at: null }
       lines.push(line)
       if (!counted(s)) return
@@ -279,14 +307,14 @@ for (let d = firstDue; d <= today; d = M.addDaysISO(d, 1)) {
     })
     if (!current) say(at(d, 11, 20), who, 'count', 'complete', id, `The count due ${M.dayLabel(due)} is complete — all ${active.length} supplies counted, ${d > due ? `late (completed ${M.dayLabel(d)})` : 'on time'}`)
     for (const [v, list] of toOrder) {
-      if (current && v > 2) {   // still waiting on the Orders tab
+      if (current && (INTO ? v !== 0 && v !== 2 : v > 2)) {   // still waiting on the Orders tab
         list.forEach((x, k) => suggestions.push({ id: randomUUID(), site_id: siteId, supply_id: x.s.row.id, count_id: id, counted_qty: x.count, on_order_qty: x.onOrder, suggested_qty: x.qty, qty: k === 1 ? x.qty * 2 : x.qty,
           adjusted_by: k === 1 ? coord.id : null, adjusted_by_name: k === 1 ? coord.full_name : null, adjusted_at: k === 1 ? at(d, 12) : null, dismissed_by_name: null, dismissed_at: null, estimated: false, created_at: at(d, 10), updated_at: at(d, 10) }))
       } else place(v, list, d, who)
     }
   }
   receive(d)
-  if (M.isSupplyWorkingDay(d)) for (const s of supplies) s.level = Math.max(0, s.level - s.real * near(0.18))
+  if (M.isSupplyWorkingDay(d, DAYS)) for (const s of supplies) s.level = Math.max(0, s.level - s.real * near(0.18))
   if (M.addDaysISO(d, 1) >= M.addDaysISO(due, 7)) week++
 }
 // One order called off, one never confirmed, one overdue: all happen in real life.
@@ -305,6 +333,22 @@ supplies.filter((s) => s.i % 17 === 3).forEach((s) => change(s, 'min_qty', nice(
 supplies.filter((s) => s.i % 23 === 5 && s.row.daily_usage).forEach((s) => change(s, 'daily_usage', +(s.row.daily_usage * 0.85).toFixed(2), s.row.daily_usage, back(3), coord, `daily usage ${q(s.row.daily_usage * 0.85)} → ${q(s.row.daily_usage)}`))
 
 // ---- Purchase requests ---------------------------------------------------------------------------
+const MORE = [
+  ['Height-adjustable pack bench, 60 x 30 in', 2, 642, 'Station 7 and 8 are fixed height and two people asked for them', 'Pack line A', 'ordered', -8, 15],
+  ['Dock plate, aluminum, 30 x 36 in', 1, 715, 'Door 3 plate is bent', 'Receiving', 'submitted', -1, 9],
+  ['Noise-reducing headset for dispatch', 2, 129, 'Hard to hear carriers at door 5', 'Shipping', 'declined', -26, -10],
+  ['Mobile tool cart, 3 drawer', 1, 274.5, 'Maintenance shares one cart with Returns', 'Returns', 'received', -72, -55],
+  ['Stacking chair, black', 12, 31.9, 'Training room, six broken', 'Training', 'received', -88, -70],
+  ['Cycle count clipboard with light', 6, 18.75, 'Back aisles are dark after 4 PM', 'Inventory', 'received', -97, -84],
+  ['Magnetic aisle sign, 12 x 8 in', 24, 9.4, 'Aisles 20 to 31 were renumbered', 'Inventory', 'received', -118, -100],
+  ['Floor fan, 30 in, industrial', 3, 219, 'Summer heat at the back docks', 'Receiving', 'received', -186, -172],
+  ['Water cooler, bottom load', 1, 189, 'Dock side has none', 'Receiving', 'received', -201, -188],
+  ['Gaming chair', 2, 260, 'For the desk', 'Returns', 'declined', -141, -120],
+  ['Barcode scanner cradle, 4 bay', 2, 340, 'Scanners are left on the bench and run flat', 'Order Picking', 'received', -160, -146],
+  ['Tote, 24 x 15 x 12 in, attached lid', 60, 17.85, 'Replaces cracked totes from peak', 'Order Picking', 'received', -230, -212],
+  ['Spill kit, 20 gal', 2, 96, 'Returns handles liquids now', 'Returns', 'received', -255, -240],
+  ['Wall clock, 14 in', 4, 24.6, 'Break areas', 'Packing & Shipping', 'received', -290, -275],
+]
 const ASK = [
   ['Anti-fatigue mat 3 x 5 ft', 6, 84.5, 'Pack stations 4 to 9, the old ones are curling at the edges', 'Pack line B', 'submitted', -2, 12],
   ['Rolling ladder, 5 step, 450 lb', 1, 389, 'Replaces the one tagged out by safety last week', 'Receiving', 'submitted', -5, 3],
@@ -317,26 +361,57 @@ const ASK = [
   ['Espresso machine', 1, 799, 'Break room', 'Jordan Lee', 'declined', -18, -4],
   ['Tablet mount for pallet jack', 5, 58.9, 'For the count and cycle work', 'Morgan Price', 'received', -60, -45],
 ]
-const requests = ASK.filter((r) => -r[6] < WEEKS * 7).map(([item, quantity, price_each, reason, requested_for, status, asked, need], i) => {
-  const who = i % 3 === 2 ? boss : i % 2 ? lead2 : lead
+const requests = [...ASK, ...(INTO ? MORE : [])].filter((r) => -r[6] < WEEKS * 7).map(([item, quantity, price_each, reason, requested_for, status, asked, need], i) => {
+  const who = INTO ? (i % 7 === 6 ? boss : leads[i % leads.length]) : i % 3 === 2 ? boss : leads[i % 2]
   const asked_on = M.addDaysISO(today, asked), ordered = M.addDaysISO(asked_on, 2)
-  return { id: randomUUID(), site_id: siteId, team_id: who.team_id, team_name: who === lead2 ? 'Mock DC Nights' : 'Mock DC Days', requested_by: who.id, requested_by_name: who.full_name, item, link: i % 2 ? null : 'https://www.example.com/products/' + item.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+  return { id: randomUUID(), site_id: siteId, team_id: who.team_id, team_name: teamName(who.team_id), requested_by: who.id, requested_by_name: who.full_name, item, link: i % 2 ? null : 'https://www.example.com/products/' + item.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
     quantity, price_each, need_by: M.addDaysISO(today, need), reason, status, ordered_on: ['ordered', 'received'].includes(status) ? ordered : null, expected_on: ['ordered', 'received'].includes(status) ? M.addDaysISO(today, status === 'ordered' ? need : need - 1) : null,
     received_on: status === 'received' ? M.addDaysISO(today, need - 1) : null, declined_on: status === 'declined' ? M.addDaysISO(asked_on, 1) : null, decline_reason: status === 'declined' ? 'Not an operating supply. Ask facilities about break room equipment.' : null,
     handled_by: status === 'submitted' ? null : coord.id, handled_by_name: status === 'submitted' ? null : coord.full_name, created_at: at(asked_on, 10), updated_at: at(asked_on, 10), requested_for }
 })
 requests.forEach((r) => say(r.created_at, { id: r.requested_by, full_name: r.requested_by_name }, 'request', 'add', r.id, `Asked for ${q(r.quantity)} × "${r.item}" for ${r.requested_for}, needed by ${M.dayLabel(r.need_by)}: "${r.reason}"`))
 
+// ---- What only a long-running site shows: corrections, notes, a delivery taken back, supplies no longer bought ----
+const corrections = []
+if (INTO) {
+  for (const s of supplies.filter((x) => RETIRED.has(x.i))) {
+    s.row.is_active = false
+    change(s, 'is_active', true, false, M.addDaysISO(firstDue, 7 * RETIRED.get(s.i) - 3), coord, 'no longer bought')
+  }
+  const NOTES = ['Two cases water damaged, not counted', 'Found a pallet in overflow, row 14', 'Counted with Desmond', 'One box open on line B', 'Old stock under the stairs is in this number', 'Label on the shelf is wrong']
+  const old = counts.slice(0, -1)
+  for (const count of old) for (const l of lines.filter((x) => x.count_id === count.id)) if (chance(0.008)) l.note = pick(NOTES)
+  for (const count of old.filter((_, i) => i >= old.length - 8 || i % 6 === 0)) {
+    for (const l of lines.filter((x) => x.count_id === count.id && x.counted_qty > 12).filter((_, i) => i % 41 === count.due_date.charCodeAt(9) % 41).slice(0, 2)) {
+      const d = M.addWorkingDays(count.count_date, int(1, 2), DAYS), recounted = chance(0.5), from = recounted ? Math.round(l.counted_qty * between(0.7, 0.9)) : l.counted_qty * 10
+      corrections.push({ id: randomUUID(), site_id: siteId, count_id: count.id, supply_id: l.supply_id, from_qty: from, to_qty: l.counted_qty, recounted, changed_on: d, changed_at: at(d, 9, int(0, 59)), changed_by: coord.id, changed_by_name: coord.full_name })
+      const s = supplies.find((x) => x.row.id === l.supply_id).row
+      say(at(d, 10), coord, 'count', 'edit', count.id, `Changed the count of "${s.name}" from ${q(from)} to ${q(l.counted_qty)} ${s.uom} (count due ${M.dayLabel(count.due_date)})`)
+    }
+  }
+  orders.forEach((o, i) => { if (i % 9 === 4) o.notes = pick(['Approved by Desmond.', 'Dock 4, call 30 minutes ahead.', 'Price held from last quarter.', 'Split from the larger order so it fits one truck.', 'Vendor will ship in two parts.']) })
+  // Typed on the wrong order, and taken back the same day.
+  for (const r of receipts.slice(-60, -20).filter((_, i) => i % 20 === 0)) {
+    receipts.push({ ...r, id: randomUUID(), qty: r.qty * 2, voided_at: at(r.received_on, 14, 20), voided_by: coord.id, voided_by_name: coord.full_name, void_reason: 'Typed the delivery twice' })
+  }
+  receipts.forEach((r) => { r.voided_at ??= null; r.voided_by ??= null; r.voided_by_name ??= null; r.void_reason ??= null })
+  const skip = suggestions.at(-1)
+  if (skip) Object.assign(skip, { dismissed_by_name: coord.full_name, dismissed_at: at(today, 7) })
+}
+
 // ---- Write it all, or nothing -----------------------------------------------------------------------
 await c.query('BEGIN')
-await c.query('INSERT INTO sites (id, name) VALUES ($1, $2)', [siteId, SITE])
-await c.query('INSERT INTO teams (id, name, site_id) VALUES ($1, $2, $5), ($3, $4, $5)', [teamDay, `${SITE} Days`, teamNight, `${SITE} Nights`, siteId])
-await insert('user_profiles', [coord, boss, lead, lead2, viewer])
+if (!existing) {
+  await c.query('INSERT INTO sites (id, name) VALUES ($1, $2)', [siteId, SITE])
+  await insert('teams', teams.map((t) => ({ ...t, timezone: 'America/Chicago', site_id: siteId })))
+}
+await insert('user_profiles', [coord, ...(existing ? [] : [boss, ...leads]), viewer])
 await insert('user_view_access', ticks)
 await insert('supply_vendors', vendors)
 await insert('supplies', supplies.map((s) => s.row))
 await insert('supply_counts', counts)
 await insert('supply_count_lines', lines)
+await insert('supply_count_changes', corrections)
 await insert('supply_orders', orders)
 await insert('supply_order_lines', orderLines)
 await insert('supply_receipts', receipts)
@@ -349,4 +424,4 @@ await c.query('COMMIT')
 await c.query('ANALYZE')
 await c.end()
 console.log(`"${SITE}" in ${((Date.now() - t0) / 1000).toFixed(1)}s: ${supplies.length} supplies, ${vendors.length} vendors, ${counts.length} counts (${lines.length} lines), ${orders.length} orders (${open.length} open), ${receipts.length} receipts, ${suggestions.length} to order, ${requests.length} requests, ${log.length} log entries. today=${today}`)
-console.log(`Sign in: supplies@ / supervisor@ / lead@ / viewer@${TAG}.example.com, password ${PASSWORD}`)
+console.log(`Sign in: supplies@ / supervisor@ / lead@ / viewer@${MAIL}, password ${PASSWORD}`)

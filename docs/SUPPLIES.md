@@ -52,8 +52,9 @@ from before the eight tabs became five still work (`MOVED` in `pages/supplies/in
 
 ## The December 2026 review
 
-Found by filling a mock site with 104 supplies and 26 weeks of work (`npm run seed:supplies`)
-and using it. Michael approved every item below on Dec 26. Where an older section of this
+Found by filling a mock site with 104 supplies and 26 weeks of work (`npm run seed:supplies`;
+a site with every other page full too: `npm run seed:demo`, [TESTING.md](./TESTING.md)) and
+using it. Michael approved every item below on Dec 26. Where an older section of this
 file disagrees with this one, this one is right.
 
 **The numbers**
