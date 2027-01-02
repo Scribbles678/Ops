@@ -21,7 +21,8 @@ a date to Save: the preview, Shuffle, Fix it, targets, required assignments, cop
 at once, on made-up answers, so they save nothing. That what the preview calls short is what the
 builder left short is `tests/short-times.test.mjs`. `tests/employee-overview.test.mjs` reads the Employee Overview as a Supervisor and as a Team Lead, attendance day by day and what To look at lists; `noteStaysWithThePerson` checks a half-written note is never saved on somebody else. `uploadTheErrorLog` drops an error log in, pastes the same one,
 answers the questions, renames an Operation all through the sheet, saves, and undoes it ([ERROR-LOG.md](./ERROR-LOG.md)). `newSchedulePage`
-edits a day on the new Schedule page and `takeAttendance` goes through a stand-up and All at 2:25 PM on a made-up day, to see that only people who should be here then are asked about.
+edits a day on the new Schedule page and `takeAttendance` goes through a stand-up and All at 2:25 PM on a made-up day, to see that only people who should be here then are asked about. `requestFormWeek` presses ← and →,
+picks and types dates and changes the person on the request form, with the oldest answer coming last: the week's dates, its days and the day picked must agree.
 
 **One at a time on a PC.** A second `npm run check` says which folder's check it's waiting for and
 starts when that one ends, however it ends (`scripts/take-turns.mjs`). Run it in the background and

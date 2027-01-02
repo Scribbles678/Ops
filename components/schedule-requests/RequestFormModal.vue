@@ -482,8 +482,9 @@ watch(() => form.value.request_type, () => {
   form.value.end_date = ''
 })
 
-// Reload availability when the selected week changes
-watch(selectedWeekMonday, () => {
+// Reload availability when the selected week changes. Compared as text: every new Date
+// object counts as a change, even for the same week.
+watch(() => toLocalISO(selectedWeekMonday.value), () => {
   loadWeekAvailability()
 })
 
@@ -494,10 +495,11 @@ watch(() => form.value.employee_id, () => {
   loadWeekAvailability()
 })
 
-// Reset week offset when the date field changes
+// The week shown follows the date. At once (sync), before the watcher above looks: in between,
+// the new date plus the old offset is a week nobody asked for.
 watch(() => form.value.request_date, () => {
   weekOffset.value = 0
-})
+}, { flush: 'sync' })
 
 // Build the inclusive list of dates to submit. Only full-day requests support a
 // multi-day range; every other type is a single day.
@@ -692,7 +694,10 @@ const resetForm = () => {
 
 /** The form's first date is only a suggestion until the week has loaded once. */
 let dateSeen = false
+/** Counts the loads: only the newest one's answer is shown, whichever comes back last. */
+let newestLoad = 0
 const loadWeekAvailability = async () => {
+  const load = ++newestLoad
   try {
     availabilityError.value = ''
     const mon = selectedWeekMonday.value
@@ -711,6 +716,7 @@ const loadWeekAvailability = async () => {
       $fetch<{ days: any[]; openWeekendDays?: WeekendKey[] }>('/api/pto/availability', { params }),
       $fetch<any[]>('/api/team-blocked-dates'),
     ])
+    if (load !== newestLoad) return
 
     availabilityDays.value = availability?.days || []
     // Start on the first day that can be asked for, unless a date was picked.
@@ -722,6 +728,7 @@ const loadWeekAvailability = async () => {
     dateSeen = true
     weekBlockedDates.value = blocked || []
   } catch (e: any) {
+    if (load !== newestLoad) return
     availabilityDays.value = []
     availabilityError.value = "The hours left didn't load. The limits still apply."
   }
