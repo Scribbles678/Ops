@@ -4,7 +4,7 @@
 -->
 <template>
   <div>
-    <UiPageHeader title="Schedule" :badge="viewOnly ? 'View only' : ''" :back="homeLink(user)" :actions="actions" class="!mb-3">
+    <UiPageHeader title="Schedule" :badge="viewOnly ? 'View only' : ''" :actions="actions" class="!mb-3">
       <template #title><UiHelpButton class="ml-1 align-middle" title="What these numbers mean" :how="help" /></template>
       <template v-if="!viewOnly" #side>
         <div class="ml-auto flex shrink-0 items-center gap-3">
@@ -28,7 +28,6 @@
 
 <script setup lang="ts">
 import { addDays, toLocalISO } from '~/utils/localDate'
-import { homeLink } from '~/utils/roles'
 import type { PageAction } from '~/components/ui/PageHeader.vue'
 
 const props = defineProps<{
@@ -43,7 +42,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ go: [date: string]; save: []; attendance: []; view: [key: string] }>()
 
-const { user, viewOnly } = useAuth()
+const { viewOnly } = useAuth()
 
 const TONES = { quiet: 'text-gray-600', busy: 'text-gray-600', act: 'text-orange-900', good: 'text-green-800', bad: 'font-semibold text-red-800' }
 const unsaved = computed(() => props.saveState.kind === 'act' || props.saveState.kind === 'bad')

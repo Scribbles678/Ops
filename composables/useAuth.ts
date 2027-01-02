@@ -43,7 +43,7 @@ export interface TeamOption {
   /** The team's site (migration 029); null = not in a site yet. */
   site_id: string | null
   site_name: string | null
-  /** How many teams the site has: with one, the bar says only the site. */
+  /** How many teams the site has: with one, the menu says only the site. */
   site_teams: number | null
   /** View only accounts: the pages they may open there. */
   pages?: string[]
@@ -51,7 +51,7 @@ export interface TeamOption {
 
 // Global reactive state - shallowRef avoids Nuxt context dependency
 const currentUser = shallowRef<AppUser | null>(null)
-/** Every team the signed-in account may work in; more than one and the bar's site menu can change it. */
+/** Every team the signed-in account may work in; more than one and the side menu can change it. */
 const myTeams = shallowRef<TeamOption[]>([])
 const authLoading = shallowRef(false)
 /**
@@ -167,7 +167,7 @@ export const useAuth = () => {
    * about unsaved edits BEFORE anything changes — cancel and nothing switched. The
    * server re-issues this browser's session and sends it back to this page (only a
    * `tab` kept: an id in the address would belong to the old team); the page then
-   * tells this browser's other tabs (components/AppBar.vue).
+   * tells this browser's other tabs (components/SideMenu.vue).
    */
   const switchTeam = (teamId: string) => {
     const here = new URL(window.location.href)

@@ -161,9 +161,9 @@ tables later. The architecture is in [CONTEXT.md](./CONTEXT.md) → Multi-Tenanc
 
 | | Supplies Coordinator | Supervisor / Super Admin | Team Lead | Kiosk / no role |
 |---|---|---|---|---|
-| Open `/supplies` | ✓ (lands there, locked there) | ✓ (home card) | — | — |
+| Open `/supplies` | ✓ (lands there, locked there) | ✓ (side menu) | — | — |
 | Calendar, stock status, supply pages, Reports | ✓ | ✓ | — | — |
-| Ask for a purchase (phase 6) | — | ✓ (Supplies page header) | ✓ (Purchase requests home card → `/purchase-requests`, their own requests only) | — |
+| Ask for a purchase (phase 6) | — | ✓ (Supplies page header) | ✓ (Purchase requests in the side menu → `/purchase-requests`, their own requests only) | — |
 | See what's coming in (deliveries + requests, no prices) | (the full calendar) | ✓ | ✓ (on `/purchase-requests`) | — |
 | Mark requests ordered / received / declined | ✓ | ✓ | — | — |
 | Change the days the site works (Settings) | sees them, can't change them | ✓ | — | — |
@@ -622,8 +622,7 @@ lowest stock first, filter by vendor and status, each name opens the supply.
    with the year's price increases (`supply_changes`, field price) and a note of any
    delivery without a price.
 
-**Home card** — title and a fixed description only ("The site's supplies, weekly counts,
-orders and purchase requests"). The live-status version from the mockups was tried and
+**In the side menu** it is its name only. A live status there was tried on the old Home card and
 removed at Michael's request (Oct 25): the calendar's tiles carry that.
 
 ## Purchase requests (phase 6, migration 040)
@@ -649,7 +648,7 @@ after 7 pm Central read as the next day and couldn't be marked ordered that even
 can't have been ordered before it was asked for"); found while testing on Oct 25, fixed.
 The lists and the calendar's "waiting" use it too.
 
-- **Team Leads** get a **Purchase requests** home card → `/purchase-requests`: the form
+- **Team Leads** get **Purchase requests** in the side menu → `/purchase-requests`: the form
   and their own requests with where each is (Submitted, Ordered with the due date,
   Received, or Declined with the reason). They still can't open Supplies Management.
 - **What's coming in** (Michael asked, Oct 25) — below their requests, a read-only month

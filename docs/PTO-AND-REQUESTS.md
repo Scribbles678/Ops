@@ -585,7 +585,7 @@ all dates** (`GET /api/schedule-requests?q=`, which matches first name, last nam
 The calendar grid above never changes with the search — looking someone up is
 only useful if it isn't limited to the week on screen, and the subtitle says which
 scope is showing. The Employee Overview button that used to sit in the header was
-removed in Sep 2026 (the overview has its own home card).
+removed in Sep 2026 (the overview has its own line in the side menu).
 
 **Week Availability strip** reads `/api/pto/availability`, which runs the same
 `ptoHours` / `ptoUsage` helpers as approval. If the strip and the approval decision

@@ -1,7 +1,7 @@
 # Site Metrics
 
 Staffing, absence, attrition and leave for **every team at a site**, on one page
-(`pages/site-metrics.vue`, home card "Site Metrics"). Built Oct 2026 for the site
+(`pages/site-metrics.vue`, "Site Metrics" in the side menu). Built Oct 2026 for the site
 managers, who wanted the whole site at a glance: staff levels, the employee /
 contractor mix, planned vs unplanned absence, attrition and leaves of absence.
 
@@ -178,7 +178,7 @@ Built from the shared pieces of [UI-STANDARD.md](./UI-STANDARD.md) (Dec 2026). H
 Download and (Super Admin) Settings, in one Menu on a phone. Then three menus: **Site**
 (any site; opens on your own), **Team** (whole site or one team) and **Period**: a month (the
 last twelve; opens on this month so far), year to date, or chosen dates (at most 400 days).
-The bar at the top still says where you work: changing it there opens this page on that site. Site and team stay in the address (`?site=&team=`); an old
+The side menu still says where you work: changing it there opens this page on that site. Site and team stay in the address (`?site=&team=`); an old
 link to one that's gone opens your own site.
 
 1. **What's shown**, said plainly: "Lakeside DC: all 5 teams" and the dates, or "Returns, at

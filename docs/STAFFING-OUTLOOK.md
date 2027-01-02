@@ -3,10 +3,10 @@
 The next five weeks: the days when the people in can't meet the Staffing Targets, and who is
 off. For Team Leads and above, and a page a View only account can be given.
 
-**Its home card is hidden since Jan 1, 2027** (Michael: not needed now, but keep it). Nothing else
+**It isn't in the side menu, since Jan 1, 2027** (Michael: not needed now, but keep it). Nothing else
 changed: the page still opens at `/staffing-outlook`, and a View only account given just this page
-still lands on it. To bring the card back, set `SHOW_STAFFING_OUTLOOK` to `true` in
-`pages/index.vue`.
+still lands on it. To put it in the menu, set `SHOW_STAFFING_OUTLOOK` to `true` in
+`utils/sideMenu.ts`.
 
 Built in October 2026 for Michael's team lead. Rebuilt on Dec 26, 2026, when Michael found it
 too complicated; the audit, the three ideas and the page it replaced:

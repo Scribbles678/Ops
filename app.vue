@@ -1,8 +1,7 @@
 <template>
   <div>
-    <!-- The app's name, the site and team being worked in, and your account: on every page. -->
-    <AppBar />
-    <NuxtPage />
+    <!-- Every page, the site and team being worked in, and your account: beside every page. -->
+    <SideMenu><NuxtPage /></SideMenu>
     <!-- Non-blocking "Saved" / "Couldn't save" notices for every page (useToast). -->
     <AppToasts />
     <!-- "Your session ended — sign in again", over whatever page was open

@@ -27,7 +27,7 @@ const git = (...args) => { try { return execFileSync('git', args, { cwd: ROOT, e
  */
 const AREAS = [
   ['the database', /^sql-schema\//, ['docs/CONTEXT.md']],
-  ['roles and access', /^(utils\/role|middleware\/|server\/middleware\/auth|server\/utils\/(authorize|team(Membership|Ownership)|boardView|jwt|password)|server\/api\/(auth|admin|teams|sites)\/|components\/(settings\/(Users|Teams|Sites|Account|ExtraTeams|ViewAccess|RoleHelp)|AppBar|SignInCard|SessionEnded)|composables\/useAuth|pages\/(login|settings|reset-password))/, ['docs/ROLES.md', 'docs/CONTEXT.md']],
+  ['roles and access', /^(utils\/role|middleware\/|server\/middleware\/auth|server\/utils\/(authorize|team(Membership|Ownership)|boardView|jwt|password)|server\/api\/(auth|admin|teams|sites)\/|components\/(settings\/(Users|Teams|Sites|Account|ExtraTeams|ViewAccess|RoleHelp)|SideMenu|SignInCard|SessionEnded)|composables\/useAuth|pages\/(login|settings|reset-password))/, ['docs/ROLES.md', 'docs/CONTEXT.md']],
   ['Supplies', /suppl(y|ies)|purchase-requests/i, ['docs/SUPPLIES.md']],
   ['the schedule builder', /scheduleEngine|useScheduleBuilder|useBuildInputs|schedule\/tomorrow|create-schedule|shortTimes|short-times|requiredAssignments|sim-builder|(preferred-assignments|staffing-targets)/, ['docs/SCHEDULE-BUILDER.md']],
   ['Site Metrics', /site-?metrics|separations/i, ['docs/SITE-METRICS.md']],

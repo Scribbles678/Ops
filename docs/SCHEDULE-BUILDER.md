@@ -1,7 +1,7 @@
 # Schedule Builder
 
 The most-used feature. **One engine**, deterministic — no LLM, no constraint
-solver. Started with **Build schedule** on Create Schedule (`pages/schedule/tomorrow.vue`).
+solver. Started with **Build schedule** on Create Schedule (`pages/schedule/tomorrow.vue`, in the side menu).
 
 | | |
 |---|---|

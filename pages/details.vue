@@ -2,7 +2,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <UiPageHeader title="Team Setup" :back="homeLink(user)" />
+      <UiPageHeader title="Team Setup" />
       <UiTabs v-model="activeTab" :tabs="TABS" label="Team Setup" />
 
       <!-- v-if (not v-show) on purpose: remounting refetches, so a job added on the next tab shows up here. -->
@@ -265,10 +265,8 @@
 <script setup lang="ts">
 import type { Ref } from 'vue'
 import { toLocalISO } from '~/utils/localDate'
-import { homeLink } from '~/utils/roles'
 
 useHead({ title: 'Team Setup' })
-const { user } = useAuth()
 
 // The tab lives in the URL (?tab=…) so links can land on a specific one — the
 // Staffing Outlook points at the Training Matrix, /training

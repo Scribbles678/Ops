@@ -13,7 +13,7 @@ import { freemem } from 'node:os'
 const at = process.argv.indexOf('--base')
 const BASE = at > 0 ? process.argv[at + 1] : 'http://localhost:3000'
 const pw = process.argv.indexOf('--password')
-/** The Super Admin's, for the bar's list of every site: scripts/check.mjs makes that account. */
+/** The Super Admin's, for the side menu's list of every site: scripts/check.mjs makes that account. */
 const ADMIN_PASSWORD = pw > 0 ? process.argv[pw + 1] : 'admin123'
 const { chromium } = await import('playwright-core').catch(() => { console.error('Run: npm i --no-save playwright-core'); process.exit(1) })
 const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => existsSync(p))
@@ -399,7 +399,7 @@ const teamLeadsAskForSupplies = async () => {
   const refused = []
   page.on('response', (r) => { if (r.status() === 403) refused.push(r.url().replace(BASE, '')) })
   await page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
-  say('team lead: the home page has Purchase requests, not Supplies', await page.getByRole('link', { name: /Purchase requests/ }).isVisible() && !(await page.getByText('Supplies Management').count()))
+  say("team lead: starts on today's Schedule, and the menu has Purchase requests, not Supplies", /^\/schedule\/\d/.test(new URL(page.url()).pathname) && await page.getByRole('link', { name: 'Purchase requests' }).isVisible() && !(await page.getByRole('link', { name: 'Supplies' }).count()))
   for (const path of ['/supplies', '/supplies?tab=orders', '/supplies/00000000-0000-4000-8000-000000000000']) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' })
     say(`team lead: ${path} goes to Purchase requests`, new URL(page.url()).pathname === '/purchase-requests', page.url())
@@ -524,7 +524,7 @@ const createASchedule = async () => {
   await settle(page, 400)
   let asked = ''
   page.once('dialog', (d) => { asked = d.message(); d.dismiss() })
-  await page.getByRole('link', { name: '← Home' }).click()
+  await page.getByRole('link', { name: 'Team Setup' }).click()
   await settle(page, 400)
   say('targets: one not saved says so, and leaving asks first', await seen(page.getByText('Pick at 8 AM: no database')) && /haven't saved/.test(asked) && /tab=targets/.test(page.url()))
   savesDown = false
@@ -793,12 +793,41 @@ const uploadTheErrorLog = async () => {
   say('error log: undone, it is gone', !(await page.getByText('Underpick x2').count()) && !(await page.getByText('Last upload').count()))
 }
 
-/** The bar: one list changes site and team together, from a page the new site hasn't got. */
+/** The side menu: how it opens, and that one list changes site and team together, from a page the new site hasn't got. */
 const changeSite = async () => {
   const { context, page } = await signIn(null, 'supervisor@mock.dc.example.com')
-  const home = async () => (await page.getByRole('link', { name: /, home$/ }).count()) === 1
   await page.goto(`${BASE}/details`, { waitUntil: 'networkidle' })
-  say('bar: one team, so its name and nothing to press', await seen(page.locator('header').getByText('Mock DC')) && !(await page.getByRole('button', { name: /Change site or team/ }).count()) && await home())
+  const aside = page.getByRole('complementary', { name: 'Menu' })
+  say('menu: one team, so its name and nothing to press', await seen(aside.getByText('Mock DC')) && !(await page.getByRole('button', { name: /Change site or team/ }).count()))
+  say('menu: the page you are on is marked, and it alone', await aside.locator('[aria-current="page"]').allInnerTexts().then((t) => t.join().trim() === 'Team Setup'))
+  // The mouse opens it over the page, a passing one doesn't, and the pin keeps it open beside the page.
+  const wide = () => aside.evaluate((e) => e.getBoundingClientRect().width), left = () => page.locator('h1').evaluate((e) => Math.round(e.getBoundingClientRect().left))
+  const away = () => page.mouse.move(900, 500)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await away(); await settle(page, 600)
+  const before = await left()
+  await page.mouse.move(30, 300); await page.waitForTimeout(40); await away(); await settle(page, 400)
+  say('menu: a mouse passing by leaves it folded', await wide() === 64, String(await wide()))
+  await page.mouse.move(30, 300); await settle(page, 600)
+  say('menu: the mouse on it opens it over the page, which stays put', await wide() === 248 && await left() === before, `${await wide()} ${await left()} ${before}`)
+  await away(); await settle(page, 600)
+  say('menu: the mouse gone, it folds', await wide() === 64, String(await wide()))
+  await page.mouse.move(30, 300); await settle(page, 600)
+  await page.getByRole('button', { name: 'Keep the menu open' }).click()
+  await away(); await settle(page, 600)
+  say('menu: pinned, it stays and the page moves over', await wide() === 248 && await left() > before)
+  await page.reload({ waitUntil: 'networkidle' })
+  say('menu: still pinned after a reload', await comesTrue(async () => await wide() === 248))
+  await page.setViewportSize({ width: 1024, height: 800 }); await settle(page, 600)
+  say('menu: a narrow window folds it all the same', await wide() === 64, String(await wide()))
+  await page.keyboard.press('Tab'); await settle(page, 600)
+  say('menu: Tab opens it, Escape closes it', await wide() === 248 && await page.keyboard.press('Escape').then(() => settle(page, 600)).then(wide) === 64)
+  await page.setViewportSize({ width: 390, height: 844 }); await settle(page, 600)
+  const line = aside.getByRole('link', { name: 'PTO Calendar' })
+  say('menu: on a phone it is out of sight', !(await line.isVisible()))
+  await page.getByRole('button', { name: 'Open the menu' }).first().click(); await settle(page, 600)
+  await line.click(); await page.waitForURL(/pto-calendar/); await settle(page, 600)
+  say('menu: on a phone it opens, goes there and closes', !(await line.isVisible()))
   await context.close()
   const { page: boss } = await signIn(null, 'admin@example.com', ADMIN_PASSWORD)
   const menu = boss.getByRole('button', { name: /Change site or team/ }), teams = boss.getByRole('group', { name: 'Sites and teams' })
@@ -810,16 +839,16 @@ const changeSite = async () => {
   }
   await boss.goto(`${BASE}/supplies`, { waitUntil: 'networkidle' })
   await go('Mock DC', 'Days')
-  say('bar: picking a team names it and its site', await comesTrue(async () => /Mock DC\s*Days/.test(await menu.innerText())), await menu.innerText())
+  say('menu: picking a team names it and its site', await comesTrue(async () => /Mock DC\s*Days/.test(await menu.innerText())), await menu.innerText())
   await boss.goto(`${BASE}/supplies?tab=supplies`, { waitUntil: 'networkidle' })
   await boss.locator('a[href^="/supplies/"]').first().click()
   await boss.waitForURL(/supplies\/[0-9a-f-]{36}/)
   await go(/Lakeside/, 'Returns')
-  say("bar: from one supply's page, the other site's list, not an error", /Lakeside/.test(await menu.innerText()) && !(await boss.getByText(/not found/i).count()))
+  say("menu: from one supply's page, the other site's list, not an error", /Lakeside/.test(await menu.innerText()) && !(await boss.getByText(/not found/i).count()))
   await boss.getByRole('button', { name: /Admin/ }).click()
   await boss.getByRole('button', { name: 'Log out' }).click()
   await boss.getByRole('dialog').getByRole('button', { name: 'Log out' }).click()
-  say('bar: Log out asks, then signs out', await boss.waitForURL(/login/, { timeout: 15000 }).then(() => true, () => false))
+  say('menu: Log out asks, then signs out', await boss.waitForURL(/login/, { timeout: 15000 }).then(() => true, () => false))
 }
 
 // First, while the mock site is as it was made: the others change it.

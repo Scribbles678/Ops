@@ -13,7 +13,7 @@
         @save="save()" @shuffle="shuffle" @unshuffle="unshuffle" @cancel="discard" @fix="fix" @copy-from="copyTyped"
       />
       <template v-else>
-        <UiPageHeader title="Create Schedule" :back="{ to: '/', label: 'Home' }" />
+        <UiPageHeader title="Create Schedule" />
         <UiTabs :tabs="TABS" :model-value="tab" label="Create Schedule" @update:model-value="setTab" />
         <button v-if="preview && tab !== 'schedule'" type="button" class="btn-line mb-3" @click="backToPreview">← Back to the preview of {{ outlookDate(preview.date) }}</button>
 

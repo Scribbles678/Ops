@@ -47,6 +47,15 @@ const vendor = (name) => async (p) => {
   if (!(await p.getByRole('button', { name }).count())) await press(/^Show the vendors counted/)(p)
   await press(name)(p)
 }
+/** The side menu: a button where there's a finger, else the mouse opens it. */
+const openMenu = async (p) => {
+  const button = p.getByRole('button', { name: 'Open the menu' }).locator('visible=true').first()
+  if (await button.count()) await button.click()
+  else await p.mouse.move(30, 400)
+  await p.waitForTimeout(500)
+}
+/** The menu kept open beside the page, which then has the least room for its width. */
+const pinned = async (p) => { await p.evaluate(() => localStorage.setItem('menu-pinned', '1')); await p.reload({ waitUntil: 'networkidle' }) }
 /** By job on the Schedule page: the first job in the table. */
 const oneJob = (p) => p.locator('.panel button.link').first().click({ timeout: 5000 })
 /** Today as the browser has it: attendance is only for that day. */
@@ -116,7 +125,7 @@ const SCREENS = [
   ['supplies settings', 'supervisor', '/supplies', async (p) => { const menu = p.getByRole('button', { name: 'Menu', exact: true }); if (await menu.isVisible()) await menu.click(); await press(/^Settings$/)(p) }],
   ['purchase requests', 'lead', '/purchase-requests'],
   // View only: a 403 is a console error, so these also fail when a page asks for more than it may.
-  ['view only home', 'viewer', '/'], ['view only account', 'viewer', '/settings'],
+  ['view only account', 'viewer', '/settings'],
   ['view only what you can do', 'viewer', '/settings', press(/^What you can do/)],
   ['view only supplies overview', 'viewer', '/supplies'], ['view only count', 'viewer', '/supplies?tab=count', vendor(/Midwest Packaging/)],
   ['view only to order', 'viewer', '/supplies?tab=orders&view=to-order'], ['view only on the way', 'viewer', '/supplies?tab=orders&view=on-the-way'],
@@ -128,7 +137,8 @@ const SCREENS = [
   ['view only schedule day', 'engineer', `/schedule/${DATE}`], ['view only schedule, one job', 'engineer', `/schedule/${DATE}?view=jobs`, oneJob], ['view only outlook', 'engineer', '/staffing-outlook'],
   ['settings give view only', 'admin', '/settings?tab=users', async (p) => { await press(/^Add user$/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
   ['settings what each role can do', 'admin', '/settings?tab=users', press(/^What each role can do/)],
-  ['home', 'admin', '/'], ['sign in', null, '/login'],
+  ['menu, open', 'admin', '/details', openMenu], ['menu, sites and teams', 'admin', '/details', async (p) => { await openMenu(p); await press(/Change site or team/)(p) }], ['menu, pinned', 'admin', '/schedule/tomorrow?tab=targets', pinned], ['menu pinned, schedule day', 'admin', `/schedule/${DATE}`, pinned], ['menu pinned, supplies', 'manager', '/supplies?tab=supplies', pinned], ['menu pinned, site metrics', 'manager', '/site-metrics', pinned], ['menu pinned, pto calendar', 'admin', '/pto-calendar', pinned],
+  ['sign in', null, '/login'],
   ['settings account', 'admin', '/settings?tab=account'], ['settings rules', 'admin', '/settings?tab=rules'], ['settings users', 'admin', '/settings?tab=users'], ['settings teams', 'admin', '/settings?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
   ['pto calendar', 'admin', '/pto-calendar'], ['pto calendar, a month', 'admin', '/pto-calendar?view=month'], ['employee overview', 'admin', '/employee-overview'], ['employee overview, finding a person', 'admin', '/employee-overview', (p) => p.getByRole('combobox', { name: 'Find a person' }).click()],

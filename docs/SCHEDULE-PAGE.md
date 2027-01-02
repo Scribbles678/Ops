@@ -38,7 +38,8 @@ look's buttons and cards carry their own classes: the app's styles no longer hav
   break, fewer than asked is said as "break time" and isn't orange.
 - **Short is to the quarter hour** in one job and in "Short 4:30 to 6 PM". The All jobs table is by the
   hour, at the thinnest moment in it, so its 4 PM box can be orange for 4:30.
-- **At the top**: ← Home, unless this page is all the account has; its account menu is in the bar.
+- **Where people start**: signing in opens today's Schedule (Team Lead and above, and View only
+  with a tick for it). The side menu's Schedule always goes to today.
 - **Every clock on this page offers quarter hours**, the Time off window's too; any time can still be typed.
 - **Time off, call-in, shift swap and Download** open in the shared window (`UiModal`): a click
   beside one never closes it, and a second press while it's saving does nothing.

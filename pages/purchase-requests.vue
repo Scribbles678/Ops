@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <UiPageHeader title="Purchase requests" :subtitle="subtitle" :back="{ to: '/', label: 'Home' }">
+      <UiPageHeader title="Purchase requests" :subtitle="subtitle">
         <!-- Not in the header's actions: those fold into a Menu on a phone, and this is what people come here for. -->
         <template #side>
           <button v-if="state === 'ready'" type="button" class="btn-main shrink-0" @click="formOpen = true">Request a purchase</button>

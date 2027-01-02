@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <UiPageHeader title="Settings" :back="back" />
+      <UiPageHeader title="Settings" />
       <UiTabs v-if="tabs.length > 1" v-model="activeTab" :tabs="tabs" label="Settings" />
 
       <SettingsAccountTab v-if="visited.account" v-show="activeTab === 'account'" :team-name="teamName" />
@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { canLead, canManageTeam, homePath, viewPageAt, VIEW_PAGES } from '~/utils/roles'
+import { canLead, canManageTeam } from '~/utils/roles'
 
 /**
  * Settings, in tabs (Oct 2026), each addressable as ?tab=:
@@ -50,11 +50,6 @@ const toast = useToast()
 useLeaveGuard('Your Request Rules changes are not saved. Leave without saving?')
 
 const isSuperAdmin = computed(() => !!user.value?.is_super_admin)
-/** Back, by name: a Supplies Coordinator and a View only account with one page have that page for a home. */
-const back = computed(() => {
-  const to = homePath(user.value)
-  return to === '/settings' ? null : { to, label: VIEW_PAGES.find((p) => p.key === viewPageAt(to))?.label ?? 'Home' }
-})
 const tabs = computed(() => [
   { key: 'account' as const, label: 'My account' },
   ...(canLead(user.value) ? [{ key: 'rules' as const, label: 'Request rules' }] : []),

@@ -8,7 +8,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <UiPageHeader title="Site Metrics" :badge="viewOnly ? 'View only' : ''" :back="homeLink(user)" :actions="actions" />
+      <UiPageHeader title="Site Metrics" :badge="viewOnly ? 'View only' : ''" :actions="actions" />
 
       <p v-if="!allowed" class="form-error">Site Metrics is for Supervisors, Site Managers and Super Admins.</p>
       <template v-else>
@@ -108,7 +108,7 @@
 <script setup lang="ts">
 import type { SiteMetricsPage } from '~/utils/siteMetricsTypes'
 import type { HelpTopic } from '~/utils/siteMetricsHelp'
-import { canViewSiteMetrics, homeLink } from '~/utils/roles'
+import { canViewSiteMetrics } from '~/utils/roles'
 import { getTZISODate } from '~/utils/localDate'
 import { WEEKDAYS } from '~/utils/requestRuleSettings'
 import { downloadCsv } from '~/utils/csv'

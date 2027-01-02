@@ -60,7 +60,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo('/purchase-requests')
   }
 
-  if (user.value && to.path === '/login') {
+  // There is no Home page: the app's own address goes where the account starts.
+  if (user.value && (to.path === '/login' || to.path === '/')) {
     return navigateTo(homePath(user.value))
   }
   if (!user.value && !isPublicRoute) return navigateTo('/login')

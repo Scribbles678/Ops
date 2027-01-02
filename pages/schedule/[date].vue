@@ -46,7 +46,6 @@
           >
             Export CSV
           </button>
-          <NuxtLink v-if="homeLink(user)" to="/" class="btn-line">← Home</NuxtLink>
         </div>
       </div>
 
@@ -561,7 +560,7 @@ import { downloadCsv } from '~/utils/csv'
 import { absencesOf, dayHeadcount, presenceAt } from '~/utils/dayHeadcount'
 import { siteMinutes } from '~/utils/attendance'
 import { jobCoverage } from '~/utils/jobCoverage'
-import { canLead, canManageTeam, homeLink } from '~/utils/roles'
+import { canLead, canManageTeam } from '~/utils/roles'
 
 /**
  * View only accounts (utils/roles.ts) get this same page with nothing to press that saves:
@@ -849,7 +848,7 @@ const goToDate = async (date: string) => {
   await navigateTo(newLook ? { path: `/schedule/${date}`, query: route.query } : `/schedule-old/${date}`)
 }
 
-// "Today" is the browser's own calendar day — the same one the home page links to.
+// "Today" is the browser's own calendar day — the same one the side menu links to.
 // It used to be pinned to America/Chicago, wrong for a site in any other timezone.
 const goToToday = () => goToDate(toLocalISO(new Date()))
 const goToYesterday = () => goToDate(toLocalISO(addDays(new Date(), -1)))

@@ -5,7 +5,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <UiPageHeader title="PTO Calendar" :back="homeLink(user)" :actions="actions" class="!mb-3" />
+      <UiPageHeader title="PTO Calendar" :actions="actions" class="!mb-3" />
 
       <div class="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <UiDateNav :text="dateRangeLabel" :date="toLocalISO(referenceDate)" :unit="viewMode" :is-now="todayShown" @move="navigate" @today="goToToday" @go="(d) => (referenceDate = new Date(`${d}T12:00:00`))" />
@@ -201,7 +201,7 @@ import { printedRequest, printedTimeOff, requestTimeLabel, requestTypeLabel as f
 import { openWeekendDays, type WeekendKey } from '~/utils/requestRuleSettings'
 import { isCalendarDate, toLocalISO } from '~/utils/localDate'
 import type { PrintedTimeOff } from '~/components/print/PtoCalendar.vue'
-import { canLead, canManageTeam, homeLink } from '~/utils/roles'
+import { canLead, canManageTeam } from '~/utils/roles'
 import type { PageAction } from '~/components/ui/PageHeader.vue'
 
 useHead({ title: 'PTO Calendar' })

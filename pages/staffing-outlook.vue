@@ -7,7 +7,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <UiPageHeader title="Staffing Outlook" :badge="viewOnly ? 'View only' : ''" :back="homeLink(user)" class="!mb-1">
+      <UiPageHeader title="Staffing Outlook" :badge="viewOnly ? 'View only' : ''" class="!mb-1">
         <template #title><UiHelpButton title="How this is worked out" :how="OUTLOOK_HELP" /></template>
       </UiPageHeader>
       <div class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -67,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { canSeeOutlook, homeLink } from '~/utils/roles'
+import { canSeeOutlook } from '~/utils/roles'
 import { OUTLOOK_HELP, outlookMonthDay } from '~/utils/staffingOutlookDisplay'
 import type { StaffingOutlook } from '~/utils/staffingOutlookTypes'
 

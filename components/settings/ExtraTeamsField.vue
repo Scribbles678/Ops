@@ -6,7 +6,7 @@
 <template>
   <fieldset>
     <legend class="field-label !mb-0">More teams</legend>
-    <p class="text-[13px] text-gray-600">They change between these and their home team at the top of any page.</p>
+    <p class="text-[13px] text-gray-600">They change between these and their home team in the menu on the left.</p>
     <div class="flex flex-wrap gap-x-5">
       <UiCheck v-for="t in others" :key="t.id" :model-value="modelValue.includes(t.id)" :label="t.name" @update:model-value="toggle(t.id)" />
       <span v-if="!others.length" class="text-sm text-gray-600">There are no other teams yet.</span>

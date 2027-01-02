@@ -112,7 +112,7 @@
         <div v-if="shiftsWithAssignments.length === 0" class="text-center py-16 text-white/75">
           <p class="text-sm">No schedule available for today</p>
           <NuxtLink to="/" class="inline-flex items-center text-blue-300 hover:text-blue-200 text-xs mt-2 underline decoration-dotted">
-            Home
+            Open the Schedule
           </NuxtLink>
         </div>
       </div>

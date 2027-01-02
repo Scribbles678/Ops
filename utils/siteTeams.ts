@@ -1,6 +1,6 @@
 import type { TeamOption } from '~/composables/useAuth'
 
-/** What the bar and its menu call a team: without its site's name in front of it ("Mock DC Days" at Mock DC is "Days"). */
+/** What the side menu calls a team: without its site's name in front of it ("Mock DC Days" at Mock DC is "Days"). */
 export const teamInSite = (t: Pick<TeamOption, 'name' | 'site_name'>): string => {
   const site = t.site_name ?? ''
   return site && t.name.toLowerCase().startsWith(`${site.toLowerCase()} `) ? t.name.slice(site.length + 1).replace(/^[-–:·]\s*/, '') : t.name

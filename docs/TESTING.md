@@ -390,7 +390,7 @@ Any change to a **write** endpoint, the roles, or account management should also
    availability strip, request notice and display board use that zone's date.
 8. **A multi-team account** (migration 027). As a Super Admin, give a Default Team
    supervisor Site B under More teams. Signed in as them: working in one team shows and
-   saves only that team; a switch (the bar at the top) moves this browser only — a
+   saves only that team; a switch (the side menu) moves this browser only — a
    second session stays put; Site B's supervisor sees them but can't edit them;
    taking Site B away signs out a session working in Site B.
 9. **Sites and Supplies** (migrations 029–030, [SUPPLIES.md](./SUPPLIES.md)). Any change

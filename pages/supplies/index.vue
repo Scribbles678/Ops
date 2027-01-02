@@ -5,7 +5,6 @@
         title="Supplies"
         :subtitle="site?.name"
         :badge="viewOnly ? 'View only' : ''"
-        :back="homeLink(user)"
         :actions="actions"
       />
       <UiLoadState :state="state" :message="loadError" @retry="loadSite" />
@@ -26,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { canLead, homeLink } from '~/utils/roles'
+import { canLead } from '~/utils/roles'
 import { useSupplyData } from '~/composables/useSupplyData'
 import { errorText } from '~/utils/supplyFormat'
 import { SuppliesOverviewTab, SuppliesCountTab, SuppliesOrdersTab, SuppliesStockTab, SuppliesReportsTab } from '#components'

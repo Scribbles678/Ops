@@ -263,7 +263,7 @@ const submitCreate = async () => {
     showCreate.value = false
     // Until its Request Rules are saved, a team runs on the defaults, including a
     // team-wide 8 hours of time off a day.
-    toast.success(`Added ${team.name}. Before its people start, change to it at the top of the page and save its Request rules.`)
+    toast.success(`Added ${team.name}. Before its people start, change to it in the menu on the left and save its Request rules.`)
     emit('changed')
   } catch (err: any) {
     createError.value = errorText(err, 'The team was not added.')

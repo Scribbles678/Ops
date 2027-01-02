@@ -18,9 +18,9 @@
         <div>
           <dt class="text-[13px] text-gray-600">Team</dt>
           <dd>{{ teamName || 'No team' }}</dd>
-          <!-- More than one team (or a Super Admin): the bar at the top changes it, in this
+          <!-- More than one team (or a Super Admin): the side menu changes it, in this
                browser only; the home team is where sign-in starts. -->
-          <dd v-if="myTeams.length > 1" class="text-[13px] text-gray-600">Change it at the top of any page. You sign in to {{ homeTeamName || '—' }}.</dd>
+          <dd v-if="myTeams.length > 1" class="text-[13px] text-gray-600">Change it in the menu on the left. You sign in to {{ homeTeamName || '—' }}.</dd>
         </div>
         <div>
           <dt class="text-[13px] text-gray-600">Role</dt>

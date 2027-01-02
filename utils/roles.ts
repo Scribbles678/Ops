@@ -210,8 +210,8 @@ export const viewPageAt = (path: string): ViewPage | null => {
 /**
  * Where an account lands after signing in, and for some the one place they may stay: a
  * kiosk is locked to the display board, a Supplies Coordinator to Supplies Management
- * (plus Settings, for their own account). View only goes straight to its page when it has
- * one, to the home page when it has more. middleware/auth.global.ts enforces it.
+ * (plus Settings, for their own account). Team Leads and above start on today's
+ * Schedule, and View only on the first page it has. middleware/auth.global.ts enforces it.
  */
 export const homePath = (u: Viewer | null | undefined): string => {
   const r = roleOf(u)
@@ -219,19 +219,16 @@ export const homePath = (u: Viewer | null | undefined): string => {
   if (r === 'supplies_coordinator') return '/supplies'
   if (r === 'viewer') {
     const pages = VIEW_PAGES.filter((p) => canView(u, p.key))
-    return pages.length === 1 ? viewPagePath(pages[0]!.key) : pages.length ? '/' : '/settings'
+    // The Staffing Outlook isn't in the menu for now (utils/sideMenu.ts): only when it's all they have.
+    const first = pages.find((p) => p.key !== 'staffing_outlook') ?? pages[0]
+    return first ? viewPagePath(first.key) : '/settings'
   }
-  return '/'
+  return r ? viewPagePath('schedule') : '/settings'
 }
-
-/** A page's way back (UiPageHeader `back`): nowhere for an account whose home is the page it's on. */
-export const homeLink = (u: Viewer | null | undefined): { to: string; label: string } | null =>
-  homePath(u) === '/' ? { to: '/', label: 'Home' } : null
 
 /** May this account open this page of the app? Only View only is walled page by page. */
 export const mayOpen = (u: Viewer | null | undefined, path: string): boolean => {
   if (!isViewer(u) || path === '/settings') return true
-  if (path === '/') return homePath(u) === '/'
   const page = viewPageAt(path)
   return !!page && canView(u, page)
 }
