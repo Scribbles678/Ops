@@ -21,6 +21,13 @@ export default defineNuxtConfig({
       title: APP_NAME,
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        // Its name under the icon on a phone's home screen; otherwise it would be the page's.
+        { name: 'apple-mobile-web-app-title', content: APP_NAME },
+      ],
+      link: [
+        { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+        { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
       ],
     },
   },
