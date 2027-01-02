@@ -151,6 +151,15 @@ Then in Rancher → `scheduling-app` workload → **Redeploy**.
 
 Any new migrations ship with the image and are applied automatically on startup. No manual SQL, no re-seeding.
 
+### Release notes — Node 24 and the package updates (Jan 2027)
+
+- **The image is built on `node:24-alpine`** (was `node:20-alpine`, which gets no security fixes since April 2026). Where
+  images are built without internet access, that base image has to be in your registry first.
+- No database change, no new setting, **no pre-flight query**. People stay signed in.
+- Tried with the real images on one database: the version before, then this one, then back. No row
+  changed, and **rolling back** needs only the older image.
+- Password reset mail: a badly written `SMTP_FROM` is now refused. `name@example.com` and `Name <name@example.com>` are fine.
+
 ### Release checklist — the Sep 2026 update (roles, change log, attendance points, UPI)
 
 The migrations (019–022) are all additive and apply themselves. What needs a

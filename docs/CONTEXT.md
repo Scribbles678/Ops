@@ -13,7 +13,7 @@ A distribution center scheduling application for managing employee work assignme
 
 | Layer | Technology |
 |-------|-----------|
-| Framework | Nuxt 4 (SPA mode, SSR disabled). Held at 4.3.x in `package.json`: the image is built on Node 20, which Nuxt supports only up to 4.4.5, and 4.4.4 and 4.4.5 don't start `npm run dev` without SSR. Raise it once the `Dockerfile` is on Node 24 |
+| Framework | Nuxt 4 (SPA mode, SSR disabled) on Node 24, the image's version. Nuxt 4.6 and up ask for Node 22.22.3 or 24.15 and newer: an older Node 22 still ran `npm run dev` in Jan 2027, with a warning that it's unsupported |
 | Frontend | Vue 3 with composables for state management |
 | Styling | Tailwind CSS |
 | Server | Nitro (file-based API routes with method suffixes) |
