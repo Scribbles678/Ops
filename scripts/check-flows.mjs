@@ -760,7 +760,7 @@ const uploadTheErrorLog = async () => {
   const name = `${a.last_name}, ${a.first_name}`
   const row = (who, username, date, operation, note) => `${who},${username},${date},Quantity Short,${operation},80400,${note}`
   const text = ['Name,Username,Date,Error Type,Operation,Delivery Number,Comments', row(`${a.first_name} ${a.last_name}`, user(a, 1), '12/28/2026', 'Locus', 'Underpick x2'),
-    row('', user(b, 7), '12/29/2026', 'High Bay', 'Overpick x1'), row('Else Where', 'whereex1', '12/29/2026', 'Locus', '')].join('\n')
+    row('', user(b, 7), '12/29/2026', 'High Bay', 'Overpick x1'), row('', '', '12/29/2026', 'Locus', ''), row('Else Where', 'whereex1', '12/29/2026', 'Locus', '')].join('\n')
   const drop = async (content, file) => {
     const data = await page.evaluateHandle(([c, f]) => { const d = new DataTransfer(); d.items.add(new File([c], f)); return d }, [content, file])
     await page.getByText('Drag the Excel file here').dispatchEvent('drop', { dataTransfer: data })
@@ -779,6 +779,7 @@ const uploadTheErrorLog = async () => {
   await settle(page, 1200)
   await page.getByLabel(/What job is/).selectOption({ label: 'Locus' })
   await settle(page, 1200)
+  say('error log: a row that can’t be read is named', await page.getByText('See the rows to fix in Excel').click().then(() => page.getByText('Row 4: no username').isVisible()))
   await page.getByRole('button', { name: 'Save 2 errors' }).click()
   await page.getByText('2 errors saved').waitFor({ timeout: 8000 })
   await page.getByRole('button', { name: 'Done' }).click()
@@ -794,6 +795,13 @@ const uploadTheErrorLog = async () => {
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await settle(page, 1500)
   say('error log: pasted instead of dropped, it reads the same', await nothingNew())
+  await page.getByRole('button', { name: 'Back' }).click()
+  // Renamed all through the sheet, in two spellings: one question, one press, and nothing is saved twice.
+  await drop(text.replaceAll(',Locus,', ',Locus Picking,').replaceAll(',High Bay,', ',Locus-Picking,'), 'log.csv')
+  await page.getByRole('group', { name: /the job Locus/ }).getByRole('button', { name: 'Yes' }).click()
+  await settle(page, 1200)
+  say('error log: one answer covers both spellings', !(await page.getByText(/^with no job/).count()))
+  say('error log: a renamed Operation updates, it adds nothing', await page.getByText('changed in Excel since, updated here').isVisible() && await page.getByText(/^new for /).isVisible())
   await page.getByRole('button', { name: 'Back' }).click()
   await page.getByRole('button', { name: 'Undo it' }).click()
   await page.getByRole('dialog', { name: 'Undo this upload?' }).getByRole('button', { name: 'Undo it' }).click()

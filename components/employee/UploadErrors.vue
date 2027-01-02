@@ -18,7 +18,7 @@
           <UiHelpButton title="What the Excel sheet needs" size="xl">
             <ul class="list-disc space-y-1 pl-5">
               <li>One row with the headings below, near the top of the sheet, and one error on each row under it.</li>
-              <li>The columns can be in any order, with any others beside them. Extra columns are ignored.</li>
+              <li>The columns can be in any order, with any others beside them. Capitals and extra spaces don't matter.</li>
               <li>The names of the file and the tab don't matter. Save it as an Excel file (.xlsx).</li>
               <li>Starting a new sheet is fine. Errors uploaded from the old one stay.</li>
             </ul>
@@ -33,6 +33,7 @@
                 </tr>
               </tbody>
             </table>
+            <p class="mt-3"><a class="link" href="/error-log-template.xlsx" download>Download a ready-made sheet</a>, with lists to pick from so the wording stays the same.</p>
           </UiHelpButton>
         </p>
         <p v-if="error" role="alert" class="form-error">{{ error }} Nothing was saved.</p>
@@ -71,10 +72,19 @@
           </li>
         </ul>
 
+        <details v-if="skipped.length">
+          <summary class="cursor-pointer font-medium text-blue-700">See the rows to fix in Excel</summary>
+          <ul class="mt-1 max-h-64 space-y-1 overflow-y-auto text-[13px]">
+            <li v-for="r in skipped.slice(0, MOST_SHOWN)" :key="r.where">{{ r.where }}{{ r.name || r.username ? `, ${r.name || r.username}` : '' }}: {{ r.why }}</li>
+            <li v-if="skipped.length > MOST_SHOWN">and {{ skipped.length - MOST_SHOWN }} more</li>
+          </ul>
+          <p class="mt-1 text-[13px] text-gray-600">Save the rest now if you like. Once fixed, they come in with the next upload.</p>
+        </details>
+
         <div v-if="plan?.goneCount" class="rounded-lg border border-orange-300 bg-orange-50 p-3">
           <label class="flex items-start gap-2">
             <input v-model="remove" type="checkbox" class="mt-0.5 h-5 w-5 flex-none" />
-            <span><b>Remove {{ countOf(plan.goneCount, 'saved error') }} no longer in the log.</b> They were corrected or deleted in Excel. {{ manyGone ? 'That is a lot: only tick this if it is the whole log.' : '' }}</span>
+            <span><b>Remove {{ countOf(plan.goneCount, 'saved error') }} no longer in the log.</b> They were deleted in Excel. {{ manyGone ? 'That is a lot: only tick this if it is the whole log.' : '' }}</span>
           </label>
           <details class="mt-1 pl-7">
             <summary class="cursor-pointer font-medium text-blue-700">See them</summary>
@@ -89,7 +99,7 @@
           <p><b>{{ asked.length + askedJobs.length === 1 ? 'One quick question' : 'Quick questions' }}</b><span class="block text-[13px] text-gray-700">Asked once, then remembered. Skip any you're not sure of.</span></p>
           <div v-for="p in asked" :key="p.username" class="flex flex-wrap items-center justify-between gap-2">
             <template v-if="p.guesses.length === 1">
-              <p class="min-w-0 break-words">Is <b>{{ p.username }}</b> {{ nameOf(p.guesses[0]!) }}?<span class="block text-[13px] text-gray-700">{{ countOf(p.count, 'error') }}{{ p.name ? `, "${p.name}" in Excel` : ', no name in Excel' }}</span></p>
+              <p class="min-w-0 break-words">Is <b>{{ p.username }}</b> {{ nameOf(p.guesses[0]!) }}?<span class="block text-[13px] text-gray-700">{{ countOf(p.count, 'error') }}{{ p.name ? `, "${p.name}" in Excel` : ', no name in Excel' }}{{ p.like ? `. Their username is ${p.like}` : '' }}</span></p>
               <UiSegments :model-value="answerOf(p.username)" :options="YES_NO" :label="`Is ${p.username} ${nameOf(p.guesses[0]!)}?`" @update:model-value="(v: string) => who[p.username] = v === 'yes' ? p.guesses[0]! : NOBODY" />
             </template>
             <template v-else>
@@ -102,12 +112,18 @@
             </template>
           </div>
           <div v-for="o in askedJobs" :key="o.operation" class="flex flex-wrap items-center justify-between gap-2">
-            <label :for="`job-${o.operation}`" class="min-w-0 break-words">What job is <b>"{{ o.label }}"</b>?<span class="block text-[13px] text-gray-700">{{ countOf(o.count, 'error') }}</span></label>
-            <select :id="`job-${o.operation}`" v-model="jobs[o.operation]" class="field sm:w-56">
-              <option :value="undefined">Skip for now</option>
-              <option v-for="f in jobChoices" :key="f.id" :value="f.id">{{ f.name }}</option>
-              <option :value="NOBODY">No job</option>
-            </select>
+            <template v-if="o.guess && !notGuess[o.operation]">
+              <p class="min-w-0 break-words">Is <b>"{{ o.label }}"</b> the job {{ jobName(o.guess) }}?<span class="block text-[13px] text-gray-700">{{ countOf(o.count, 'error') }}</span></p>
+              <UiSegments :model-value="jobs[o.operation] === o.guess ? 'yes' : ''" :options="YES_NO" :label="`Is ${o.label} the job ${jobName(o.guess)}?`" @update:model-value="(v: string) => { if (v !== 'yes') notGuess[o.operation] = true; answerJob(o.operation, v === 'yes' ? o.guess! : undefined) }" />
+            </template>
+            <template v-else>
+              <label :for="`job-${o.operation}`" class="min-w-0 break-words">What job is <b>"{{ o.label }}"</b>?<span class="block text-[13px] text-gray-700">{{ countOf(o.count, 'error') }}</span></label>
+              <select :id="`job-${o.operation}`" :value="jobs[o.operation] ?? ''" class="field sm:w-56" @change="answerJob(o.operation, ($event.target as HTMLSelectElement).value || undefined)">
+                <option value="">Skip for now</option>
+                <option v-for="f in jobChoices" :key="f.id" :value="f.id">{{ f.name }}</option>
+                <option :value="NOBODY">No job</option>
+              </select>
+            </template>
           </div>
         </div>
 
@@ -127,6 +143,7 @@
             <li v-for="o in knownJobs" :key="o.operation" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <label :for="`alljob-${o.operation}`" class="min-w-0 break-words">Operation "{{ o.label }}"</label>
               <select :id="`alljob-${o.operation}`" v-model="jobs[o.operation]" class="field sm:w-56">
+                <option v-if="!jobs[o.operation]" :value="undefined">Not decided</option>
                 <option :value="NOBODY">No job</option>
                 <option v-for="f in jobChoices" :key="f.id" :value="f.id">{{ f.name }}</option>
               </select>
@@ -139,6 +156,7 @@
       <template v-else>
         <p v-if="saved!.added">They are on each person's overview now. The log runs through {{ dayLabel(through) }}.</p>
         <p v-else>The log runs through {{ dayLabel(through) }}.</p>
+        <p v-if="saved!.corrected">{{ countOf(saved!.corrected, 'error') }} changed in Excel {{ saved!.corrected === 1 ? 'was' : 'were' }} updated.</p>
         <p v-if="saved!.removed">{{ countOf(saved!.removed, 'error') }} no longer in the log {{ saved!.removed === 1 ? 'was' : 'were' }} removed.</p>
         <p class="text-gray-600">Next time, drop in the same log again. Only what's new is added.</p>
       </template>
@@ -169,7 +187,7 @@
 </template>
 
 <script setup lang="ts">
-import { coveredDays, LOG_COLUMNS, readLogFile, readPastedLog, type ErrorLog, type WhoIs } from '~/utils/errorLog'
+import { coveredDays, LOG_COLUMNS, readLogFile, readPastedLog, squash, type ErrorLog, type WhichJob, type WhoIs } from '~/utils/errorLog'
 import { dayLabel } from '~/utils/supplyMath'
 import { toLocalISO } from '~/utils/localDate'
 import { countOf } from '~/utils/siteMetricsDisplay'
@@ -181,6 +199,7 @@ const emit = defineEmits<{ close: []; changed: [] }>()
 const NOBODY = 'nobody'
 const YES_NO = [{ key: 'yes', label: 'Yes' }, { key: 'no', label: 'No' }]
 const PREVIEW_PAUSE_MS = 250
+const MOST_SHOWN = 100
 /** More than this many gone, and more than a tenth of what was saved: probably not the whole log. */
 const FEW_GONE = 5
 const GONE_SHARE = 0.1
@@ -209,10 +228,12 @@ const pasted = ref('')
 const log = ref<ErrorLog | null>(null)
 type Person = WhoIs & { name: string; count: number }
 const everybody = ref<Person[]>([])
-const operations = ref<{ operation: string; label: string; known: boolean }[]>([])
+const operations = ref<{ operation: string; label: string; known: boolean; guess: string | null }[]>([])
 /** username → employee id, NOBODY, or undefined while nobody has said. */
 const who = ref<Record<string, string | undefined>>({})
 const jobs = ref<Record<string, string | undefined>>({})
+/** Operations it was said not to be the job suggested: the list is shown instead. */
+const notGuess = ref<Record<string, boolean>>({})
 
 const readFile = (file: File | undefined) => { if (file && !busy.value && step.value === 'file') open(() => readLogFile(file, today)) }
 const onPick = (e: Event) => {
@@ -232,16 +253,19 @@ const open = async (read: () => Promise<ErrorLog> | ErrorLog) => {
       seen.set(r.username, { ...p, name: p.name || r.name, count: p.count + 1 })
       if (r.operation) ops.set(r.operation.toLowerCase(), r.operation)
     }
-    const match = await $fetch<{ people: WhoIs[]; jobs: { operation: string; known: boolean; jobFunctionId: string | null }[] }>('/api/performance/uploads/match', {
+    const match = await $fetch<{ people: WhoIs[]; jobs: WhichJob[] }>('/api/performance/uploads/match', {
       method: 'POST', body: { people: [...seen.values()].map(({ username, name }) => ({ username, name })), operations: [...ops.keys()] },
     })
-    // An error type typed in the Operation column isn't a job; not worth a question.
-    const types = new Set(found.rows.map((r) => r.type.toLowerCase()))
+    // Seen more as an Error Type than as an Operation: typed in the wrong column, not worth a question.
+    const times = (k: 'type' | 'operation') => found.rows.reduce((n, r) => n.set(r[k].toLowerCase(), (n.get(r[k].toLowerCase()) ?? 0) + 1), new Map<string, number>())
+    const [asType, asOperation] = [times('type'), times('operation')]
+    const wrongColumn = (op: string) => (asType.get(op) ?? 0) > asOperation.get(op)!
     log.value = found
     everybody.value = match.people.map((p) => ({ ...p, ...seen.get(p.username)! })).sort((a, b) => Number(a.status === 'none') - Number(b.status === 'none') || a.username.localeCompare(b.username))
     who.value = Object.fromEntries(match.people.map((p) => [p.username, p.status === 'team' ? p.employeeId! : p.status === 'none' ? NOBODY : undefined]))
-    operations.value = match.jobs.map((j) => ({ operation: j.operation, label: ops.get(j.operation) ?? j.operation, known: j.known || types.has(j.operation) }))
-    jobs.value = Object.fromEntries(match.jobs.map((j) => [j.operation, j.known || types.has(j.operation) ? j.jobFunctionId ?? NOBODY : undefined]))
+    operations.value = match.jobs.map((j) => ({ operation: j.operation, label: ops.get(j.operation) ?? j.operation, known: j.known || wrongColumn(j.operation), guess: j.guess }))
+    notGuess.value = {}
+    jobs.value = Object.fromEntries(match.jobs.map((j) => [j.operation, j.known ? j.jobFunctionId ?? NOBODY : undefined]))
     plan.value = null
     await preview(true)
     step.value = 'check'
@@ -254,13 +278,14 @@ const open = async (read: () => Promise<ErrorLog> | ErrorLog) => {
 
 // ---- 2. Checking it -------------------------------------------------------------------------------
 interface Gone { id: string; employee: string; date: string; type: string | null; comment: string | null }
-interface Plan { added: number; addedPeople: number; kept: number; goneCount: number; gone: Gone[]; savedBefore: number }
+interface Plan { added: number; corrected: number; addedPeople: number; kept: number; goneCount: number; gone: Gone[]; savedBefore: number }
 const plan = ref<Plan | null>(null)
 const remove = ref(true)
 const manyGone = computed(() => !!plan.value && plan.value.goneCount > FEW_GONE && plan.value.goneCount > plan.value.savedBefore * GONE_SHARE)
 
 const nameOf = (id: string) => { const e = props.people.find((p) => p.id === id); return e ? `${e.last_name}, ${e.first_name}` : 'somebody' }
 const answerOf = (username: string) => (who.value[username] === undefined ? '' : who.value[username] === NOBODY ? 'no' : 'yes')
+const jobName = (id: string) => props.jobFunctions.find((f) => f.id === id)?.name ?? 'somewhere else'
 const jobChoices = computed(() => [...props.jobFunctions].sort((a, b) => a.name.localeCompare(b.name)))
 const onTeam = (username: string) => !!who.value[username] && who.value[username] !== NOBODY
 const ours = computed(() => (log.value?.rows ?? []).filter((r) => onTeam(r.username)))
@@ -270,8 +295,22 @@ const ourOperations = computed(() => {
   for (const r of ours.value) n.set(r.operation.toLowerCase(), (n.get(r.operation.toLowerCase()) ?? 0) + 1)
   return operations.value.filter((o) => n.has(o.operation)).map((o) => ({ ...o, count: n.get(o.operation)! }))
 })
-const askedJobs = computed(() => ourOperations.value.filter((o) => !o.known))
+/** "Locus Picking" and "Locus-Picking" in one log are one question, and one answer. */
+const askedJobs = computed(() => {
+  const one = new Map<string, (typeof ourOperations.value)[number]>()
+  for (const o of ourOperations.value.filter((x) => !x.known)) {
+    const key = squash(o.operation) || o.operation, first = one.get(key)
+    one.set(key, first ? { ...first, count: first.count + o.count } : o)
+  }
+  return [...one.values()]
+})
+const answerJob = (operation: string, v: string | undefined) => {
+  for (const o of operations.value) if (!o.known && (o.operation === operation || (squash(operation) && squash(o.operation) === squash(operation)))) jobs.value[o.operation] = v
+}
 const knownJobs = computed(() => ourOperations.value.filter((o) => o.known))
+
+/** The unreadable rows that could be this team's. Another team's are theirs to fix. */
+const skipped = computed(() => (log.value?.unread ?? []).filter((r) => !r.username || onTeam(r.username) || asked.value.some((p) => p.username === r.username)))
 
 const summary = computed(() => {
   const p = plan.value
@@ -279,10 +318,12 @@ const summary = computed(() => {
   const waiting = asked.value.filter((a) => who.value[a.username] === undefined).reduce((n, a) => n + a.count, 0)
   const lines = [
     { n: p.added, text: p.added ? `new, for ${countOf(p.addedPeople, 'person', 'people')} on ${props.team}` : `new for ${props.team}` },
+    { n: p.corrected, text: 'changed in Excel since, updated here' },
     { n: p.kept, text: 'already saved, left alone' },
     { n: waiting, text: 'waiting for an answer below, skipped for now' },
-    { n: log.value.rows.length - ours.value.length - waiting, text: `for people not on ${props.team}, skipped` },
-    { n: log.value.unreadable, text: 'with no username or no date that can be right, skipped' },
+    { n: ours.value.filter((r) => !jobs.value[r.operation.toLowerCase()] || jobs.value[r.operation.toLowerCase()] === NOBODY).length, text: 'with no job, kept but left out of the error rate' },
+    { n: log.value.rows.length - ours.value.length - waiting + log.value.unread.length - skipped.value.length, text: `for people not on ${props.team}, skipped` },
+    { n: skipped.value.length, text: 'with no username or no date that can be right, skipped' },
   ]
   return lines.filter((l, i) => i === 0 || l.n > 0)
 })
@@ -320,14 +361,14 @@ watch([who, jobs], () => {
 }, { deep: true })
 
 // ---- 3. Saving and undoing --------------------------------------------------------------------------
-const saved = ref<{ id: string; added: number; removed: number } | null>(null)
+const saved = ref<{ id: string; added: number; corrected: number; removed: number } | null>(null)
 const through = computed(() => coveredDays(log.value?.rows ?? []).at(-1)?.to ?? today)
 const save = async () => {
   busy.value = true
   error.value = ''
   try {
-    saved.value = await $fetch<{ id: string; added: number; removed: number }>('/api/performance/uploads', {
-      method: 'POST', body: { ...body(), remove: remove.value, expect: { added: plan.value!.added, goneCount: plan.value!.goneCount } },
+    saved.value = await $fetch<{ id: string; added: number; corrected: number; removed: number }>('/api/performance/uploads', {
+      method: 'POST', body: { ...body(), remove: remove.value, expect: { added: plan.value!.added, corrected: plan.value!.corrected, goneCount: plan.value!.goneCount } },
     })
     step.value = 'done'
     emit('changed')

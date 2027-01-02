@@ -1,6 +1,6 @@
 import { query } from '../../../utils/db'
 import { requireSupervisor, getTeamFilter } from '../../../utils/authorize'
-import { whoIsWho, type TeamPerson } from '../../../../utils/errorLog'
+import { whichJob, whoIsWho, type Job, type TeamPerson } from '../../../../utils/errorLog'
 
 const MAX_NAMES = 20_000
 const text = (v: unknown) => String(v ?? '').slice(0, 200).trim()
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const [team, said, functions, jobsSaid] = await Promise.all([
     query<TeamPerson>('SELECT id, first_name, last_name FROM employees WHERE team_id = $1', [teamId]),
     query<{ username: string; employee_id: string | null }>('SELECT username, employee_id FROM error_log_people WHERE team_id = $1', [teamId]),
-    query<{ id: string; name: string }>('SELECT id, name FROM job_functions WHERE team_id = $1', [teamId]),
+    query<Job>('SELECT id, name FROM job_functions WHERE team_id = $1', [teamId]),
     query<{ operation: string; job_function_id: string | null }>('SELECT operation, job_function_id FROM error_log_jobs WHERE team_id = $1', [teamId]),
   ])
   const people = whoIsWho(
@@ -26,12 +26,6 @@ export default defineEventHandler(async (event) => {
     team.rows,
     new Map(said.rows.map((r) => [r.username, r.employee_id]))
   )
-  // Said before, or a job with the very same name; otherwise the supervisor is asked.
-  const jobs = body.operations.map((o: unknown) => {
-    const operation = text(o).toLowerCase()
-    const before = jobsSaid.rows.find((j) => j.operation === operation)
-    const same = functions.rows.find((f) => f.name.trim().toLowerCase() === operation)
-    return { operation, known: !!before || !!same, jobFunctionId: before ? before.job_function_id : same?.id ?? null }
-  })
-  return { people, jobs }
+  const jobOf = new Map(jobsSaid.rows.map((r) => [r.operation, r.job_function_id]))
+  return { people, jobs: body.operations.map((o: unknown) => whichJob(text(o), functions.rows, jobOf)) }
 })
