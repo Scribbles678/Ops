@@ -20,6 +20,7 @@ all three drifted apart.
 | **[ERROR-LOG.md](./ERROR-LOG.md)** | The pick-error log: what the Excel sheet needs, what an upload does, how the error rate is worked out | when it changes |
 | **[TESTING.md](./TESTING.md)** | How to verify a change: the four tiers, the engine harness (`sim-builder.mjs`), the browser smoke test (`ui-smoke.mjs`), multi-tenancy checks and fixtures | often |
 | **[SUPPLIES.md](./SUPPLIES.md)** | Supplies Management: why it exists, Michael's decisions, who can use it, the screens, how every number is worked out, and the December 2026 review |
+| **[HOW-TO-GUIDES.md](./HOW-TO-GUIDES.md)** | The how-to guides: what was decided, how one plays, who sees which, and how to change one or take its pictures again | when a screen a guide shows changes |
 | **[UI-STANDARD.md](./UI-STANDARD.md)** | **Read before touching any screen.** The rules (no sideways scrolling, one main button, few plain words), the shared pieces, the checklist, which pages have passed |
 | **[UI-CLEANUP.md](./UI-CLEANUP.md)** | How a page is brought up to the standard, step by step; what's done, what's next, lessons |
 | **[STAFFING-OUTLOOK.md](./STAFFING-OUTLOOK.md)** | The Staffing Outlook: the days ahead that can't meet the Staffing Targets, who's off, holidays — how it's worked out and why | when it changes |

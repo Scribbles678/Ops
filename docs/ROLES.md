@@ -57,7 +57,7 @@ have different pages on different teams, at different sites. They work in one at
 change it in the side menu like anyone with several teams. The first team is their home team, and always has a tick.
 
 **Where they land:** on Home, like everyone with a menu (a kiosk goes to `/display`); the side menu
-shows only their pages. Any other address, `/display` included, sends them back to Home (`mayOpen`,
+shows only their pages, and the [how-to guides](./HOW-TO-GUIDES.md) only what those pages need. Any other address, `/display` included, sends them back to Home (`mayOpen`,
 `homePath`). With no page ticked on the team they're in, they stay on My account; with only
 the Staffing Outlook, which isn't in the menu for now, they go straight to it.
 

@@ -169,6 +169,7 @@ const SCREENS = [
   ['home, build box ship', 'admin', '/', homeLook('ship', 'white')], ['home, the road', 'viewer', '/', homeLook('road', 'blue')], ['home, heartbeat', 'coordinator', '/', homeLook('pulse', 'pale')],
   ['sign in', null, '/login'],
   ['my account', 'admin', '/account'], ['team request rules', 'admin', '/details?tab=request-rules'], ['users', 'admin', '/users'], ['users, teams', 'admin', '/users?tab=teams'],
+  ['how-to guides', 'manager', '/how-to'], ['how-to guides, view only', 'viewer', '/how-to'], ['a how-to guide', 'manager', '/how-to/weekly-count'], ['a how-to guide, last step', 'viewer', '/how-to/find-your-way', (p) => p.locator('ol button').last().click()],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],
   ['pto calendar', 'admin', '/pto-calendar'], ['pto calendar, a month', 'admin', '/pto-calendar?view=month'], ['employee overview', 'admin', '/employee-overview'], ['employee overview, finding a person', 'admin', '/employee-overview', (p) => p.getByRole('combobox', { name: 'Find a person' }).click()],
   ['employee overview, summary', 'manager', '/employee-overview', fullOverview()], ['employee overview, attendance', 'manager', '/employee-overview?tab=attendance', fullOverview(async (p) => { await press(/Mon, Dec 14/)(p); await press(/^Show all \d+ weeks/)(p).catch(() => {}) })],

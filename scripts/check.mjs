@@ -12,7 +12,8 @@
  *      the rest of the app's everyday saves, Site Metrics against numbers worked out by hand,
  *      who can read what, and that a stuck query is stopped
  *   5. in a browser: every screen at eight widths (nothing scrolls sideways, no errors), then
- *      the jobs a mistake would hurt most: Supplies, lost Wi-Fi included, and the Staffing Targets
+ *      the jobs a mistake would hurt most: Supplies, lost Wi-Fi included, and the Staffing Targets;
+ *      then every how-to guide, done as its steps say
  *
  * Touches nothing of yours: its own container and port, its own build folder (not
  * .output), its own data — all removed at the end. Takes two to three minutes. If another one is
@@ -87,13 +88,13 @@ try {
   const [documents, pieces, math, appTypes, serverTypes, build] = await Promise.all([
     run('node', ['scripts/check-docs.mjs']),
     run('node', ['scripts/check-ui.mjs']),
-    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/site-teams.test.mjs', 'tests/headcount.test.mjs', 'tests/job-coverage.test.mjs', 'tests/short-times.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs', 'tests/take-turns.test.mjs', 'tests/error-log.test.mjs', 'tests/board.test.mjs']),
+    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/site-teams.test.mjs', 'tests/headcount.test.mjs', 'tests/job-coverage.test.mjs', 'tests/short-times.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs', 'tests/take-turns.test.mjs', 'tests/error-log.test.mjs', 'tests/board.test.mjs', 'tests/how-to.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
   report('documents', documents.code === 0, documents.out)
   report('screens made from the shared pieces', pieces.code === 0, pieces.out)
-  report('stock math, the site menu, headcount, people by job, staffing gaps, downloads, the error log, the display board and the schedule builder', math.code === 0, tests(math.out))
+  report('stock math, the site menu, headcount, people by job, staffing gaps, downloads, the error log, the display board, the how-to guides and the schedule builder', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]
   report(`types: ${total} errors, ${TYPE_ERRORS} allowed`, total > 0 ? total <= TYPE_ERRORS : appTypes.code === 0 && serverTypes.code === 0, total < TYPE_ERRORS && total > 0 ? `${TYPE_ERRORS - total} fewer: lower TYPE_ERRORS in scripts/check.mjs` : '')
@@ -167,6 +168,10 @@ try {
     // After, not beside: it changes the data the screens show.
     const flows = await run('node', ['scripts/check-flows.mjs', '--base', url, '--password', NEW_INSTALL.ADMIN_PASSWORD])
     report('counting, ordering, the new Schedule page, targets and required assignments in a browser', flows.code === 0, flows.code ? flows.out : '')
+    // Last: it fills the mock site its own way, and the guides really save what they show.
+    const demo = await run('node', ['scripts/seed-demo.mjs', '--db', DB])
+    const guides = demo.code ? demo : await run('node', ['scripts/guide-pictures.mjs', '--check', '--base', url, '--db', DB])
+    report('every how-to guide, done as it says, on a computer and a phone', guides.code === 0, guides.code ? guides.out : '')
   }
 } catch (e) {
   report('check', false, `${e.message}\n${log.slice(-1500)}`)

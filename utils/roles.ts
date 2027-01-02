@@ -217,9 +217,12 @@ export const homePath = (u: Viewer | null | undefined): string => {
   return r ? '/' : '/account'
 }
 
+/** The how-to guides: everyone with something in the menu. Each account's list is its own (utils/howToGuides.ts). */
+export const isHowTo = (path: string): boolean => path === '/how-to' || path.startsWith('/how-to/')
+
 /** May this account open this page of the app? Only View only is walled page by page. */
 export const mayOpen = (u: Viewer | null | undefined, path: string): boolean => {
-  if (!isViewer(u) || path === '/account' || path === '/') return true
+  if (!isViewer(u) || path === '/account' || path === '/' || isHowTo(path)) return true
   const page = viewPageAt(path)
   return !!page && canView(u, page)
 }

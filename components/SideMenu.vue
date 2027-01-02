@@ -95,6 +95,7 @@
         <div class="shrink-0 border-t border-white/30 py-1.5">
           <template v-if="account && open">
             <p class="truncate px-5 py-1 text-[13px]">{{ roleLabel(roleOf(user)) }}</p>
+            <NuxtLink v-if="homePath(user) !== '/account'" to="/how-to" class="flex" :class="[LINE, route.path.startsWith('/how-to') ? HERE : 'hover:bg-white/15']" :aria-current="route.path === '/how-to' ? 'page' : undefined" @click="account = false; opened === 'pressed' && shut()">How-to guides</NuxtLink>
             <NuxtLink to="/account" class="flex" :class="[LINE, route.path === '/account' ? HERE : 'hover:bg-white/15']" :aria-current="route.path === '/account' ? 'page' : undefined" @click="account = false; opened === 'pressed' && shut()">My account</NuxtLink>
             <button v-if="homePath(user) === '/'" type="button" class="flex hover:bg-white/15" :class="LINE" @click="chooseBackground">Background</button>
             <button type="button" class="flex hover:bg-white/15" :class="LINE" @click="loggingOut = true">Log out</button>

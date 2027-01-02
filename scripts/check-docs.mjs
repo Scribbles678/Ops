@@ -28,6 +28,7 @@ const git = (...args) => { try { return execFileSync('git', args, { cwd: ROOT, e
 const AREAS = [
   ['the database', /^sql-schema\//, ['docs/CONTEXT.md']],
   ['roles and access', /^(utils\/role|middleware\/|server\/middleware\/auth|server\/utils\/(authorize|team(Membership|Ownership)|boardView|jwt|password)|server\/api\/(auth|admin|teams|sites)\/|components\/(users\/|account\/|SideMenu|SignInCard|SessionEnded)|composables\/useAuth|pages\/(login|settings|account|users|reset-password))/, ['docs/ROLES.md', 'docs/CONTEXT.md']],
+  ['the how-to guides', /how-?to|guide-pictures/i, ['docs/HOW-TO-GUIDES.md']],
   ['Supplies', /suppl(y|ies)|purchase-requests/i, ['docs/SUPPLIES.md']],
   ['the schedule builder', /scheduleEngine|useScheduleBuilder|useBuildInputs|schedule\/tomorrow|create-schedule|shortTimes|short-times|requiredAssignments|sim-builder|(preferred-assignments|staffing-targets)/, ['docs/SCHEDULE-BUILDER.md']],
   ['Site Metrics', /site-?metrics|separations/i, ['docs/SITE-METRICS.md']],

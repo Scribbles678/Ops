@@ -24,6 +24,7 @@ A self-hosted, multi-tenant **distribution-center workforce scheduling app** (in
 | `docs/SUPPLIES.md` | **Anything touching Supplies Management, sites or the Supplies Coordinator role.** Decisions, access, the plan, the projection rules |
 | `docs/STAFFING-OUTLOOK.md` | **The Staffing Outlook** (rebuilt Dec 2026; not in the side menu since Jan 2027, kept for later): the days ahead when the people in can't meet the Staffing Targets, whatever the reason, and who's off. The counting is `utils/staffingGaps.ts` (pure, tested), not the builder's engine |
 | `docs/SITE-METRICS.md` | **Anything touching Site Metrics, the Site Manager role, contractors / start dates / leaving reasons, protected sick time or planned vs unplanned.** Decisions, the data and where it's entered, how every number is worked out |
+| `docs/HOW-TO-GUIDES.md` | **The how-to guides** (`/how-to`): their words, their pictures, and taking the pictures again when a screen a guide shows has changed |
 | `docs/UI-STANDARD.md` | **Any screen.** The rules and shared pieces: no sideways scrolling at any width, one main button, the one table, few and plain words. `docs/UI-CLEANUP.md` is how a page is brought up to it, and which pages have been |
 | `docs/TESTING.md` | **How to verify a change.** The four tiers, the engine harness, the browser smoke test, multi-tenancy checks |
 | `docs/RANCHER-DEPLOYMENT.md` | Deploying |

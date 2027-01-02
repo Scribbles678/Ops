@@ -3,7 +3,7 @@
  * On server: skip composables (useState/useRequestEvent cause "instance unavailable" in Nitro SSR).
  * On client: use useAuth for redirects.
  */
-import { roleOf, homePath, mayOpen, canLead, canManageTeam, canSeeSupplies, viewPageAt } from '~/utils/roles'
+import { roleOf, homePath, mayOpen, isHowTo, canLead, canManageTeam, canSeeSupplies, viewPageAt } from '~/utils/roles'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const publicRoutes = ['/login', '/display', '/reset-password']
@@ -39,16 +39,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   // A Supplies Coordinator works on the site's supplies only: Supplies Management,
-  // plus Home and My account. The API refuses them every team read
+  // plus Home, the how-to guides and My account. The API refuses them every team read
   // (getTeamFilter), so any other page would only show errors.
   if (
     user.value && roleOf(user.value) === 'supplies_coordinator' &&
-    to.path !== '/supplies' && !to.path.startsWith('/supplies/') && to.path !== '/account' && to.path !== '/'
+    to.path !== '/supplies' && !to.path.startsWith('/supplies/') && to.path !== '/account' && to.path !== '/' && !isHowTo(to.path)
   ) {
     return navigateTo('/supplies')
   }
 
-  // View only: Home, the pages ticked for it on this team, and its own account. Every other
+  // View only: Home, the how-to guides, the pages ticked for it on this team, and its own account. Every other
   // address, the display board included, goes back to where it starts.
   if (user.value && to.path !== '/reset-password' && !mayOpen(user.value, to.path)) {
     return navigateTo(homePath(user.value))
