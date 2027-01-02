@@ -710,7 +710,7 @@ The kiosk (`display.vue`) says so when it can't refresh, instead of going blank.
 | `NODE_ENV` | recommended | `production`. It no longer decides the cookie's `Secure` flag: that follows the request's protocol (HTTPS, or `X-Forwarded-Proto: https`) |
 | `APP_URL` | no | Base URL for password reset links, read at run time (e.g. `https://scheduling.yourcompany.com`). Before Sep 2026 only the build-time value counted, so reset emails linked to `http://localhost:3000` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | no | First-boot admin seed (only when `user_profiles` is empty) |
-| `SMTP_HOST/PORT/USER/PASS/FROM` | no | Email for "Forgot your password?" links. Without HOST, USER and PASS the page says to ask a supervisor (the Users page) instead of promising a link |
+| `SMTP_HOST/PORT/USER/PASS/FROM` | no | Email for "Forgot your password?" links. Without HOST, USER and PASS the page says to ask a supervisor (the Users page) instead of promising a link. `FROM` must be a proper address, `name@site.com` or `Operations Hub <name@site.com>`: since nodemailer 11 a badly written one is refused and no email goes out |
 
 ---
 
