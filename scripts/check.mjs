@@ -87,13 +87,13 @@ try {
   const [documents, pieces, math, appTypes, serverTypes, build] = await Promise.all([
     run('node', ['scripts/check-docs.mjs']),
     run('node', ['scripts/check-ui.mjs']),
-    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/site-teams.test.mjs', 'tests/headcount.test.mjs', 'tests/job-coverage.test.mjs', 'tests/short-times.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs', 'tests/take-turns.test.mjs', 'tests/error-log.test.mjs']),
+    run('node', ['--test', 'tests/supply-math.test.mjs', 'tests/csv.test.mjs', 'tests/site-teams.test.mjs', 'tests/headcount.test.mjs', 'tests/job-coverage.test.mjs', 'tests/short-times.test.mjs', 'tests/staffing-gaps.test.mjs', 'tests/builder.test.mjs', 'tests/take-turns.test.mjs', 'tests/error-log.test.mjs', 'tests/board.test.mjs']),
     vueTsc('tsconfig.app.json'), vueTsc('tsconfig.server.json'),
     run('npx', ['nuxi', 'build', '--extends', `${WORK}/layer`]),
   ])
   report('documents', documents.code === 0, documents.out)
   report('screens made from the shared pieces', pieces.code === 0, pieces.out)
-  report('stock math, the site menu, headcount, people by job, staffing gaps, downloads, the error log and the schedule builder', math.code === 0, tests(math.out))
+  report('stock math, the site menu, headcount, people by job, staffing gaps, downloads, the error log, the display board and the schedule builder', math.code === 0, tests(math.out))
   const errors = [appTypes, serverTypes].map((t) => (t.out.match(/error TS/g) ?? []).length)
   const total = errors[0] + errors[1]
   report(`types: ${total} errors, ${TYPE_ERRORS} allowed`, total > 0 ? total <= TYPE_ERRORS : appTypes.code === 0 && serverTypes.code === 0, total < TYPE_ERRORS && total > 0 ? `${TYPE_ERRORS - total} fewer: lower TYPE_ERRORS in scripts/check.mjs` : '')

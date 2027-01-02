@@ -85,6 +85,10 @@ paused from those choices, and stands still from the start where the computer as
 `transform` and `opacity` may be animated there, so it costs nothing (the top of `utils/homeScenes.ts`).
 The large logo is `public/abbott_logo.svg`, traced from the PNG: put Abbott's own vector there when there is one.
 
+**The display board** (`pages/display.vue`) is the one dark page: Abbott blue on top, navy `#00004F` under it, cards
+`#0B0B6E`, lines `#2B2B94`, second text `#D6DBFC`. Its text is bigger than the sizes above, for reading from a
+distance; its windows are the app's own (PTO-AND-REQUESTS.md, "The display board").
+
 **The tab in the browser** names the page: `useHead({ title: 'PTO Calendar' })`, and `app.vue` adds
 the app's name. A page, its line in the side menu and its tab are called the same.
 

@@ -116,6 +116,18 @@ const fullOverview = (then) => async (p) => {
   await then?.(p)
 }
 
+/** The display board with a day on it, whatever day it is: time away, people with no job yet, long names. */
+const fullBoard = async (p) => {
+  const jobs = [['Pick', '#FFFF00'], ['Conveyor', '#45689A'], ['Returns processing', '#2BFAE9'], ['EM9', '#10B981'], ['startup', '#CC00CC']]
+  const employees = [['Alexandria', 'Montgomery-Fitzgerald'], ['Bo', 'Li'], ['Cy', 'Smith'], ['Di', 'Young'], ['Ed', 'Zimmerman']].map(([first_name, last_name], i) => ({ id: `e${i}`, first_name, last_name, shift_id: i < 3 ? 's7' : 's12' }))
+  const assignments = employees.slice(0, 4).flatMap((e, i) => jobs.map(([name, color_code], j) => ({ id: `${i}${j}`, employee_id: e.id, job_function_id: name, job_function: { name, color_code }, start_time: `${String(7 + j * 2).padStart(2, '0')}:00:00`, end_time: `${String(8 + j * 2).padStart(2, '0')}:45:00` })))
+  const pto = [{ employee_id: 'e0', pto_type: 'leave_early', start_time: '14:30:00', end_time: null }, { employee_id: 'e1', pto_type: 'arrive_late', start_time: '00:00:00', end_time: '09:30:00' }]
+  const shifts = [{ id: 's7', name: '7AM', start_time: '07:00:00' }, { id: 's12', name: '12pm', start_time: '12:00:00' }]
+  await p.route((url) => /^\/api\/(employees|shifts|schedule|pto|shift-swaps)(\/|$)/.test(url.pathname), (route) => route.fulfill({ json: { employees, shifts, schedule: assignments, pto }[new URL(route.request().url()).pathname.split('/')[2]] ?? [] }))
+  await p.reload({ waitUntil: 'networkidle' })
+  await p.locator('[data-person]').first().waitFor({ timeout: 5000 })
+}
+
 /** [name, who, address, what to press]. */
 const SCREENS = [
   ['supplies overview', 'supervisor', '/supplies'],
@@ -172,7 +184,7 @@ const SCREENS = [
   ['schedule day, by job', 'admin', `/schedule/${DATE}?view=jobs`], ['schedule day, one job', 'admin', `/schedule/${DATE}?view=jobs`, oneJob],
   ['schedule day, a job pressed', 'admin', `/schedule/${DATE}`, press(/Change it$/)], ['schedule day, a person', 'admin', `/schedule/${DATE}`, press(/^Smith, /)],
   ['attendance, which shift', 'admin', `/schedule/${TODAY}`, press(/^Take attendance$/)], ['attendance, a shift', 'admin', `/schedule/${TODAY}`, async (p) => { await press(/^Take attendance$/)(p); await p.getByRole('dialog').getByRole('button', { name: /^(?!Cancel)/ }).first().click() }],
-  ['display board', 'admin', '/display'], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['old targets address', 'admin', '/admin/business-rules'],
+  ['display board', 'admin', '/display'], ['display board, a full day', 'admin', '/display', fullBoard], ['site metrics', 'admin', '/site-metrics'], ['site metrics, five teams', 'manager', '/site-metrics'], ['site metrics, year to date', 'manager', '/site-metrics', (p) => p.getByLabel('Period').selectOption('ytd')], ['staffing outlook', 'admin', '/staffing-outlook'], ['old targets address', 'admin', '/admin/business-rules'],
 ]
 
 /**

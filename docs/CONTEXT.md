@@ -43,10 +43,9 @@ scheduling-app-v2/
 │   │                          #   job-functions | shifts | target-hours | request-rules. Jobs, Shifts and Daily
 │   │                          #   hours goal are inline; Employees, Training Matrix and Request rules are in
 │   │                          #   components/team/
-│   ├── display.vue            # Read-only wall/iPad board, auto-refresh every 2 min.
-│   │                          #   Sized for DISTANCE reading, not a desktop dashboard.
-│   │                          #   Chip text colour comes from measured WCAG contrast
-│   │                          #   (getTextColor) - see the note under Display Board.
+│   ├── display.vue            # The iPad on the operations floor: today's schedule, read from a
+│   │                          #   distance, refreshed every 2 min. Its logic: utils/board.ts
+│   │                          #   (PTO-AND-REQUESTS.md, "The display board")
 │   ├── account.vue            # My account: your details, role and password. Everyone; opened
 │   │                          #   from your name at the bottom of the side menu
 │   ├── users.vue              # Users: the accounts (Supervisors and up). A Super Admin also has
@@ -282,6 +281,7 @@ scheduling-app-v2/
 │   ├── timeSlots.ts           # 15-min slot generation, break detection
 │   ├── validationRules.ts     # Assignment validation (training, overlap, duration)
 │   ├── ptoDisplay.ts          # SINGLE SOURCE for reading/displaying a pto_days row
+│   ├── board.ts               # the display board: who is under which shift, and their boxes
 │   ├── requestDisplay.ts      # SINGLE SOURCE for labelling a schedule_requests row (type,
 │   │                          #   time). Used by the PTO calendar and the request modal.
 │   ├── supplyOptions.ts       # The UofM + Category lists a site STARTS with (each site edits its
@@ -637,7 +637,7 @@ emptied under a running app.
 Until Sep 2026 none of this existed: a failed first connection was logged as an
 unhandled rejection and the app kept serving a database with no tables —
 `relation "pto_days" does not exist` on every kiosk refresh — until someone restarted it.
-The kiosk (`display.vue`) now shows a banner when a refresh fails, instead of going blank.
+The kiosk (`display.vue`) says so when it can't refresh, instead of going blank.
 
 ### Migrations (`sql-schema/migrations/`)
 | File | Adds |

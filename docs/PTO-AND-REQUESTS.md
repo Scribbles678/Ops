@@ -695,26 +695,32 @@ removed only through a window that names the exact record.
 
 ## Kiosk display and partial PTO
 
-### Display board legibility
+### The display board
 
-It is a **wall-mounted iPad read from across a floor**, so it is a distance-read
-board, not a dashboard. Two rules:
+`pages/display.vue`, an iPad on the operations floor, read from a distance and left open for weeks. Abbott blue on
+top (logo, date, the site's clock, the request button), navy below; a line per person under their
+shift, scrolled **up and down** with a finger. Michael, Jan 2027: no pages to turn or swipe, people are used
+to scrolling. What goes on it is worked out in `utils/board.ts`.
 
-- **Never hardcode the chip label colour.** `getTextColor()` compares the real WCAG
-  contrast of black vs white against the job function's colour and picks the winner.
-  It previously used the NTSC luma formula on raw sRGB with a hard 0.5 cutoff, which
-  put white on X4 (`#3B82F6`) at **3.68:1** — under the 4.5:1 floor — where black
-  gives 5.71:1, and left four of fifteen colours within 0.06 of that cutoff so one
-  shade change flipped the label. Comparing measured contrast has no threshold to
-  sit near and stays right for any colour added later.
-- **Do not composite chips over the background.** They were drawn at 90% alpha,
-  which muted every colour and pushed real contrast below the measured figures.
-- **Type is sized for the room**, not the browser: function 16px, time 12px,
-  employee 16px, shift 18px. Anything at 9-11px is unreadable on the wall.
+- **Job colors are shown in full**, with black or white text, whichever measures the better contrast
+  (`textColorOn`, `utils/textColor.ts`). Never choose the text color by hand.
+- **Now**: the box a person is on has a white ring. Finished ones are dimmed, never removed.
+- **Type is sized for the room**: names 20 px, jobs 18, times 15 on an iPad lying down. Keep it so, and keep ten people
+  on its screen.
+- Somebody in today with no job is listed under "Not on a job yet". A day nobody is scheduled says "No schedule
+  for today yet" instead of naming the whole team. Someone with work but no shift, or a switched-off one, is under "No shift".
 
-⚠ The board has **no auto-scroll** and 49 people is ~4 iPad screens, so most of
-the floor is below the fold. Not a styling problem — it needs auto-scroll, a
-compact mode, or a screen per area.
+It looks after itself:
+
+- It asks every 2 minutes (30 seconds after a failed try), at midnight, when the network returns and when the iPad wakes.
+  Everything is replaced together or not at all. No answer in 20 seconds is a failed try: dead Wi-Fi often says nothing.
+- What it shows is over 3 minutes old and the last try failed: a yellow line says so, and from when it is. Another
+  day's schedule is **never** shown under today's date; it says "Can't reach the schedule" instead.
+- A request form nobody has touched for 2 minutes closes, because "Check my requests" shows one person's own. Not for a lead
+  on their own computer.
+- It reloads itself after a new version is deployed (Nuxt looks every hour).
+- It keeps the iPad's screen on where it can: https and iPadOS 16.4. Otherwise set Auto-Lock to Never on the iPad.
+- A kiosk account has no link off it; anyone else has Home.
 
 Touch targets on the kiosk (the request modal's week arrows, the close button) are
 **44x44**, per Apple's guideline and WCAG 2.5.5. They were 20x20 and people missed
@@ -722,10 +728,10 @@ them. A touchscreen has no hover, so those controls need `active:` states.
 
 ---
 
-`pages/display.vue` uses `subtractPto` from `ptoDisplay.ts` to **trim** assignments
+`utils/board.ts` uses `subtractPto` from `ptoDisplay.ts` to **trim** assignments
 around an absence. It previously deleted any assignment overlapping PTO outright,
-which made a person who left at 4pm vanish from the whole day. Absence blocks render
-as pseudo-assignments in slate `#94a3b8`.
+which made a person who left at 4pm vanish from the whole day. The absence itself is a box
+with a dashed edge: "Leaves 2:30 PM".
 
 ---
 

@@ -1002,7 +1002,64 @@ const settingsSplit = async () => {
   say('users: not for a supplies coordinator', (await at(coordinator, '/users')).startsWith('/supplies'))
 }
 
-const flows = [newSchedulePage, settingsSplit, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, minsThatAreTooLow, addedEarly, uploadTheErrorLog, noteStaysWithThePerson]
+/** The iPad on the floor looks after itself: lost Wi-Fi, midnight, an open form, no schedule. Its answers are made up here, so the day is always the same. */
+const displayBoard = async () => {
+  const shifts = [{ id: 's7', name: '7AM', start_time: '07:00:00', end_time: '15:30:00', is_active: true }, { id: 's12', name: '12pm', start_time: '12:00:00', end_time: '20:30:00', is_active: true }]
+  const employees = [['Ann', 's7'], ['Bo', 's7'], ['Cy', 's12']].map(([id, shift_id]) => ({ id, first_name: id, last_name: 'Able', shift_id, is_active: true }))
+  const work = (employee_id, name, start_time, end_time) => ({ id: `${employee_id}-${start_time}`, employee_id, job_function_id: name, job_function: { name, color_code: '#FFD400' }, start_time, end_time })
+  const answers = {
+    '/api/employees': employees, '/api/shifts': shifts,
+    '/api/schedule/2030-01-07': [work('Ann', 'Pick', '07:00:00', '09:45:00'), work('Ann', 'Pick', '10:00:00', '12:00:00'), work('Bo', 'Pack', '07:00:00', '12:00:00'), work('Cy', 'Pick', '12:00:00', '16:00:00')],
+  }
+  const open = async (now, email, more = {}) => {
+    const { page, context } = await signIn(null, email)
+    const { user } = await (await context.request.get(`${BASE}/api/auth/me`)).json()
+    await page.clock.install({ time: new Date(now) })
+    await page.route((url) => /^\/api\/(employees|shifts|schedule|pto|shift-swaps|auth\/me)(\/|$)/.test(url.pathname), (route) => {
+      const { pathname } = new URL(route.request().url())
+      return route.fulfill({ json: pathname === '/api/auth/me' ? { user: { ...user, team_timezone: 'America/Chicago', ...more }, teams: [] } : answers[pathname] ?? [] })
+    })
+    await page.goto(`${BASE}/display`, { waitUntil: 'networkidle', timeout: 60000 })
+    return { page, context }
+  }
+  const pass = async (page, seconds) => { await page.clock.runFor(seconds * 1000); await settle(page, 400) }
+  const kiosk = { is_display_user: true, is_super_admin: false, is_admin: false, is_team_lead: false }
+  const MORNING = '2030-01-07T16:15:00Z' // a Monday, 10:15 AM where the team is
+
+  const { page, context } = await open(MORNING, 'lead@mock.dc.example.com', kiosk)
+  say('board: everyone under their shift, the clock, and the job each is on now', await seen(page.getByText('10:15 AM', { exact: true })) && await page.locator('h1').innerText() === 'Monday, January 7'
+    && (await page.locator('main h2').allInnerTexts()).join() === '7AM,12pm' && await page.locator('[data-person]').count() === 3 && await page.locator('[data-when=now]').count() === 2 && await page.locator('[data-when=past]').count() === 1)
+  say('board: a kiosk has no way off it', !(await page.locator('a').count()))
+  const ask = () => page.getByRole('button', { name: 'Time off or schedule change' }).click()
+  await ask()
+  await pass(page, 100)
+  await page.keyboard.press('Tab')
+  await pass(page, 100)
+  const stillOpen = await page.getByRole('dialog').count()
+  await pass(page, 30)
+  say('board: a form closes two minutes after the last touch, not before', stillOpen === 1 && !(await page.getByRole('dialog').count()))
+  await page.route('**/api/**', () => {}) // dead Wi-Fi: no answer at all
+  await pass(page, 150)
+  await pass(page, 90)
+  say('board: no answers, and it says so and from when it is', /^Can't reach the schedule. This is how it was at 10:\d\d AM.$/.test(await page.getByRole('alert').innerText().catch(() => '')) && await page.locator('[data-person]').count() === 3)
+  await context.close()
+
+  const { page: night, context: nights } = await open('2030-01-08T05:57:30Z', 'lead@mock.dc.example.com', kiosk)
+  await nights.setOffline(true)
+  await night.route('**/api/**', (r) => r.abort())
+  await pass(night, 200)
+  say("board: past midnight with no network, yesterday's schedule isn't shown as today's", await night.locator('h1').innerText() === 'Tuesday, January 8' && !(await night.locator('[data-person]').count()) && await seen(night.getByText("Can't reach the schedule")))
+  await nights.close()
+
+  const { page: lead, context: leads } = await open('2030-01-06T16:15:00Z', 'lead@mock.dc.example.com')
+  say('board: a day with no schedule says so, and lists nobody', await seen(lead.getByText('No schedule for today yet')) && !(await lead.getByText('Able').count()))
+  await lead.getByRole('link', { name: 'Home' }).click()
+  await lead.waitForURL((u) => u.pathname === '/', { timeout: 15000 }).catch(() => {})
+  say('board: a lead who opens it gets back Home', new URL(lead.url()).pathname === '/')
+  await leads.close()
+}
+
+const flows = [newSchedulePage, displayBoard, settingsSplit, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, minsThatAreTooLow, addedEarly, uploadTheErrorLog, noteStaysWithThePerson]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {
