@@ -25,9 +25,7 @@ const upright = computed(() => size.value.h > size.value.w)
 
 const logo = computed(() => {
   const { w, h } = size.value, wide = w * (upright.value ? 0.86 : 0.56)
-  // Never up against the greeting above it (pages/index.vue), however low the window is.
-  const top = Math.max(h * (upright.value ? 0.3 : 0.245), h > 300 ? h * 0.1 + 104 : 0)
-  return { width: `${wide}px`, left: `${(w - wide) / 2}px`, top: `${top}px` }
+  return { width: `${wide}px`, left: `${(w - wide) / 2}px`, top: `${h * (upright.value ? 0.3 : 0.245)}px` }
 })
 const stageAt = computed(() => {
   const s = drawn.value, { w, h } = size.value

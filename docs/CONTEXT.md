@@ -32,8 +32,8 @@ scheduling-app-v2/
 ├── app.vue                    # Root component (renders <NuxtPage />)
 ├── nuxt.config.ts             # Nuxt config (SSR off, Tailwind, runtime config)
 ├── pages/
-│   ├── index.vue              # Home: a greeting on a background each person picks (Jan 2027).
-│   │                          #   No cards or numbers: every page is in components/SideMenu.vue
+│   ├── index.vue              # Home: only a background, which each person picks (Jan 2027) from
+│   │                          #   their name in components/SideMenu.vue (components/home/)
 │   ├── login.vue              # Email/password login
 │   ├── reset-password.vue     # Two-step password reset (request + token)
 │   ├── training.vue           # REDIRECT only → /details?tab=employees (the matrix moved
@@ -150,6 +150,7 @@ scheduling-app-v2/
 │       └── RequestResultBanner.vue   # Shows auto-approval/rejection result
 ├── composables/
 │   ├── useAuth.ts                 # JWT auth: login, logout, fetchCurrentUser, changePassword
+│   ├── useHomeLook.ts             # Home's background, as chosen on this device by this account
 │   ├── useEmployees.ts            # Employee CRUD + training data management
 │   ├── useJobFunctions.ts         # Job function CRUD + meter grouping helpers
 │   ├── useSchedule.ts             # Shifts, assignments, daily targets, batch ops

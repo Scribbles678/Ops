@@ -96,15 +96,18 @@
           <template v-if="account && open">
             <p class="truncate px-5 py-1 text-[13px]">{{ roleLabel(roleOf(user)) }}</p>
             <NuxtLink to="/account" class="flex" :class="[LINE, route.path === '/account' ? HERE : 'hover:bg-white/15']" :aria-current="route.path === '/account' ? 'page' : undefined" @click="account = false; opened === 'pressed' && shut()">My account</NuxtLink>
+            <button v-if="homePath(user) === '/'" type="button" class="flex hover:bg-white/15" :class="LINE" @click="chooseBackground">Background</button>
             <button type="button" class="flex hover:bg-white/15" :class="LINE" @click="loggingOut = true">Log out</button>
           </template>
-          <button type="button" class="flex hover:bg-white/15" :class="LINE" :aria-expanded="account" @click="account = !account; show($event)">
+          <button ref="you" type="button" class="flex hover:bg-white/15" :class="LINE" :aria-expanded="account" @click="account = !account; show($event)">
             <span class="-ml-1 -mr-1 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[#D6DBFC] text-xs font-semibold text-[#000075]" aria-hidden="true">{{ initials }}</span>
             <span :class="WORDS" class="flex-1">{{ name }}</span>
             <svg class="h-4 w-4 shrink-0" :class="[LINES, open ? '' : 'sm:hidden', account ? '' : 'rotate-180']" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </button>
         </div>
       </aside>
+      <!-- Beside the menu, at its foot, so the page behind can be seen changing. -->
+      <LazyHomeBackground v-if="background" class="fixed inset-x-2 bottom-2 z-[46] transition-[left] motion-reduce:transition-none print:hidden sm:right-auto sm:w-[340px]" :class="open ? 'sm:left-[256px]' : 'sm:left-[72px]'" @close="closeBackground" />
       <UiConfirmDialog v-if="loggingOut" title="Log out?" confirm-label="Log out" :busy="leaving" @confirm="leave" @cancel="loggingOut = false" />
     </template>
 
@@ -114,7 +117,7 @@
 
 <script setup lang="ts">
 import { announceAuthChange } from '~/composables/useAuth'
-import { roleLabel, roleOf } from '~/utils/roles'
+import { homePath, roleLabel, roleOf } from '~/utils/roles'
 import { MENU_ICONS, MENU_MS, PIN_FROM, menuPages } from '~/utils/sideMenu'
 import { placeOf, teamInSite, teamsBySite } from '~/utils/siteTeams'
 
@@ -179,6 +182,7 @@ const onWide = () => { roomy.value = wide.matches }
 onMounted(() => wide.addEventListener('change', onWide))
 onBeforeUnmount(() => { wide.removeEventListener('change', onWide); clearTimeout(timer) })
 watch(open, (is) => { if (!is) picking.value = account.value = false })
+watch(shown, () => { background.value = false })
 
 // The Schedule line goes to today: looked up again on every page and when the mouse comes, as a tab stays open overnight.
 const now = ref(new Date())
@@ -215,6 +219,22 @@ const initials = computed(() => {
   const words = name.value.split(/[\s@.]+/).filter(Boolean)
   return `${words[0]?.[0] ?? ''}${words.length > 1 && !name.value.includes('@') ? words.at(-1)![0] : ''}`.toUpperCase()
 })
+/** Home's background, chosen on whatever page is open. The menu folds out of the way first. */
+const you = ref<HTMLElement | null>(null)
+const background = ref(false)
+const chooseBackground = () => {
+  account.value = false
+  shut()
+  background.value = true
+}
+const closeBackground = (back: boolean) => {
+  background.value = false
+  if (!back) return
+  // Focus opens the menu for someone using Tab; here it only goes back to where it was.
+  const was = opened.value
+  ;(burger.value?.offsetParent ? burger.value : you.value)?.focus()
+  opened.value = was
+}
 const loggingOut = ref(false)
 const leaving = ref(false)
 const leave = async () => {

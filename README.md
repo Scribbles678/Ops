@@ -85,7 +85,7 @@ npm run dev
 
 | Route | Description |
 |-------|-------------|
-| `/` | Home: a greeting on a background each person picks |
+| `/` | Home: a background each person picks for themselves |
 | `/login` | Login page |
 | `/schedule/tomorrow` | Create Schedule: build or copy a day and see it before saving; staffing targets and required assignments are tabs (`?tab=`) |
 | `/schedule/[date]` | View/edit schedule for a specific date: by person, or by job (`?view=jobs`) |

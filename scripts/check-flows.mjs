@@ -383,7 +383,7 @@ const viewOnlyFromScratch = async () => {
   await page.locator('input[type=password]').fill('testpass123')
   await page.keyboard.press('Enter')
   await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 }).catch(() => {})
-  say('view only: signs in to Home', new URL(page.url()).pathname === '/' && await seen(page.getByRole('heading', { name: /^Good .*, Lou$/ })), page.url())
+  say('view only: signs in to Home', new URL(page.url()).pathname === '/' && await page.locator('.home-scene').count() === 1, page.url())
   const saves = /^(Receive\b|New order|Settings|Request a purchase|Add |Start |Edit |Change|Review and place|Take |Mark |Decline|Correct|Cancel |Reactivate|Cases)/
   const found = []
   for (const q of ['', '?tab=count', '?tab=orders&view=to-order', '?tab=orders&view=on-the-way', '?tab=orders&view=requests', '?tab=supplies', '?tab=supplies&view=setup', '?tab=supplies&view=vendors', '?tab=reports']) {
@@ -862,25 +862,31 @@ const changeSite = async () => {
 /** Home: each person's own background, kept on their device, moving only when it should. */
 const homeBackground = async () => {
   const { page, context } = await signIn(null, 'supplies@mock.dc.example.com')
-  const moving = () => page.evaluate(() => document.querySelector('.home-scene').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)
-  const has = (look) => page.locator(`.home-scene.${look}`).first().isVisible()
+  // .small is a preview in the list of choices, which always stands still.
+  const moving = () => page.evaluate(() => document.querySelector('.home-scene:not(.small)').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)
+  const has = (look) => page.locator(`.home-scene.${look}:not(.small)`).isVisible()
+  const aside = page.getByRole('complementary', { name: 'Menu' }), you = aside.locator('> div').last().locator('> button').last()
+  const choose = async () => { await you.click(); await aside.getByRole('button', { name: 'Background' }).click(); await page.getByRole('region', { name: 'Background' }).waitFor() }
   await page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
-  say('home: a supplies coordinator has it too', await seen(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })))
-  say('home: starts as the logo on pale blue, still, with nothing to pause', await has('pale') && !(await page.locator('.home-stage').count()) && !(await page.getByRole('button', { name: 'Pause' }).count()))
+  say('home: a supplies coordinator has it too, and nothing is written on it', (await page.getByRole('heading').allInnerTexts()).filter((t) => t !== 'Home' && t !== 'Site').length === 0 && await has('pale'))
+  say('home: starts as the logo on pale blue, still', await has('pale') && !(await page.locator('.home-stage').count()) && !(await moving()))
   for (const scene of ['The road', 'Heartbeat', 'Build, box, ship']) {
-    await page.getByRole('button', { name: 'Change background' }).click()
+    await choose()
     await page.getByRole('radio', { name: scene }).check()
     say(`home: ${scene} moves at once`, await comesTrue(async () => await moving() > 0), String(await moving()))
     await page.keyboard.press('Escape')
   }
-  say('home: Escape shuts the choices, back on the button', !(await page.getByRole('radio').count()) && await page.getByRole('button', { name: 'Change background' }).evaluate((e) => e === document.activeElement))
-  await page.getByRole('button', { name: 'Change background' }).click()
+  say('home: Escape shuts the choices, back on your name, the menu folded', !(await page.getByRole('radio').count()) && await you.evaluate((e) => e === document.activeElement) && await comesTrue(async () => await aside.evaluate((e) => e.getBoundingClientRect().width) === 64))
+  // From another page: the choices open there, and Home has them afterwards.
+  await page.goto(`${BASE}/supplies`, { waitUntil: 'networkidle' })
+  await choose()
   await page.getByRole('button', { name: 'Abbott blue' }).click()
-  await page.mouse.click(400, 400)
-  say('home: a press elsewhere shuts them too', !(await page.getByRole('radio').count()))
   await page.getByRole('button', { name: 'Pause' }).click()
-  await page.reload({ waitUntil: 'networkidle' })
-  say('home: after a reload, the same scene and color, still paused', await has('blue') && await page.locator('.home-stage').count() === 1 && await page.getByRole('button', { name: 'Play' }).isVisible() && !(await moving()))
+  say('home: chosen from another page without leaving it', new URL(page.url()).pathname === '/supplies' && await page.getByRole('button', { name: 'Play' }).isVisible())
+  await page.mouse.click(900, 300)
+  say('home: a press elsewhere shuts them too', !(await page.getByRole('radio').count()))
+  await page.goto(BASE, { waitUntil: 'networkidle' })
+  say('home: then Home has the same scene and that color, paused', await has('blue') && await page.locator('.home-stage').count() === 1 && !(await moving()))
   await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('home-look:')); localStorage.setItem(k, '{"scene":"gone","color":"gone"}') })
   await page.reload({ waitUntil: 'networkidle' })
   say('home: a background not offered any more goes back to the first', await has('pale') && !(await page.locator('.home-stage').count()))
