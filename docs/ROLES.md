@@ -56,9 +56,10 @@ and Team Setup were left for later, until someone needs them.
 have different pages on different teams, at different sites. They work in one at a time and
 change it in the side menu like anyone with several teams. The first team is their home team, and always has a tick.
 
-**Where they land:** on the first page they have on the team they're in (Schedule, Supplies, Site
-Metrics); the side menu shows only their pages. Team Leads and above start on today's Schedule:
-there is no Home page since Jan 2027. Any other address, `/display` included, sends them back (`mayOpen`, `homePath`).
+**Where they land:** on Home, like everyone with a menu (a kiosk goes to `/display`); the side menu
+shows only their pages. Any other address, `/display` included, sends them back to Home (`mayOpen`,
+`homePath`). With no page ticked on the team they're in, they stay on My account; with only
+the Staffing Outlook, which isn't in the menu for now, they go straight to it.
 
 **How "view only" is kept**, three times over:
 

@@ -32,8 +32,8 @@ scheduling-app-v2/
 ├── app.vue                    # Root component (renders <NuxtPage />)
 ├── nuxt.config.ts             # Nuxt config (SSR off, Tailwind, runtime config)
 ├── pages/
-│   ├── index.vue              # No Home page (Jan 2027): this address goes where the account
-│   │                          #   starts (homePath). Every page is in components/SideMenu.vue
+│   ├── index.vue              # Home: a greeting on a background each person picks (Jan 2027).
+│   │                          #   No cards or numbers: every page is in components/SideMenu.vue
 │   ├── login.vue              # Email/password login
 │   ├── reset-password.vue     # Two-step password reset (request + token)
 │   ├── training.vue           # REDIRECT only → /details?tab=employees (the matrix moved
@@ -296,6 +296,8 @@ scheduling-app-v2/
 │   │                          #   flagsForRole (exactly one true), canLead, canManageTeam,
 │   │                          #   canUseSupplies, homePath (where a role lands / is kept), and
 │   │                          #   VIEW_PAGES / canView / mayOpen (what View only may open)
+│   ├── homeScenes.ts          # Home's backgrounds and colors, in the order offered (first = the
+│   │                          #   default), and the moving scenes; drawn by components/home/HomeScene.vue
 │   ├── sideMenu.ts            # The side menu's pages by role (menuPages), its icons, and how fast
 │   │                          #   it opens and closes, in milliseconds (MENU_MS)
 │   ├── roleHelp.ts            # What each role can do, in words, for the ⓘ beside a role

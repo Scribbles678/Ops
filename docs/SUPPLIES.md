@@ -225,7 +225,7 @@ tables later. The architecture is in [CONTEXT.md](./CONTEXT.md) → Multi-Tenanc
 
 | | Supplies Coordinator | Supervisor / Super Admin | Team Lead | Kiosk / no role |
 |---|---|---|---|---|
-| Open `/supplies` | ✓ (lands there, locked there) | ✓ (side menu) | — | — |
+| Open `/supplies` | ✓ (the only page they have, beside Home and My account) | ✓ (side menu) | — | — |
 | Calendar, stock status, supply pages, Reports | ✓ | ✓ | — | — |
 | Ask for a purchase (phase 6) | — | ✓ (Supplies page header) | ✓ (Purchase requests in the side menu → `/purchase-requests`, their own requests only) | — |
 | See what's coming in (deliveries + requests, no prices) | (the full calendar) | ✓ | ✓ (on `/purchase-requests`) | — |

@@ -39,16 +39,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   // A Supplies Coordinator works on the site's supplies only: Supplies Management,
-  // plus My account. The API refuses them every team read
+  // plus Home and My account. The API refuses them every team read
   // (getTeamFilter), so any other page would only show errors.
   if (
     user.value && roleOf(user.value) === 'supplies_coordinator' &&
-    to.path !== '/supplies' && !to.path.startsWith('/supplies/') && to.path !== '/account'
+    to.path !== '/supplies' && !to.path.startsWith('/supplies/') && to.path !== '/account' && to.path !== '/'
   ) {
     return navigateTo('/supplies')
   }
 
-  // View only: the pages ticked for it on this team, and its own account. Every other
+  // View only: Home, the pages ticked for it on this team, and its own account. Every other
   // address, the display board included, goes back to where it starts.
   if (user.value && to.path !== '/reset-password' && !mayOpen(user.value, to.path)) {
     return navigateTo(homePath(user.value))
@@ -65,8 +65,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo(homePath(user.value))
   }
 
-  // There is no Home page: the app's own address goes where the account starts.
-  if (user.value && (to.path === '/login' || to.path === '/')) {
+  // Signed in already; and Home is only for an account with something to open.
+  if (user.value && (to.path === '/login' || (to.path === '/' && homePath(user.value) !== '/'))) {
     return navigateTo(homePath(user.value))
   }
   if (!user.value && !isPublicRoute) return navigateTo('/login')

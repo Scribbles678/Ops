@@ -1,5 +1,5 @@
 import { toLocalISO } from './localDate'
-import { canLead, canManageTeam, canSeeOutlook, canSeeSchedule, canSeeSupplies, canUseSupplies, canViewSiteMetrics, type Viewer } from './roles'
+import { canLead, canManageTeam, canSeeOutlook, canSeeSchedule, canSeeSupplies, canUseSupplies, canViewSiteMetrics, homePath, type Viewer } from './roles'
 
 /**
  * How fast the side menu is, in milliseconds (Michael, Jan 2027: "snappier, just a hair").
@@ -21,6 +21,7 @@ export const PIN_FROM = 1280
 const SHOW_STAFFING_OUTLOOK = false
 
 export const MENU_ICONS = {
+  home: 'M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3v-6h6v6h3a1 1 0 001-1V10',
   team: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z',
   schedule: 'M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01',
   create: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
@@ -36,11 +37,12 @@ export const MENU_ICONS = {
 
 export interface MenuPage { to: string; name: string; icon: keyof typeof MENU_ICONS; here: boolean }
 
-/** Every page this account may open, in groups, each called what the page is called. `path` is the page on screen. */
+/** Every page this account may open, in groups, each called what the page is called; Home comes first, in none. `path` is the page on screen. */
 export const menuPages = (u: Viewer | null | undefined, path: string, now = new Date()): { title: string; pages: MenuPage[] }[] => {
   const lead = canLead(u)
   const page = (show: boolean, to: string, name: string, icon: MenuPage['icon'], here = path === to || path.startsWith(`${to}/`)) => (show ? [{ to, name, icon, here }] : [])
   return [
+    { title: '', pages: page(homePath(u) === '/', '/', 'Home', 'home', path === '/') },
     {
       title: 'Schedule',
       pages: [

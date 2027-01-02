@@ -1,5 +1,3 @@
-import { toLocalISO } from './localDate'
-
 /**
  * The role universe — ONE place, shared by the server (authorize.ts, the user
  * endpoints) and the client (the Users page, route middleware).
@@ -194,10 +192,6 @@ export const canUseSupplies = (u: RoleFlags | null | undefined): boolean => {
   return r === 'super_admin' || r === 'site_manager' || r === 'supervisor' || r === 'supplies_coordinator'
 }
 
-/** Where each View only page is. The schedule opens on today, by this device's calendar. */
-export const viewPagePath = (page: ViewPage): string =>
-  page === 'schedule' ? `/schedule/${toLocalISO(new Date())}` : page === 'staffing_outlook' ? '/staffing-outlook' : page === 'supplies' ? '/supplies' : '/site-metrics'
-
 /** The View only page an address belongs to, or null. Create Schedule (/schedule/tomorrow) is an editor, not a view. */
 export const viewPageAt = (path: string): ViewPage | null => {
   if (/^\/schedule\/\d{4}-\d{2}-\d{2}$/.test(path)) return 'schedule'
@@ -208,27 +202,24 @@ export const viewPageAt = (path: string): ViewPage | null => {
 }
 
 /**
- * Where an account lands after signing in, and for some the one place they may stay: a
- * kiosk is locked to the display board, a Supplies Coordinator to Supplies Management
- * (plus My account). Team Leads and above start on today's
- * Schedule, and View only on the first page it has. middleware/auth.global.ts enforces it.
+ * Where an account lands after signing in, and is sent back to from a page it may not open:
+ * Home, for everyone with something in the menu. A kiosk is locked to the display board, and an
+ * account that can't open anything yet stays on My account. middleware/auth.global.ts enforces it.
  */
 export const homePath = (u: Viewer | null | undefined): string => {
   const r = roleOf(u)
   if (r === 'kiosk') return '/display'
-  if (r === 'supplies_coordinator') return '/supplies'
   if (r === 'viewer') {
     const pages = VIEW_PAGES.filter((p) => canView(u, p.key))
-    // The Staffing Outlook isn't in the menu for now (utils/sideMenu.ts): only when it's all they have.
-    const first = pages.find((p) => p.key !== 'staffing_outlook') ?? pages[0]
-    return first ? viewPagePath(first.key) : '/account'
+    // The Staffing Outlook isn't in the menu for now (utils/sideMenu.ts): on Home they'd have no way to it.
+    if (pages.every((p) => p.key === 'staffing_outlook')) return pages.length ? '/staffing-outlook' : '/account'
   }
-  return r ? viewPagePath('schedule') : '/account'
+  return r ? '/' : '/account'
 }
 
 /** May this account open this page of the app? Only View only is walled page by page. */
 export const mayOpen = (u: Viewer | null | undefined, path: string): boolean => {
-  if (!isViewer(u) || path === '/account') return true
+  if (!isViewer(u) || path === '/account' || path === '/') return true
   const page = viewPageAt(path)
   return !!page && canView(u, page)
 }

@@ -81,7 +81,7 @@
 
         <nav v-else aria-label="Pages" class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2 [scrollbar-width:none]">
           <section v-for="g in groups" :key="g.title">
-            <h2 class="relative flex h-6 items-end whitespace-nowrap px-5 text-[13px] leading-5">
+            <h2 v-if="g.title" class="relative flex h-6 items-end whitespace-nowrap px-5 text-[13px] leading-5">
               <span v-if="!open" class="absolute left-[18px] top-3 w-7 border-t border-white/50 max-sm:hidden" />
               <span :class="open ? '' : 'sm:opacity-0'">{{ g.title }}</span>
             </h2>

@@ -56,6 +56,13 @@ const openMenu = async (p) => {
 }
 /** The menu kept open beside the page, which then has the least room for its width. */
 const pinned = async (p) => { await p.evaluate(() => localStorage.setItem('menu-pinned', '1')); await p.reload({ waitUntil: 'networkidle' }) }
+/** Home with a background chosen earlier on this device. */
+const homeLook = (scene, color) => async (p) => {
+  const { user } = await (await p.request.get(`${BASE}/api/auth/me`)).json()
+  await p.evaluate(([id, look]) => localStorage.setItem(`home-look:${id}`, look), [user.id, JSON.stringify({ scene, color })])
+  await p.reload({ waitUntil: 'networkidle' })
+  await p.locator('.home-stage').waitFor({ state: 'attached', timeout: 5000 })
+}
 /** By job on the Schedule page: the first job in the table. */
 const oneJob = (p) => p.locator('.panel button.link').first().click({ timeout: 5000 })
 /** Today as the browser has it: attendance is only for that day. */
@@ -139,6 +146,8 @@ const SCREENS = [
   ['users give view only', 'admin', '/users', async (p) => { await press(/^Add user$/)(p); await p.locator('#new-user-role').selectOption('viewer') }],
   ['users what each role can do', 'admin', '/users', press(/^What each role can do/)],
   ['menu, open', 'admin', '/details', openMenu], ['menu, sites and teams', 'admin', '/details', async (p) => { await openMenu(p); await press(/Change site or team/)(p) }], ['menu, pinned', 'admin', '/schedule/tomorrow?tab=targets', pinned], ['menu pinned, schedule day', 'admin', `/schedule/${DATE}`, pinned], ['menu pinned, supplies', 'manager', '/supplies?tab=supplies', pinned], ['menu pinned, site metrics', 'manager', '/site-metrics', pinned], ['menu pinned, pto calendar', 'admin', '/pto-calendar', pinned],
+  ['home', 'admin', '/'], ['home, choosing a background', 'admin', '/', press(/^Change background$/)], ['home, choosing with the menu pinned', 'admin', '/', async (p) => { await pinned(p); await press(/^Change background$/)(p) }],
+  ['home, build box ship', 'admin', '/', homeLook('ship', 'white')], ['home, the road', 'viewer', '/', homeLook('road', 'blue')], ['home, heartbeat', 'coordinator', '/', homeLook('pulse', 'pale')],
   ['sign in', null, '/login'],
   ['my account', 'admin', '/account'], ['team request rules', 'admin', '/details?tab=request-rules'], ['users', 'admin', '/users'], ['users, teams', 'admin', '/users?tab=teams'],
   ['team employees', 'admin', '/details?tab=employees'], ['team training matrix', 'admin', '/details?tab=training-matrix'], ['team job functions', 'admin', '/details?tab=job-functions'], ['team shifts', 'admin', '/details?tab=shifts'],

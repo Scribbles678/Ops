@@ -31,8 +31,8 @@ useHead({
   ]
 })
 
-// Redirect if already authenticated (a kiosk goes straight to the display board, a
-// Supplies Coordinator to Supplies Management — utils/roles.ts homePath)
+// Redirect if already authenticated (Home; a kiosk goes straight to the display board —
+// utils/roles.ts homePath)
 const { user, login } = useAuth()
 if (user.value) {
   await navigateTo(homePath(user.value))

@@ -382,8 +382,8 @@ const viewOnlyFromScratch = async () => {
   await page.locator('input[type=email]').fill(email)
   await page.locator('input[type=password]').fill('testpass123')
   await page.keyboard.press('Enter')
-  await page.waitForURL(/\/supplies/, { timeout: 15000 }).catch(() => {})
-  say('view only: signs in straight to the one page', new URL(page.url()).pathname === '/supplies', page.url())
+  await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 }).catch(() => {})
+  say('view only: signs in to Home', new URL(page.url()).pathname === '/' && await seen(page.getByRole('heading', { name: /^Good .*, Lou$/ })), page.url())
   const saves = /^(Receive\b|New order|Settings|Request a purchase|Add |Start |Edit |Change|Review and place|Take |Mark |Decline|Correct|Cancel |Reactivate|Cases)/
   const found = []
   for (const q of ['', '?tab=count', '?tab=orders&view=to-order', '?tab=orders&view=on-the-way', '?tab=orders&view=requests', '?tab=supplies', '?tab=supplies&view=setup', '?tab=supplies&view=vendors', '?tab=reports']) {
@@ -393,12 +393,12 @@ const viewOnlyFromScratch = async () => {
   }
   say('view only: nothing to press or type in on any tab', !found.length, found.slice(0, 4).join('; '))
   say('view only: the pages ask for nothing they may not have', !refused.length, refused.slice(0, 3).join(' '))
-  for (const path of ['/', '/details', '/employee-overview', '/schedule/tomorrow', '/schedule/2030-01-07', '/schedule-old/2030-01-07', '/pto-calendar', '/display']) {
+  for (const path of ['/details', '/employee-overview', '/schedule/tomorrow', '/schedule/2030-01-07', '/schedule-old/2030-01-07', '/pto-calendar', '/display']) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' })
     const now = new URL(page.url()).pathname
-    if (now !== '/supplies') say(`view only: ${path} goes back to Supplies`, false, now)
+    if (now !== '/') say(`view only: ${path} goes back to Home`, false, now)
   }
-  say('view only: every other address goes back to it', true)
+  say('view only: every other address goes back to Home', true)
 }
 
 /** A Team Lead has purchase requests and the calendar; Supplies Management isn't on offer, and its address goes there. */
@@ -407,7 +407,7 @@ const teamLeadsAskForSupplies = async () => {
   const refused = []
   page.on('response', (r) => { if (r.status() === 403) refused.push(r.url().replace(BASE, '')) })
   await page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
-  say("team lead: starts on today's Schedule, and the menu has Purchase requests, not Supplies", /^\/schedule\/\d/.test(new URL(page.url()).pathname) && await page.getByRole('link', { name: 'Purchase requests' }).isVisible() && !(await page.getByRole('link', { name: 'Supplies' }).count()))
+  say('team lead: starts on Home, and the menu has Purchase requests, not Supplies', new URL(page.url()).pathname === '/' && await page.getByRole('link', { name: 'Purchase requests' }).isVisible() && !(await page.getByRole('link', { name: 'Supplies' }).count()))
   for (const path of ['/supplies', '/supplies?tab=orders', '/supplies/00000000-0000-4000-8000-000000000000']) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' })
     say(`team lead: ${path} goes to Purchase requests`, new URL(page.url()).pathname === '/purchase-requests', page.url())
@@ -859,6 +859,39 @@ const changeSite = async () => {
   say('menu: Log out asks, then signs out', await boss.waitForURL(/login/, { timeout: 15000 }).then(() => true, () => false))
 }
 
+/** Home: each person's own background, kept on their device, moving only when it should. */
+const homeBackground = async () => {
+  const { page, context } = await signIn(null, 'supplies@mock.dc.example.com')
+  const moving = () => page.evaluate(() => document.querySelector('.home-scene').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)
+  const has = (look) => page.locator(`.home-scene.${look}`).first().isVisible()
+  await page.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
+  say('home: a supplies coordinator has it too', await seen(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })))
+  say('home: starts as the logo on pale blue, still, with nothing to pause', await has('pale') && !(await page.locator('.home-stage').count()) && !(await page.getByRole('button', { name: 'Pause' }).count()))
+  for (const scene of ['The road', 'Heartbeat', 'Build, box, ship']) {
+    await page.getByRole('button', { name: 'Change background' }).click()
+    await page.getByRole('radio', { name: scene }).check()
+    say(`home: ${scene} moves at once`, await comesTrue(async () => await moving() > 0), String(await moving()))
+    await page.keyboard.press('Escape')
+  }
+  say('home: Escape shuts the choices, back on the button', !(await page.getByRole('radio').count()) && await page.getByRole('button', { name: 'Change background' }).evaluate((e) => e === document.activeElement))
+  await page.getByRole('button', { name: 'Change background' }).click()
+  await page.getByRole('button', { name: 'Abbott blue' }).click()
+  await page.mouse.click(400, 400)
+  say('home: a press elsewhere shuts them too', !(await page.getByRole('radio').count()))
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.reload({ waitUntil: 'networkidle' })
+  say('home: after a reload, the same scene and color, still paused', await has('blue') && await page.locator('.home-stage').count() === 1 && await page.getByRole('button', { name: 'Play' }).isVisible() && !(await moving()))
+  await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('home-look:')); localStorage.setItem(k, '{"scene":"gone","color":"gone"}') })
+  await page.reload({ waitUntil: 'networkidle' })
+  say('home: a background not offered any more goes back to the first', await has('pale') && !(await page.locator('.home-stage').count()))
+  await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('home-look:')); localStorage.setItem(k, '{"scene":"ship"}') })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.reload({ waitUntil: 'networkidle' })
+  say('home: a computer that asks for less motion gets a still one', await page.locator('.home-stage').count() === 1 && !(await moving()))
+  await context.close()
+}
+await homeBackground().catch((e) => say('homeBackground', false, e.message.split('\n')[0]))
+
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
 /** Edit on a supply's page: the days from ordering to delivery are its vendor's, so the vendor's other supplies get it too. */
@@ -957,7 +990,7 @@ const settingsSplit = async () => {
 
   const { page: lead } = await signIn(null, 'lead@mock.dc.example.com')
   say('request rules: a team lead sees them, locked', await at(lead, '/details?tab=request-rules') === '/details?tab=request-rules' && await seen(lead.getByText('A supervisor changes these.')) && await lead.locator('#hours-mon').isDisabled())
-  say('users: not for a team lead', /^\/schedule\//.test(await at(lead, '/users')) && !(await lead.getByRole('navigation', { name: 'Pages' }).getByText('Users', { exact: true }).count()))
+  say('users: not for a team lead', await at(lead, '/users') === '/' && !(await lead.getByRole('navigation', { name: 'Pages' }).getByText('Users', { exact: true }).count()))
   const { page: coordinator } = await signIn(null)
   say('my account: a supplies coordinator still has it', await at(coordinator, '/account') === '/account' && await seen(coordinator.locator('#current-password')))
   say('users: not for a supplies coordinator', (await at(coordinator, '/users')).startsWith('/supplies'))

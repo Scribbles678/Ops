@@ -397,8 +397,8 @@ Any change to a **write** endpoint, the roles, or account management should also
 9. **Sites and Supplies** (migrations 029–030, [SUPPLIES.md](./SUPPLIES.md)). Any change
    to a Supplies route, `getSiteFilter` or the Supplies Coordinator role: `siteb.admin`
    sees only Site B DC's supplies, and a team with no site gets the "isn't part of a
-   site yet" 403; `supplies@example.com` lands on `/supplies`, is sent back there from
-   every other page (`/display` too), and gets 403 from every team read (employees,
+   site yet" 403; `supplies@example.com` lands on Home, is sent to `/supplies` from
+   every other page but My account (`/display` too), and gets 403 from every team read (employees,
    schedule, time off, requests, settings); the team lead and kiosk get 403 from
    `/api/supplies/*`; changing the coordinator's role applies on their next click.
    For vendors and supplies (migration 031): `siteb.admin` gets an empty list of Main

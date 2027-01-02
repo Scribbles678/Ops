@@ -44,8 +44,9 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | Piece | Use | Where |
 |---|---|---|
 | Page | `min-h-screen bg-gray-50` › `mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8` | `pages/supplies/index.vue` |
-| `SideMenu` | the menu beside every page (`app.vue`), in Abbott blue (`abbott` in `tailwind.config.js`, white logo): every page the account may open; the site and team, and the one list that changes them; your account. Folded to icons, it opens over the page for a mouse or Tab, by ☰ for a finger, and the pin keeps it open from 1280 px. Its pages and its speed in milliseconds (`MENU_MS`) are in `utils/sideMenu.ts`. There is no Home page, and a page never draws its own menu | every page |
+| `SideMenu` | the menu beside every page (`app.vue`), in Abbott blue (`abbott` in `tailwind.config.js`, white logo): every page the account may open; the site and team, and the one list that changes them; your account. Folded to icons, it opens over the page for a mouse or Tab, by ☰ for a finger, and the pin keeps it open from 1280 px. Its pages and its speed in milliseconds (`MENU_MS`) are in `utils/sideMenu.ts`. A page never draws its own menu | every page |
 | the tab icon | the logo's symbol, white on a square in Abbott blue (Michael, Jan 2027). `public/favicon.svg` is the drawing; `favicon.ico` (16, 32, 48) and `apple-touch-icon.png` (a phone's home screen, 180, corners left square) are made from it, so change all three together. Named in `nuxt.config.ts` | every page |
+| `HomeScene` | Home's background (`scene`, `color`, `paused`), from `utils/homeScenes.ts`. See Home, below | Home |
 | `UiPageHeader` | title (with a `badge`: "View only", or its `title` slot for an ⓘ), one line, Back only to the page it belongs to (a supply, to Supplies), actions (a Menu on a phone) | every page |
 | `UiTabs` | a page's sections: six at most, kept in the address (`?tab=`). `short` is a shorter name for a phone, so they all fit | Supplies |
 | `UiSegments` | views inside a tab (`?view=`), or an either/or choice | Orders |
@@ -74,6 +75,14 @@ capitals, no pills except a status.
 
 **Sizes.** Text 13, 14, 15 (names in a list), 16 (section titles), 20–24 (page title, headline
 numbers). Nothing under 12. Space 4, 8, 12, 16, 24.
+
+**Home** (`pages/index.vue`) is a greeting and the day on a background each person picks: the logo only,
+Build-box-ship, The road, or Heartbeat, in pale blue (the default), white or Abbott blue. No cards
+and no numbers (Michael, Jan 2027). The choice is kept per account on the device (`home-look:<user id>`
+in localStorage), not on the server, so another computer starts from the default. A moving one has
+a Pause button, and stands still from the start where the computer asks for less motion. Only
+`transform` and `opacity` may be animated there, so it costs nothing (the top of `utils/homeScenes.ts`).
+The large logo is `public/abbott_logo.svg`, traced from the PNG: put Abbott's own vector there when there is one.
 
 **The tab in the browser** names the page: `useHead({ title: 'PTO Calendar' })`, and `app.vue` adds
 the app's name. A page, its line in the side menu and its tab are called the same.
