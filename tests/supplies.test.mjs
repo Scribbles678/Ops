@@ -319,14 +319,73 @@ test('what a battery bar stands for: a Supervisor picks it, and it is only for t
   ok(await boss('PUT', '/api/supply-settings', { weeks_per_bar: 1 }))
 })
 
-test('a min too low for the vendor suggests a better one', { skip }, async () => {
-  // Less than one day's use.
-  ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 99 }))
-  // Enough for the vendor's lead time plus the five working days between counts, at 100 a day.
-  const s = await outlook('Shipper')
-  eq(s.min_suggested, 100 * (s.lead_time.days + 5))
-  ok(await boss('PUT', `/api/supplies/${supply.Shipper}`, { min_qty: 1000 }))
-  eq((await outlook('Shipper')).min_suggested, null)
+test('Keep mine: saved, logged, and everyone starts with suggestions on', { skip }, async () => {
+  const before = ok(await coord('GET', '/api/supplies')).find((s) => s.id === supply.Shipper)
+  eq(before.own_min_max, false)
+  eq((await boss('PUT', `/api/supplies/${supply.Shipper}`, { own_min_max: 'yes' })).status, 400)
+  const kept = ok(await coord('PUT', `/api/supplies/${supply.Shipper}`, { own_min_max: true }))
+  assert.deepEqual([kept.own_min_max, kept.min_qty, kept.max_qty], [true, before.min_qty, before.max_qty])
+  assert.match(await lastLog(), /keep our own min and max no → yes/)
+  eq((await outlook('Shipper')).own_min_max, true)
+  ok(await coord('PUT', `/api/supplies/${supply.Shipper}`, { own_min_max: false }))
+  const all = ok(await coord('GET', '/api/supply-outlook'))
+  eq(all.lead_times[vendor].days, all.supplies.find((s) => s.vendor_id === vendor).lead_time.days)
+})
+
+test('what reaches its min by the next count can go on the order, and an order that comes too late says who to call', { skip }, async () => {
+  const mill = ok(await coord('POST', '/api/supply-vendors', { name: 'Early Mill', lead_time_days: 20, contact_name: 'Dana', contact_phone: '555-0100' })).id
+  const add = async (name, more) => { supply[name] = ok(await coord('POST', '/api/supplies', { name, vendor_id: mill, uom: 'each', min_qty: 100, daily_usage: 10, ...more })).id }
+  await add('Soon', { max_qty: 400 })
+  await add('Later', { max_qty: 400 })
+  await add('No room', { max_qty: 200, moq: 90 })
+  // This week's count is done by now, and a finished one takes no new supplies by itself.
+  const { id: countId } = await count()
+  for (const name of ['Soon', 'Later', 'No room']) await db.query('INSERT INTO supply_count_lines (site_id, count_id, supply_id) VALUES ($1, $2, $3)', [site.siteId, countId, supply[name]])
+  ok(await enter('Soon', { counted_qty: 101 }))
+  ok(await enter('Later', { counted_qty: 300 }))
+  ok(await enter('No room', { counted_qty: 115 }))
+  // As if today were the count day: the next one is a whole week away, whatever day this runs.
+  const countDay = (day) => db.query('UPDATE sites SET supply_count_weekday = $2 WHERE id = $1', [site.siteId, day])
+  const { supply_count_weekday: was } = await one('SELECT supply_count_weekday FROM sites WHERE id = $1', [site.siteId])
+  await countDay(new Date(`${today}T12:00:00Z`).getUTCDay())
+  const list = await toOrder()
+  const mine = list.reaches_min_soon.filter((x) => x.vendor_id === mill)
+  assert.deepEqual(mine.map((x) => [x.supply_name, x.qty]), [['Soon', 299]], 'not what has weeks left, nor what would go over its max')
+  assert.ok(mine[0].reaches_min_on > today)
+  const added = ok(await coord('POST', '/api/supply-order-suggestions', { supply_ids: [supply.Soon, supply.Later, supply['No room']] }))
+  const l = added.lines.find((x) => x.supply_id === supply.Soon)
+  assert.deepEqual([l.qty, l.early, l.above_min], [299, true, false])
+  await countDay(was)
+  eq(added.lines.filter((x) => x.vendor_id === mill).length, 1)
+  eq(added.reaches_min_soon.filter((x) => x.vendor_id === mill).length, 0)
+  assert.match(await lastLog(), /299 each of Soon from Early Mill — reaches its min by the next count/)
+  // Counted again the same day, still above min: it stays, for what fits now.
+  ok(await enter('Soon', { counted_qty: 110, recount: true }))
+  const again = (await toOrder()).lines.find((x) => x.supply_id === supply.Soon)
+  assert.deepEqual([again.qty, again.early, again.above_min], [290, true, false])
+  // And at its min it is an ordinary line.
+  ok(await enter('Soon', { counted_qty: 90, recount: true }))
+  const low = (await toOrder()).lines.find((x) => x.supply_id === supply.Soon)
+  assert.deepEqual([low.qty, low.early], [310, false])
+
+  // Nine days of stock, and it comes in about six weeks.
+  const far = new Date(Date.parse(`${today}T12:00:00Z`) + 42 * 86_400_000).toISOString().slice(0, 10)
+  const o = ok(await coord('POST', '/api/supply-orders', { vendor_id: mill, ordered_on: today, confirmed_arrival: far, lines: [{ supply_id: supply.Soon, qty_ordered: 310 }] }))
+  const late = (await toOrder()).too_late.filter((x) => x.vendor_name === 'Early Mill')
+  assert.deepEqual(late.map((x) => [x.supply_name, x.order_id, x.date, x.overdue, x.out_now, x.contact_name, x.contact_phone]), [['Soon', o.id, far, false, false, 'Dana', '555-0100']])
+  const { runs_out_on } = await outlook('Soon')
+  eq(late[0].runs_out_on, runs_out_on)
+  // On the day it runs out is in time.
+  ok(await coord('PUT', `/api/supply-orders/${o.id}`, { confirmed_arrival: runs_out_on }))
+  eq((await toOrder()).too_late.filter((x) => x.vendor_name === 'Early Mill').length, 0)
+  // None left, one order late and another due today: that one covers it, and the tab still opens.
+  ok(await enter('Later', { counted_qty: 0, recount: true }))
+  const lateOne = ok(await coord('POST', '/api/supply-orders', { vendor_id: mill, ordered_on: today, lines: [{ supply_id: supply.Later, qty_ordered: 50 }] }))
+  await db.query('UPDATE supply_orders SET ordered_on = $2::date - 9, confirmed_arrival = $2::date - 2 WHERE id = $1', [lateOne.id, today])
+  eq((await toOrder()).too_late.find((x) => x.supply_name === 'Later').overdue, true)
+  ok(await coord('POST', '/api/supply-orders', { vendor_id: mill, ordered_on: today, confirmed_arrival: today, lines: [{ supply_id: supply.Later, qty_ordered: 5000 }] }))
+  eq((await toOrder()).too_late.filter((x) => x.supply_name === 'Later').length, 0)
+  for (const name of ['Soon', 'Later', 'No room']) ok(await coord('PUT', `/api/supplies/${supply[name]}`, { is_active: false }))
 })
 
 test('a lead time typed for the vendor is used until it is cleared, for every supply it sells', { skip }, async () => {
@@ -345,10 +404,10 @@ test('a lead time typed for the vendor is used until it is cleared, for every su
   assert.deepEqual((await outlook('Shipper')).lead_time, dearer.lead_time)
 })
 
-test('Reports use the min in force that day, and stop when a supply is switched off', { skip }, async () => {
+test('Reports use the usage in force that day, and stop when a supply is switched off', { skip }, async () => {
   const now = new Date(`${today}T12:00:00Z`)
   const year = now.getUTCFullYear() - 1
-  // Last June: counted at 50 on Mon the first full week, min 100 all month, usage 0, switched off after nine days.
+  // Last June: counted at 50 on Mon the first full week, 20 a day all month, none used now, switched off after nine days.
   const first = new Date(Date.UTC(year, 5, 1 + ((8 - new Date(Date.UTC(year, 5, 1)).getUTCDay()) % 7)))
   const iso = (days) => new Date(first.getTime() + days * 86_400_000).toISOString().slice(0, 10)
   const s = ok(await boss('POST', '/api/supplies', { name: 'Old tape', vendor_id: vendor, uom: 'roll', min_qty: 0, max_qty: 200, daily_usage: 0 }))
@@ -356,11 +415,12 @@ test('Reports use the min in force that day, and stop when a supply is switched 
   await db.query('INSERT INTO supply_count_lines (site_id, count_id, supply_id, counted_qty, first_counted_on, stock_on) VALUES ($1, $2, $3, 50, $4, $4)', [site.siteId, c.id, s.id, iso(0)])
   const change = (field, from, to, day) => db.query("INSERT INTO supply_changes (site_id, supply_id, field, old_value, new_value, changed_at) VALUES ($1, $2, $3, $4, $5, $6::date + interval '18 hours')", [site.siteId, s.id, field, from, to, day])
   await change('is_active', 'true', 'false', iso(9))
-  await change('min_qty', '100', '0', iso(40))
+  await change('daily_usage', '20', '0', iso(40))
   await db.query('UPDATE supplies SET is_active = false WHERE id = $1', [s.id])
   const june = ok(await coord('GET', `/api/supply-reports?year=${year}`)).stock.find((m) => m.month === `${year}-06`)
-  // Monday to the Tuesday of the week after: seven working days below the 100 it was then.
-  assert.deepEqual(june.below_min.find((x) => x.name === 'Old tape'), { name: 'Old tape', days: 7 })
+  // Monday to the Tuesday of the week after: 50, 30 and 10 left, all under the 100 a week then, and nothing for the last four days.
+  assert.deepEqual(june.nearly_out.find((x) => x.name === 'Old tape'), { name: 'Old tape', days: 7 })
+  assert.deepEqual(june.ran_out.find((x) => x.name === 'Old tape'), { name: 'Old tape', days: 4 })
 })
 
 test('the upgrade dates old counts, and leaves out a time it cannot know', { skip }, async () => {

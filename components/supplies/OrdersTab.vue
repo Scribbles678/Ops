@@ -6,7 +6,8 @@
         <UiSegments v-model="view" class="max-sm:contents" :options="VIEWS" label="Orders views" />
         <button v-if="!viewOnly && (view === 'to-order' || view === 'on-the-way')" type="button" class="btn-line" @click="creating = true">New order</button>
       </div>
-      <SuppliesToOrder v-if="view === 'to-order'" :lines="toOrder.lines" :reached="toOrder.reached_min" :today="today" @changed="toOrder = $event" @placed="onPlaced" @stale="load" />
+      <SuppliesTooLate v-if="view === 'to-order' || view === 'on-the-way'" :orders="toOrder.too_late" :today="today" @open="openOrder" />
+      <SuppliesToOrder v-if="view === 'to-order'" :lines="toOrder.lines" :reached="toOrder.reached_min" :soon="toOrder.reaches_min_soon" :today="today" @changed="toOrder = { ...toOrder, ...$event }" @placed="onPlaced" @stale="load" />
       <SuppliesOrderList v-else-if="view === 'on-the-way'" :orders="onTheWay" :today="today" @open="opened = $event" @receive="receiving = $event" @saved="onSaved" />
       <SuppliesRequestsTab v-else-if="view === 'requests'" ref="requestsTab" />
       <template v-else>
@@ -34,7 +35,7 @@ const { requestsVersion } = useSupplyData()
 const { viewOnly } = useAuth()
 const toast = useToast()
 
-const toOrder = ref<ToOrderList>({ lines: [], reached_min: [] })
+const toOrder = ref<ToOrderList>({ lines: [], reached_min: [], reaches_min_soon: [], too_late: [] })
 const open = ref<SupplyOrder[]>([])
 const openRequests = ref<number | null>(null)
 const today = ref('')
@@ -109,6 +110,7 @@ const loadPast = async () => {
 const creating = ref(false)
 const opened = ref<SupplyOrder | null>(null)
 const receiving = ref<SupplyOrder | null>(null)
+const openOrder = (id: string) => { opened.value = open.value.find((o) => o.id === id) ?? null }
 const isOpen = (o: SupplyOrder) => o.status === 'open' || o.status === 'partial'
 /** An order as it now is: into the right list, and into its window if that's open. */
 const put = (o: SupplyOrder) => {

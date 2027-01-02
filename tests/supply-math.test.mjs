@@ -163,10 +163,72 @@ test('min 0 still warns before it runs out', () => {
   assert.ok(assess(601, { min: 0 }).orderBy)
 })
 
-test('a min too low for the vendor suggests a better one', () => {
-  eq(M.suggestedMin({ min: 1000, dailyUsage: 100, leadDays: 5 }), null)
-  eq(M.suggestedMin({ min: 300, dailyUsage: 100, leadDays: 5 }), 1000)
-  eq(M.suggestedMin({ min: 0, dailyUsage: 0, leadDays: 5 }), null)
+test('the min and max suggested, against sums done by hand', () => {
+  const at = (p) => M.suggestedMinMax({ leadDays: 8, minimumOrder: 1, daysPerWeek: 5, ...p })
+  const pair = (p) => { const s = at(p); return [s.min, s.max] }
+  // 5 to the next count + 1 to place + 8 to arrive + 5 to spare = 19 days; then ten more.
+  assert.deepEqual(pair({ dailyUsage: 380 }), [7220, 11020])
+  assert.deepEqual(at({ dailyUsage: 380 }).days, { count: 5, place: 1, delivery: 8, cushion: 5, total: 19 })
+  // A minimum order bigger than two weeks sets the max, however many months it is.
+  assert.deepEqual(pair({ dailyUsage: 380, minimumOrder: 48000 }), [7220, 55220])
+  eq(at({ dailyUsage: 380, minimumOrder: 48000 }).byMinimumOrder, true)
+  // Used less than once a day: two spares in both. One printhead a month, ten days to come.
+  assert.deepEqual(pair({ dailyUsage: 0.05, leadDays: 10 }), [4, 5])
+  assert.deepEqual(pair({ dailyUsage: 1 }), [19, 29])
+  // A site that works six days uses more between counts.
+  assert.deepEqual(pair({ dailyUsage: 10, daysPerWeek: 6 }), [210, 330])
+  // No fraction sneaks in from the sums: 0.7 x 20 is 14, not 14.000000000000002.
+  eq(at({ dailyUsage: 1.1, leadDays: 9 }).min, 22)
+  eq(at({ dailyUsage: 0 }), null)
+  eq(at({ dailyUsage: null }), null)
+})
+
+test('a min is too low from 10% under what is suggested, unless the site keeps its own', () => {
+  const s = { min_qty: 1710, daily_usage: 100, moq: null, order_unit: 'uom', order_unit_size: null, own_min_max: false }
+  eq(M.suggestedMinMax({ dailyUsage: 100, leadDays: 8, minimumOrder: 1, daysPerWeek: 5 }).min, 1900)
+  eq(M.minTooLowAdvice(s, 8, 5), null)
+  eq(M.minTooLowAdvice({ ...s, min_qty: 1709 }, 8, 5).min, 1900)
+  eq(M.minTooLowAdvice({ ...s, min_qty: 1, own_min_max: true }, 8, 5), null)
+  eq(M.minTooLowAdvice({ ...s, min_qty: 0, daily_usage: null }, 8, 5), null)
+  // Two pallets of 1,000 at least.
+  eq(M.minTooLowAdvice({ ...s, min_qty: 1, moq: 2, order_unit: 'pallet', order_unit_size: 1000 }, 8, 5).max, 3900)
+})
+
+test('with the suggested min and max a supply counted weekly never reaches its last week', () => {
+  for (const [usage, lead, size] of [[380, 8, 50], [7, 3, 12], [26, 5, 36], [1200, 15, 40000]]) {
+    const { min, max } = M.suggestedMinMax({ dailyUsage: usage, leadDays: lead, minimumOrder: size, daysPerWeek: 5 })
+    const pack = { uom: 'each', case_pack: null, pallet_cases: null, order_unit: 'case', order_unit_size: size, moq: null }
+    let onHand = max
+    const coming = []
+    let least = Infinity
+    for (let day = 0; day < 500; day++) {
+      const order = coming[0]?.day === day ? coming.shift() : null
+      if (order) onHand += order.qty
+      least = Math.min(least, onHand)
+      if (day % 5 === 0) {
+        const s = M.suggestOrder({ ...pack, counted: onHand, onOrder: coming.reduce((t, o) => t + o.qty, 0), min, max })
+        if (s) coming.push({ day: day + 1 + lead, qty: s.qty })
+      }
+      onHand -= usage
+    }
+    assert.ok(least >= 5 * usage, `${usage} a day, ${lead} days: ${least} at the lowest`)
+  }
+})
+
+test('ordering early: only what fits under the max', () => {
+  const p = { uom: 'roll', case_pack: null, pallet_cases: null, order_unit: 'case', order_unit_size: 4, moq: null }
+  eq(M.suggestEarly({ ...p, counted: 130, onOrder: 0, max: 220 }).units, 22)
+  eq(M.suggestEarly({ ...p, counted: 130, onOrder: 0, max: 220, moq: 23 }), null)
+  eq(M.suggestEarly({ ...p, counted: 218, onOrder: 0, max: 220 }), null)
+})
+
+test('the day a supply comes down to its min', () => {
+  const on = (position, within = 30) => M.reachesMinOn({ today: MON, position, min: 100, dailyUsage: 10, within })
+  eq(on(100), MON)
+  eq(on(120), WED)
+  // Friday's use takes it there, so it is so on Saturday.
+  eq(on(150), M.addDaysISO(MON, 5))
+  eq(on(150, 5), null)
 })
 
 test('the run-out day is right for decimal usages', () => {

@@ -47,6 +47,8 @@ export interface Supply {
   /** How many of the UofM are in one selling unit; null when sold by the UofM. */
   order_unit_size: number | null
   price: number | null
+  /** The site keeps its own min and max for it: none are suggested (migration 052). */
+  own_min_max: boolean
   is_active: boolean
   updated_at: string
 }
@@ -179,6 +181,8 @@ export interface SupplyToOrder {
   counted_qty: number | null
   /** Put here from the estimate between two counts, not by a count. */
   estimated: boolean
+  /** Put here by hand before it reached its min, because its vendor is being ordered from. */
+  early: boolean
   on_order_qty: number
   /** In the UofM. */
   suggested_qty: number
@@ -205,7 +209,34 @@ export interface ReachedMin {
   on_order: number
   min_qty: number
 }
-export interface ToOrderList { lines: SupplyToOrder[]; reached_min: ReachedMin[] }
+/** A supply that reaches its min by the next count, and what ordering it now would be (`qty`, in the UofM). */
+export interface ReachesMinSoon {
+  supply_id: string
+  supply_name: string
+  vendor_id: string
+  uom: string
+  order_unit: OrderUnit
+  order_unit_size: number | null
+  on_hand: number
+  on_order: number
+  min_qty: number
+  reaches_min_on: string
+  qty: number
+}
+/** An order already placed that comes after a supply runs out; `date` is when it's due. */
+export interface TooLateOrder {
+  supply_id: string
+  supply_name: string
+  vendor_name: string
+  contact_name: string | null
+  contact_phone: string | null
+  order_id: string
+  date: string
+  overdue: boolean
+  runs_out_on: string
+  out_now: boolean
+}
+export interface ToOrderList { lines: SupplyToOrder[]; reached_min: ReachedMin[]; reaches_min_soon: ReachesMinSoon[]; too_late: TooLateOrder[] }
 
 /** One choice in the site's UofM or Category dropdown (supply_options), with how many supplies use it. */
 export interface SupplyOption {
@@ -219,6 +250,9 @@ export interface SupplyOption {
 /** How urgent a supply is (utils/supplyMath.ts assessSupply; 'unknown' = never counted or no daily usage). */
 export type SupplyStatus = 'critical' | 'order_now' | 'on_order' | 'order_soon' | 'ok' | 'unknown'
 
+/** A vendor's wait from ordering to delivery (utils/supplyMath.ts planningLeadTime). */
+export interface LeadTime { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] }
+
 /** Where a supply stands and is heading (server/utils/supplyOutlook.ts). */
 export interface SupplyOutlook {
   id: string
@@ -230,13 +264,19 @@ export interface SupplyOutlook {
   min_qty: number
   max_qty: number
   daily_usage: number | null
+  own_min_max: boolean
+  moq: number | null
+  order_unit: OrderUnit
+  order_unit_size: number | null
   last_count: { qty: number; date: string } | null
   received_since: number
   on_hand: number | null
   on_order: number
   next_arrival: { date: string; qty: number; confirmed: boolean; order_id: string } | null
   overdue_order: { order_id: string; date: string; qty: number; confirmed: boolean } | null
-  lead_time: { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] }
+  /** The order that comes after it runs out, or is late while it does. */
+  too_late_order: { order_id: string; date: string; overdue: boolean } | null
+  lead_time: LeadTime
   below_min_on: string | null
   runs_out_on: string | null
   below_min_no_delivery: string | null
@@ -246,8 +286,6 @@ export interface SupplyOutlook {
   lasts_days: number | null
   /** When on hand + on order comes down to min: the day to order by. */
   order_by: string | null
-  /** A better min when this one is too low for the vendor's lead time. */
-  min_suggested: number | null
   status: SupplyStatus
   unknown_reason: 'no_count' | 'no_usage' | null
 }
@@ -278,6 +316,8 @@ export interface Outlook {
   weeks_per_bar: number
   supplies: SupplyOutlook[]
   open_orders: OpenOrderOutlook[]
+  /** By vendor id. */
+  lead_times: Record<string, LeadTime>
 }
 
 /** A purchase request (migration 040; server/utils/supplyRequests.ts). */

@@ -56,7 +56,7 @@
 
     <p v-if="inUse.length || filters.find.trim()" class="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-gray-700" role="status">
       <span>{{ matching.toLocaleString('en-US') }} of {{ countText(total, 'supply', 'supplies') }}<template v-if="inUse.length">: {{ inUse.join(', ') }}</template></span>
-      <button v-if="inUse.length" type="button" class="link" @click="set({ vendor: '', status: '', category: '', sort: 'runs_out' })">Clear filters</button>
+      <button v-if="inUse.length" type="button" class="link" @click="set({ vendor: '', status: '', category: '', sort: 'runs_out', lowMin: false })">Clear filters</button>
     </p>
   </div>
 </template>
@@ -71,6 +71,8 @@ export interface ListFilters {
   status: string
   /** Setup. */
   category: string
+  /** Setup: only the supplies whose min is too low. */
+  lowMin?: boolean
   /** Stock. */
   sort: 'urgent' | 'runs_out' | 'name'
 }
@@ -110,6 +112,7 @@ const inUse = computed(() => {
   return [
     props.vendors.find((v) => v.id === f.vendor)?.name,
     props.status ? STATUS_WORDS[f.status] : f.category,
+    !props.status && f.lowMin && 'min too low',
     props.status && SORT_WORDS[f.sort]?.toLowerCase(),
   ].filter((w): w is string => !!w)
 })

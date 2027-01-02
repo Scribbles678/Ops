@@ -17,6 +17,11 @@
           <span v-else-if="!viewOnly" class="text-sm text-gray-600">To add a supply, first add or reactivate a vendor.</span>
         </SuppliesListFilters>
 
+        <div v-if="tooLow.size && !filters.lowMin" class="panel mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 !border-orange-300 !bg-orange-50 px-4 py-3">
+          <p class="flex min-w-0 flex-1 basis-60 items-center gap-1 text-sm font-medium text-orange-900">{{ tooLow.size === 1 ? "1 supply has a min that's too low." : `${tooLow.size} supplies have a min that's too low.` }} <UiHelpButton title="Min too low" :how="LOW_HELP" /></p>
+          <button type="button" class="btn-line" @click="filters = { ...filters, find: '', vendor: '', category: '', lowMin: true }">Show them</button>
+        </div>
+
         <div class="panel overflow-hidden">
           <table v-if="matching.length" class="table-std">
             <thead><tr><th class="w-[29%]">Supply</th><th class="w-[13%] !px-1.5">Min</th><th class="w-[13%] !px-1.5">Max</th><th class="w-[13%] !px-1.5">Used a day</th><th class="w-[13%]">Sold by</th><th class="num w-[11%]">Price</th><th v-if="!viewOnly" class="w-[8%]"><span class="sr-only">Change</span></th></tr></thead>
@@ -25,6 +30,13 @@
                 <th scope="row" class="max-md:grow max-md:basis-[calc(100%-4rem)]">
                   <span class="text-[15px] font-medium" :class="s.is_active ? '' : 'text-gray-600'">{{ s.name }}</span>
                   <span class="sub">{{ s.vendor_name }}{{ s.category ? ` · ${s.category}` : '' }}</span>
+                  <span v-if="tooLow.has(s.id)" class="mt-1 block text-[13px] font-medium text-orange-800">
+                    Min is too low. Try {{ qtyText(tooLow.get(s.id)!.min) }} and {{ qtyText(tooLow.get(s.id)!.max) }}.
+                    <span v-if="!viewOnly" class="flex flex-wrap gap-x-4">
+                      <button type="button" class="link" :disabled="advising.has(s.id)" :aria-label="`Use the suggested min and max for ${s.name}`" @click="takeAdvice(s, true)">Use these</button>
+                      <button type="button" class="link" :disabled="advising.has(s.id)" :aria-label="`Keep my min and max for ${s.name}`" @click="takeAdvice(s, false)">Keep mine</button>
+                    </span>
+                  </span>
                   <span v-if="!s.is_active" class="mt-1 flex items-center gap-3">
                     <UiBadge>Inactive</UiBadge>
                     <button v-if="!viewOnly" type="button" class="link" :disabled="reactivating.has(s.id)" :aria-label="`Reactivate ${s.name}`" @click="reactivate(s)">{{ reactivating.has(s.id) ? 'Reactivating…' : 'Reactivate' }}</button>
@@ -62,7 +74,7 @@ import { useSupplyData, type Supply } from '~/composables/useSupplyData'
 import type { ListFilters } from '~/components/supplies/ListFilters.vue'
 import { downloadCsv } from '~/utils/csv'
 import { toLocalISO } from '~/utils/localDate'
-import { estimatedAnnualCost, workingDaysPerYear, DEFAULT_WORK_DAYS } from '~/utils/supplyMath'
+import { estimatedAnnualCost, leadTimeFrom, minTooLowAdvice, workingDaysPerYear, DEFAULT_WORK_DAYS, type SuggestedMinMax } from '~/utils/supplyMath'
 import { countText, errorText, unitPrice } from '~/utils/supplyFormat'
 import { qtyText, soldByText } from '~/utils/supplyStatus'
 
@@ -80,8 +92,8 @@ const loadError = ref('')
 const load = async () => {
   if (state.value === 'error') state.value = 'loading'
   try {
-    // The outlook says which days the site works, for the cost estimate; the list can do without it.
-    await Promise.all([loadVendors(), loadSupplies(), loadOptions(), outlook.value ? null : loadOutlook().catch(() => {})])
+    // The outlook says which days the site works and how long each vendor takes; the list can do without it.
+    await Promise.all([loadVendors(), loadSupplies(), loadOptions(), loadOutlook().catch(() => {})])
     state.value = 'ready'
   } catch (err: any) {
     if (err?.statusCode === 401) return
@@ -103,10 +115,13 @@ const categories = computed(() => {
 const matching = computed(() => {
   const f = filters.value
   const q = f.find.trim().toLowerCase()
-  return supplies.value.filter((s) =>
-    (!f.vendor || s.vendor_id === f.vendor)
+  const found = supplies.value.filter((s) =>
+    (!f.lowMin || tooLow.value.has(s.id))
+    && (!f.vendor || s.vendor_id === f.vendor)
     && (!f.category || s.category === f.category)
     && (!q || [s.name, s.description, s.vendor_part_number, s.sap_part_number].some((t) => t?.toLowerCase().includes(q))))
+  // The furthest under first.
+  return f.lowMin ? found.sort((a, b) => a.min_qty / tooLow.value.get(a.id)!.min - b.min_qty / tooLow.value.get(b.id)!.min) : found
 })
 const PAGE = 25
 const limit = ref(PAGE)
@@ -114,6 +129,39 @@ watch(filters, () => { limit.value = PAGE })
 const rows = computed(() => matching.value.slice(0, limit.value))
 
 const workDays = computed(() => outlook.value?.work_days ?? DEFAULT_WORK_DAYS)
+// ---- Mins too low for the vendor's wait (utils/supplyMath.ts minTooLowAdvice) ------------------------
+const LOW_HELP = [
+  'A min should last until the next count, then until an order placed that day is delivered, with a week to spare. These are more than 10% under that.',
+  'Keep mine: the supply keeps the min and max it has, and none are suggested for it. Edit brings the suggestions back.',
+]
+const tooLow = computed(() => {
+  const out = new Map<string, SuggestedMinMax>()
+  for (const s of supplies.value) {
+    if (!s.is_active || !outlook.value) continue
+    const lead = outlook.value.lead_times[s.vendor_id] ?? leadTimeFrom([], null)
+    const advice = minTooLowAdvice(s, lead.days, workDays.value.length)
+    if (advice) out.set(s.id, advice)
+  }
+  return out
+})
+// The last one dealt with: the whole list again, not "No supplies match".
+watch(() => tooLow.value.size, (n) => { if (!n && filters.value.lowMin) filters.value = { ...filters.value, lowMin: false } })
+const advising = reactive(new Set<string>())
+const takeAdvice = async (s: Supply, use: boolean) => {
+  const { min, max } = tooLow.value.get(s.id)!
+  advising.add(s.id)
+  try {
+    const updated = await $fetch<Supply>(`/api/supplies/${s.id}`, { method: 'PUT', body: use ? { min_qty: min, max_qty: max } : { own_min_max: true } })
+    if (use) for (const f of ['min_qty', 'max_qty'] as const) boxes.undo(boxKey(s.id, f))
+    supplies.value = supplies.value.map((x) => (x.id === s.id ? updated : x))
+    toast.success(use ? `${s.name}: min ${qtyText(s.min_qty)} → ${qtyText(min)}, max ${qtyText(s.max_qty)} → ${qtyText(max)}.` : `${s.name} keeps min ${qtyText(s.min_qty)} and max ${qtyText(s.max_qty)}.`)
+  } catch (err: any) {
+    toast.error(`Couldn't save ${s.name}: ${errorText(err, 'no connection')}`)
+  } finally {
+    advising.delete(s.id)
+  }
+}
+
 const COST_HELP = computed(() => [`Daily usage × ${workingDaysPerYear(workDays.value)} working days × price, for the active supplies the filters show.`, 'It is an estimate. What was really spent is in Reports.'])
 const cost = computed(() => {
   const each = matching.value.filter((s) => s.is_active).map((s) => estimatedAnnualCost(s.daily_usage, s.price, workDays.value))
@@ -204,7 +252,7 @@ const download = () => {
       return [
         s.name, s.description, s.category, yesNo(s.is_active),
         s.vendor_name, s.vendor_part_number, s.sap_part_number, s.uom,
-        s.min_qty, s.max_qty, s.daily_usage, s.order_unit === 'uom' ? s.uom : s.order_unit, s.order_unit === 'uom' ? 1 : s.order_unit_size,
+        s.min_qty, s.max_qty, yesNo(s.own_min_max), s.daily_usage, s.order_unit === 'uom' ? s.uom : s.order_unit, s.order_unit === 'uom' ? 1 : s.order_unit_size,
         s.moq, s.case_pack, s.pallet_cases, s.price,
         yearly == null ? null : Math.round(yearly * 100) / 100,
         v?.lead_time_days, v?.order_method, v?.contact_name, v?.contact_phone, v?.contact_email, v?.website,
@@ -216,9 +264,9 @@ const download = () => {
   downloadCsv(`supplies-${site}-${toLocalISO(new Date())}.csv`, [
     'Supply', 'Description', 'Category', 'Active',
     'Vendor', 'Vendor part #', 'SAP part #', 'UofM',
-    'Min', 'Max', 'Daily usage', 'Sold by', 'UofM per sold-by unit', 'MoQ (in sold-by unit)', 'UofM per case', 'Cases per pallet', 'Price (per UofM)',
+    'Min', 'Max', 'Keep our own min and max', 'Daily usage', 'Sold by', 'UofM per sold-by unit', 'MoQ (in sold-by unit)', 'UofM per case', 'Cases per pallet', 'Price (per UofM)',
     `Est. annual cost (usage × ${workingDaysPerYear(workDays.value)} days × price)`,
-    'Vendor lead time (business days)', 'Vendor how to order', 'Vendor contact', 'Vendor phone', 'Vendor email', 'Vendor website',
+    'Vendor order to delivery (working days)', 'Vendor how to order', 'Vendor contact', 'Vendor phone', 'Vendor email', 'Vendor website',
     'Vendor account #', 'Vendor notes', 'Vendor active',
     'Last updated',
   ], lines)

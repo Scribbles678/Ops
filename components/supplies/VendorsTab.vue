@@ -9,7 +9,7 @@
       </div>
       <div class="panel overflow-hidden">
         <table v-if="vendors.length" class="table-std">
-          <thead><tr><th class="w-[29%]">Vendor</th><th class="w-[15%]">How to order</th><th class="w-[12%]">Lead time</th><th class="w-[26%]">Contact</th><th class="num w-[10%] !pl-1">Supplies</th><th v-if="!viewOnly" class="w-[8%]"><span class="sr-only">Change</span></th></tr></thead>
+          <thead><tr><th class="w-[29%]">Vendor</th><th class="w-[15%]">How to order</th><th class="w-[14%]">Order to delivery</th><th class="w-[24%]">Contact</th><th class="num w-[10%] !pl-1">Supplies</th><th v-if="!viewOnly" class="w-[8%]"><span class="sr-only">Change</span></th></tr></thead>
           <tbody>
             <tr v-for="v in vendors" :key="v.id" :class="v.is_active ? '' : 'bg-gray-50'">
               <th scope="row" class="max-md:grow max-md:basis-[calc(100%-4rem)]">
@@ -25,7 +25,7 @@
                 {{ v.order_method || (v.website ? '' : '—') }}
                 <a v-if="v.website" :href="websiteHref(v.website)" target="_blank" rel="noopener noreferrer" class="link max-md:ml-2 md:!flex" :aria-label="`Open the ${v.name} website in a new tab`">Open website</a>
               </td>
-              <td data-label="Lead time" class="max-md:order-2">{{ v.lead_time_days == null ? '—' : countText(v.lead_time_days, 'working day') }}</td>
+              <td data-label="Order to delivery" class="max-md:order-2">{{ v.lead_time_days == null ? '—' : countText(v.lead_time_days, 'working day') }}</td>
               <td data-label="Contact" class="max-md:order-4 max-md:basis-full">
                 <template v-if="v.contact_name || v.contact_phone || v.contact_email">
                   {{ v.contact_name }}
@@ -49,7 +49,7 @@
 
 <script setup lang="ts">
 import { useSupplyData, type SupplyVendor } from '~/composables/useSupplyData'
-import { countText, errorText, websiteHref } from '~/utils/supplyFormat'
+import { countText, errorText, telHref, websiteHref } from '~/utils/supplyFormat'
 
 const { vendors, loadVendors, loadSupplies, loadOptions } = useSupplyData()
 const toast = useToast()
@@ -74,12 +74,6 @@ onMounted(load)
 defineExpose({ load })
 /** A vendor changed: the supplies show its name too. */
 const refresh = () => Promise.all([load(), loadSupplies().catch(() => {})])
-
-/** The number to dial: the first one in the text, without an extension ("(555) 010-7788 x2"). */
-const telHref = (phone: string) => {
-  const n = phone.match(/\+?\d[\d\s().-]{5,}\d/)?.[0].replace(/[^\d+]/g, '')
-  return n && `tel:${n}`
-}
 
 const editing = ref<{ vendor: SupplyVendor | null } | null>(null)
 const reactivating = reactive(new Set<string>())

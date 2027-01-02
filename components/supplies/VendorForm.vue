@@ -19,9 +19,9 @@
         <input id="vendor-website" v-model="form.website" type="text" inputmode="url" autocapitalize="none" maxlength="500" class="field" />
       </div>
       <div>
-        <label for="vendor-lead" class="field-label">Lead time</label>
+        <label for="vendor-lead" class="field-label">From ordering to delivery</label>
         <div class="flex items-center gap-2"><input id="vendor-lead" v-model="form.lead_time_days" type="number" min="0" max="365" step="1" inputmode="numeric" class="field" aria-describedby="vendor-lead-note" /><span class="shrink-0 text-sm text-gray-700">working days</span></div>
-        <p id="vendor-lead-note" class="mt-1 text-[13px] text-gray-600">Empty uses the slowest of the last 3 deliveries.</p>
+        <p id="vendor-lead-note" class="mt-1 text-[13px] text-gray-600">Count the approvals too. Empty uses the slowest of the last 3 deliveries.</p>
       </div>
       <div>
         <label for="vendor-account" class="field-label">Account number</label>

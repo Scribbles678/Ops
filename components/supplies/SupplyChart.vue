@@ -1,6 +1,8 @@
 <!--
   One supply's on hand, day by day: solid where it comes from counts and deliveries, dashed
-  ahead with what's on order, dotted if the delivery doesn't come, against the min and max.
+  ahead with what's on order, dotted if the delivery doesn't come. Red is the last week of stock;
+  the min is a dashed line, because what's on order counts toward it. The max counts that too, so
+  the shelf never gets there and it isn't drawn.
   Drawn at the real width of its box, so the text is the same size on a phone as on a
   monitor; a label takes the first spot where nothing else is. The arithmetic is done
   upstream (utils/supplyMath.ts via /api/supplies/:id/outlook); this only draws it.
@@ -25,15 +27,14 @@
         @pointerdown="read"
         @pointerleave="(e) => { if (e.pointerType === 'mouse') day = null }"
       >
-        <rect :x="L" :y="y(max)" :width="R - L" :height="Math.max(0, y(min) - y(max))" fill="#EFF6FF" />
+        <rect v-if="week" :x="L" :y="y(week)" :width="R - L" :height="B - y(week)" fill="#FEE2E2" />
         <path :d="ticks.slice(1).map((t) => `M${L} ${y(t)}H${R}`).join('')" stroke="#E5E7EB" />
         <path :d="`M${L} ${B}H${R}`" stroke="#9CA3AF" />
         <g font-size="12" fill="#4B5563">
           <text v-for="t in ticks" :key="t" :x="L - 6" :y="y(t) + 4" text-anchor="end">{{ qtyText(t) }}</text>
           <text v-for="t in mondays" :key="t" :x="x(t)" :y="B + 18" text-anchor="middle">{{ shortDate(t) }}</text>
         </g>
-        <path :d="`M${L} ${y(max)}H${R}`" stroke="#6B7280" />
-        <path :d="`M${L} ${y(min)}H${R}`" stroke="#C2410C" stroke-width="1.5" />
+        <path :d="`M${L} ${y(min)}H${R}`" stroke="#4B5563" stroke-width="1.5" stroke-dasharray="6 4" />
         <path :d="`M${x(today)} ${T}V${B}`" stroke="#374151" />
         <path v-if="orderDay" :d="`M${x(orderDay)} ${T}V${B}`" stroke="#C2410C" stroke-dasharray="2 3" />
 
@@ -56,6 +57,7 @@
     <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-gray-700">
       <li class="flex items-center gap-1.5"><svg aria-hidden="true" width="10" height="10"><circle cx="5" cy="5" r="4.5" fill="#2563EB" /></svg>Weekly count</li>
       <li v-if="aheadLine.length > 1" class="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="4"><path d="M0 2H22" stroke="#2563EB" stroke-width="2.5" stroke-dasharray="5 4" /></svg>What's ahead</li>
+      <li v-if="week" class="flex items-center gap-1.5"><svg aria-hidden="true" width="14" height="10"><rect width="14" height="10" fill="#FEE2E2" stroke="#F87171" /></svg>Less than a week left</li>
       <li v-if="withoutLine.length > 1" class="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="4"><path d="M0 2H22" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="2 4" /></svg>If the delivery doesn't come{{ runsOutNoDelivery ? `: out ${dayLabel(runsOutNoDelivery)}` : '' }}</li>
     </ul>
   </div>
@@ -69,7 +71,8 @@ const props = defineProps<{
   name: string
   today: string
   min: number
-  max: number
+  /** A week of use: below it there's less than a week left. 0 when none is used. */
+  week: number
   onHand: number | null
   /** The level at the start of each day up to today. */
   history: { date: string; level: number }[]
@@ -87,7 +90,8 @@ const props = defineProps<{
 const HELP = [
   'Each dot is a weekly count. Between counts the line is worked out: less the daily usage on each day the site works, plus what was delivered.',
   "The dashed line is what to expect from here, with what's on order arriving on its day. A late delivery isn't on it, because nobody knows when it will come.",
-  'The blue band runs from the min, where you order, to the max.',
+  "The gray dashed line is the min, where you order. It counts what's on order too, so the blue line can be well below it with an order on the way.",
+  'In the red part there is less than a week of use left.',
 ]
 
 // ---- The window: about 40% behind today, 60% ahead ----------------------------------------
@@ -141,7 +145,7 @@ const outDay = computed(() => {
 
 // ---- Round numbers up the side, Mondays along the bottom ------------------------------------------
 const ticks = computed(() => {
-  const top = Math.max(props.max, ...past.value.map((p) => p.level), ...ahead.value.map((p) => p.level), ...counted.value.map((c) => c.qty), 0.1) * 1.05
+  const top = Math.max(props.min, props.week, ...past.value.map((p) => p.level), ...ahead.value.map((p) => p.level), ...counted.value.map((c) => c.qty), 0.1) * 1.05
   const size = 10 ** Math.floor(Math.log10(top))
   const step = [0.25, 0.5, 1, 2, 2.5, 5].map((m) => m * size).find((s) => top / s <= 4) ?? size * 5
   return Array.from({ length: Math.ceil(top / step) + 1 }, (_, i) => Math.round(i * step * 100) / 100)
@@ -189,7 +193,7 @@ const labels = computed(() => {
     const spot = free.find((s) => {
       const a = areaOf(text, size, s)
       return ![past.value, aheadLine.value, withoutLine.value].some((line) => crosses(line, a))
-        && ![props.min, props.max].some((n) => y(n) > a.t && y(n) < a.b)
+        && !(y(props.min) > a.t && y(props.min) < a.b)
         && (a.b < T || !posts.some((p) => p > a.l && p < a.r))
     }) ?? (o.needed ? free[0] ?? spots[0] : null)
     if (!spot) return
@@ -211,8 +215,7 @@ const labels = computed(() => {
     put(text, [-9, -26, -43, -60].flatMap((dy): Spot[] => [[px + 10, B.value + dy, 'start'], [px - 10, B.value + dy, 'end'], [R.value, B.value + dy, 'end']]), { color: '#B91C1C', bold: true, needed: true })
   }
   const along = (n: number): Spot[] => [[R.value - 2, y(n) - 6, 'end'], [R.value - 2, y(n) + 16, 'end'], [L.value + 4, y(n) - 6, 'start'], [L.value + 4, y(n) + 16, 'start']]
-  put(`Max ${qtyText(props.max)}`, along(props.max), { needed: true })
-  put(`Min ${qtyText(props.min)}`, along(props.min), { color: '#9A3412', needed: true })
+  put(`Order at ${qtyText(props.min)}${W.value < 480 ? '' : ", counting what's on order"}`, along(props.min), { needed: true })
   if (props.onHand) put(qtyText(props.onHand), beside(x(props.today), y(props.onHand)), { bold: true })
   for (const a of props.arrivals) {
     const d = addDaysISO(a.date, 1)
@@ -249,7 +252,7 @@ const reading = computed(() => {
 
 const summary = computed(() => [
   `On hand for ${props.name}, ${dayLabel(from.value)} to ${dayLabel(to.value)}.`,
-  props.onHand != null ? `About ${qtyText(props.onHand)} now; min ${qtyText(props.min)}, max ${qtyText(props.max)}.` : '',
+  props.onHand != null ? `About ${qtyText(props.onHand)} now; order at ${qtyText(props.min)}, counting what's on order.` : '',
   props.orderBy ? `Order by ${props.orderBy <= props.today ? 'today' : dayLabel(props.orderBy)}.` : '',
   props.runsOutOn ? (props.onHand === 0 ? 'Out now.' : `Runs out ${dayLabel(props.runsOutOn)}.`) : '',
   arrives.value && props.runsOutNoDelivery ? `Without the delivery it runs out ${dayLabel(props.runsOutNoDelivery)}.` : '',

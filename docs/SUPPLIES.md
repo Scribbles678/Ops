@@ -62,8 +62,8 @@ file disagrees with this one, this one is right.
   floor never to cross and said "Order now" a whole lead time before the count suggested
   anything. Now `assessSupply` and `suggestOrder` share the rule: at or below min, counting
   what's on order. A test walks every level to keep them agreeing. A min too low to last until
-  the vendor delivers says so and suggests a better one (`suggestedMin`: lead time plus the
-  week between counts).
+  the vendor delivers says so and suggests a better one (since Jan 2027 with its max:
+  [how it's worked out](#the-min-and-max-jan-2-2027)).
 - **On hand is worked out one way** (`afterDay` in `utils/supplyMath.ts`): the count sheet, the
   tile, the chart and Reports walk the same days. Two versions could show 0 in the tile over a
   chart at 400.
@@ -87,8 +87,8 @@ file disagrees with this one, this one is right.
   with its name (`server/utils/closedDays.ts`), so name them as people know them.
 - **Between counts**, supplies that come down to min by the estimate are offered on To order
   (`reachedMin`) and added with a press, marked "About".
-- **Reports use the min and usage in force that day** and stop when a supply is switched off,
-  so changing a min can't rewrite last month. Months before the first count show a dash.
+- **Reports use the usage in force that day** and stop when a supply is switched off,
+  so changing it can't rewrite last month. Months before the first count show a dash.
   Orders canceled short and those late now are counted with the vendor's deliveries.
 
 **The records**
@@ -134,7 +134,59 @@ out first** and about when, or "Too late: …" once the date picked is after tha
 order; a delivery on the day itself is in time, `firstOutText`); and On the way says "**moved from**
 Fri, Jan 8" under a date that changed: the **first** date given, however often it moved (`movedFrom`).
 The day it runs out is the outlook's own `runs_out_on`, which counts what is already on the way. For an
-Ariba vendor the lead time to type is the whole wait, approvals included.
+Ariba vendor the days from ordering to delivery to type are the whole wait, approvals included.
+
+## The min and max, Jan 2, 2027
+
+A review of the whole method, with the sums and the mock-ups Michael approved:
+<https://claude.ai/artifact/Gh1a9CszVcDsbZwrZVVBtz> (private to his account). Ordering back up to max
+when a supply reaches min was right; the numbers in it were too low, because nothing said what a min has to
+cover. In the review's test, 102 mock supplies over 60 made-up years, they ran out 195 times in a normal
+year, and about 3 times with everything below.
+
+**His words that decide it.** A month of stock was an arbitrary rule: a minimum order of many months is fine
+when it fits in a bin or on a pallet. **Every supply is critical**: the packaging is validated, so without it
+nothing ships, and there is no tick for the important ones. The coordinator can buy by credit card but "I
+don't want to have to plan on using that contingency", so nothing here tells them to. 43 order lines a week
+is fine. One supply (large corrugate bales) is kept between one and two weeks on the shelf and ordered
+weekly, so a site must be able to keep **its own min and max**, perhaps for others too.
+
+**Suggested min and max** (`suggestedMinMax` in `utils/supplyMath.ts`; a week is the days the site works):
+
+- **Min** = daily usage × (a week until the next count + 1 day to place the order + the vendor's days from
+  ordering to delivery + a week to spare).
+- **Max** = min + two weeks of use, or + the vendor's minimum order when that's bigger.
+- Used **less than once a day**: 2 more in both, because one bad day can take the last one.
+- Example: 380 a day, 8 days to come: 19 days × 380 = **7,220**, and ten days more = **11,020**.
+
+**Nothing changes by itself.** A min more than 10% under the suggested one is "too low" (`isMinTooLow`; the
+10% keeps a small change in usage from asking again):
+
+- **Supplies → Setup** says how many there are; **Show them** lists them, the furthest under first, each with
+  "Min is too low. Try 294 and 434." and **Use these** or **Keep mine**.
+- **Keep mine** is `supplies.own_min_max` (migration 052): no suggestion for that supply until the tick
+  **Keep our own min and max** is taken off in Edit. For a supply kept lower on purpose, remember the max
+  counts what's on order too.
+- **Edit**, in Setup and on a supply's page, shows the suggestion under the max, following the usage and the
+  wait being typed; the ⓘ has the sums (`SuggestedMinMax.vue`). A supply's page says when its min is too low.
+
+**"Lead time" is "From ordering to delivery" on the screens**, because for Ariba it has to include the
+approvals. The suggestion is only as good as that number, so set it for every vendor first.
+
+**Orders**, two things:
+
+- **Runs out before its delivery**, in red on top, only when there is one (`too_late_order` in
+  `supplyOutlook.ts`, `TooLate.vue`): an order already placed is due after the day the supply runs out, or is
+  late while the supply runs out before a new order could come. It names the day, the vendor's contact and
+  phone, and opens the order. A delivery on the run-out day itself is in time.
+- **"2 more reach min by the next count"** in a vendor's card (`reachesMinSoon`): the order is going out
+  anyway, so what would reach its min within days can go with it, up to its max. Only what fits **under** the max is offered
+  (`suggestEarly`). Once added it's a line like any other, marked "Added early" (`supply_order_suggestions.early`),
+  and a new count keeps it while it still fits.
+
+**Reports count "less than a week left", not "below min".** Min counts what's on order, so a supply ordered
+on time is under it on most days, and the old number said nothing. The chart follows: the last week of use is
+red, the min is a dashed line, and the max isn't drawn, because the shelf never gets there.
 
 **The Count tab, Jan 1, 2027** (Michael picked from mock-ups:
 <https://claude.ai/artifact/FD4bHD69TfWca7e9A5vZ5H>, private to his account). It has to be plain that
@@ -225,7 +277,7 @@ proposed and approved by him on Oct 25. Ask him before adding another.
 | Supply | | Vendor | |
 |---|---|---|---|
 | Name | required, unique at the site ignoring case | Name | required, unique at the site |
-| Description | optional | Lead time *(approved)* | business days, whole number 0–365; empty = worked out from the last three deliveries |
+| Description | optional | From ordering to delivery *(approved as lead time)* | working days, approvals included, whole number 0–365; empty = worked out from the last three deliveries |
 | Vendor | required, one of the site's vendors | Contact *(approved)* | name, phone, email |
 | Vendor part # / SAP part # | optional | Website / ordering link *(approved)* | linked; `https://` added if missing |
 | UofM | required — what min, max, MoQ, usage and price count in; a **dropdown of the site's units** (starts as each, box, case, roll, pack, bundle, pallet, carton — edit it in **Settings**, below) | Account number *(approved)* | optional |
@@ -282,7 +334,7 @@ Reactivate; an inactive vendor isn't offered for new supplies.
 
 **Master list download.** **Download** on the Supplies tab saves every supply —
 inactive ones too, whatever the filters show — with all its fields and its vendor's
-details (lead time, how to order, contact, phone, email, website, account #, notes, active) on the same
+details (order to delivery, how to order, contact, phone, email, website, account #, notes, active) on the same
 row, plus the date it last changed: `supplies-<site>-<date>.csv`. Numbers are plain
 (1800, 0.4125) so Excel can calculate with them. Built in the browser from the lists the
 page already has, through `utils/csv.ts` — the same quoting and UTF-8 handling as the
@@ -430,7 +482,7 @@ removed), and **renaming** it renames it on those supplies too (`supplyOptions.t
 50 cases / pallet · sold by the case (4 roll)"); the CSV has Sold by, UofM per sold-by
 unit, MoQ (in sold-by unit), UofM per case and Cases per pallet.
 
-**What the count suggests** (`suggestOrder`, `utils/supplyMath.ts`; Michael's rules):
+**What the count suggests** (`suggestOrder`, `utils/supplyMath.ts`; Michael's rules; what can be added before its min is [above](#the-min-and-max-jan-2-2027)):
 
 - Only a supply **counted at or below its min**, and only if **count + what's already on
   order** (open orders, not received, not closed — overdue ones too) is still at or below
@@ -504,12 +556,12 @@ completion it causes list in order. The per-supply history in the edit window
 
 | Piece | Where |
 |---|---|
-| Migrations | `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
+| Migrations | `052-own-min-max.sql` (`supplies.own_min_max`, `supply_order_suggestions.early`), `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
 | Sites API (Super Admin) | `server/api/sites/` — list, create, rename, delete (only with no teams and no supplies data); names checked by `server/utils/siteName.ts` |
 | Team → site | `PUT /api/teams/:id` with `site_id` (a site id, or `null` to take the team out) |
-| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET the list, this week's due date and which count is this week's; GET `this-week` — its lines, or the empty sheet before the first number; GET `:id` a past one; PUT `due/:due/:supplyId` — saves one supply, starting the week's count if it's the first, and returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
-| Page | `pages/supplies/index.vue`: the five tabs, Settings and Request a purchase in the header. In `components/supplies/`: `OverviewTab` (`MonthGrid`); `CountTab` (`CountLine`, `PastCounts`); `OrdersTab` (`ToOrder`, `OrderList`, `OrderWindow`, `NewOrderWindow`, `ReceiveWindow`, `SellingQty`, `RequestsTab`); `StockTab` (Stock, Setup, Vendors); `ReportsTab` (`LogTab`); `SettingsWindow`, `RequestFormWindow`. Shared data and types: `composables/useSupplyData.ts`; wording `utils/supplyFormat.ts` and `utils/supplyStatus.ts`; calendar entries `utils/supplyCalendarEvents.ts`. `pages/supplies/[id].vue`: one supply (`SupplyChart`). `pages/purchase-requests.vue`: Team Leads (`IncomingCalendar`) |
-| Arithmetic | `utils/supplyMath.ts` — the site's working days, annual cost, the count's due date, expected / on hand, the 10% rule, lead times, the projection, the status rules, usage the counts show, the level history, date labels, packaging (`orderUnitSize`, `orderQtyText`, `packsTotal`) and what To order suggests (`suggestOrder`) |
+| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET the list, this week's due date and which count is this week's; GET `this-week` — its lines, or the empty sheet before the first number; GET `:id` a past one; PUT `due/:due/:supplyId` — saves one supply, starting the week's count if it's the first, and returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order, what has reached or soon reaches min, and orders that come too late; POST `supply_ids` — put those on To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
+| Page | `pages/supplies/index.vue`: the five tabs, Settings and Request a purchase in the header. In `components/supplies/`: `OverviewTab` (`MonthGrid`); `CountTab` (`CountLine`, `PastCounts`); `OrdersTab` (`TooLate`, `ToOrder`, `OrderList`, `OrderWindow`, `NewOrderWindow`, `ReceiveWindow`, `SellingQty`, `RequestsTab`); `StockTab` (Stock, Setup, Vendors); `ReportsTab` (`LogTab`); `SettingsWindow`, `RequestFormWindow`. Shared data and types: `composables/useSupplyData.ts`; wording `utils/supplyFormat.ts` and `utils/supplyStatus.ts`; calendar entries `utils/supplyCalendarEvents.ts`. `pages/supplies/[id].vue`: one supply (`SupplyChart`, `MinMaxWindow`). `pages/purchase-requests.vue`: Team Leads (`IncomingCalendar`) |
+| Arithmetic | `utils/supplyMath.ts` — the site's working days, annual cost, the count's due date, expected / on hand, the 10% rule, lead times, the projection, the status rules, usage the counts show, the level history, date labels, packaging (`orderUnitSize`, `orderQtyText`, `packsTotal`) and what To order suggests (`suggestOrder`, `suggestEarly`), the suggested min and max (`suggestedMinMax`, `minTooLowAdvice`) |
 | Dropdown defaults | `utils/supplyOptions.ts` — the UofM, Category and How to order lists a site starts with, and each list's label and length limit |
 | Settings | `components/settings/SitesSection.vue` (mounted by `TeamsTab.vue`), the Site column in `TeamsTab.vue` |
 | Role | `utils/roles.ts` (`supplies_coordinator`, `canUseSupplies`, `homePath`), `server/utils/authorize.ts` (`requireSupplies`, `getSiteFilter`, `getWriteSiteId`, the team-helper refusal) |
@@ -586,10 +638,10 @@ B's panels"; now the Overview, `components/supplies/OverviewTab.vue`, `GET /api/
 `components/supplies/SupplyChart.vue`, `GET /api/supplies/:id/outlook`): vendor, selling unit and
 part numbers under the name; a notice when the min is too low or the counts disagree with the daily
 usage; five facts (on hand and when it was counted, on order, runs out and when to order by, used a
-day, lead time; min and max too when there's no chart to show them; the description if it has one); **Edit**, for the min, max, daily usage and the vendor's lead time;
+day, from ordering to delivery; min and max too when there's no chart to show them; the description if it has one); **Edit**, for the min, max, daily usage and the vendor's days from ordering to delivery;
 the chart (1 / 2 / 3 months; solid where it comes from counts and
-deliveries, dashed projected, dotted grey without the delivery, min–max band, count dots,
-today, order-by, below-min and run-out markers; hover or tap any day for its number); and
+deliveries, dashed projected, dotted grey without the delivery, the last week of use in red, the min dashed, count dots,
+today, order-by and run-out markers; hover or tap any day for its number); and
 a history table — counts with what was expected and the usage since the count before,
 deliveries against the ETA, orders, ETA moves.
 
@@ -620,10 +672,11 @@ lowest stock first, filter by vendor and status, each name opens the supply.
 
 **Reports tab** (`components/supplies/ReportsTab.vue`, `server/utils/supplyReports.ts`,
 `GET /api/supply-reports?year=`) — the four approved essentials, month by month:
-1. **Ran out / below min** — working days each supply spent at zero or below its min,
+1. **Ran out or nearly** — working days each supply spent at zero, or with less than a week of use
+   on the shelf (the usage in force that day),
    from its estimated level day by day (`levelHistory`: counts, deliveries, planning
    usage), naming the supplies. Supplies without a daily usage count only when a count
-   found them at zero or below min.
+   found them at zero.
 2. **Weekly counts on time** — "4 of 6 on time this year"; each month's counts due, on
    time, late (with how many lines were counted after the due day), not finished and missed.
 3. **Deliveries on time, by vendor** — orders received in full against the confirmed ETA

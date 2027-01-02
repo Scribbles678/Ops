@@ -3,7 +3,7 @@
  * tab and a supply's page all use these. The status itself is decided in
  * utils/supplyMath.ts (assessSupply); this only words it.
  */
-import { BATTERY_BARS, LOW_BARS, batteryBars, dayLabel, daysBetween } from './supplyMath'
+import { BATTERY_BARS, LOW_BARS, batteryBars, dayLabel, daysBetween, runsOutBeforeMin } from './supplyMath'
 import type { Supply, SupplyOutlook, SupplyStatus } from '../composables/useSupplyData'
 
 export const qtyText = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -35,7 +35,7 @@ export type StatusTone = 'good' | 'act' | 'bad' | 'info' | 'none'
 
 /** The status in a word or two, and its tone for UiBadge. */
 export function statusBadge(
-  s: Pick<SupplyOutlook, 'status' | 'order_by' | 'unknown_reason' | 'on_hand' | 'runs_out_on' | 'min_suggested'>
+  s: Pick<SupplyOutlook, 'status' | 'order_by' | 'unknown_reason' | 'on_hand' | 'runs_out_on' | 'min_qty' | 'daily_usage' | 'lead_time'>
 ): { label: string; tone: StatusTone } {
   switch (s.status) {
     case 'critical': return { label: (s.on_hand ?? 0) <= 0 || !s.runs_out_on ? 'Out now' : `Out ${dayLabel(s.runs_out_on)}`, tone: 'bad' }
@@ -44,7 +44,7 @@ export function statusBadge(
     case 'order_soon': {
       const day = dayLabel(s.order_by!).split(',')[0]
       // With a min too low for the vendor, the day to order comes before it reaches min.
-      return { label: s.min_suggested == null ? `Reaches min ${day}` : `Order by ${day}`, tone: 'act' }
+      return { label: runsOutBeforeMin({ min: s.min_qty, dailyUsage: s.daily_usage, leadDays: s.lead_time.days }) ? `Order by ${day}` : `Reaches min ${day}`, tone: 'act' }
     }
     case 'ok': return { label: 'OK', tone: 'good' }
     default: return { label: s.unknown_reason === 'no_count' ? 'Not counted yet' : 'No daily usage', tone: 'none' }

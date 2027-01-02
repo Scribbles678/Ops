@@ -9,7 +9,7 @@
         <span class="font-medium">{{ countText(reached.length, 'more supply has', 'more supplies have') }} come down to min since the last count.</span>
         <button type="button" class="link ml-1" :aria-expanded="showReached" @click="showReached = !showReached">{{ showReached ? 'Hide' : 'Which?' }}</button>
       </p>
-      <button v-if="!viewOnly" type="button" class="btn-line" :disabled="adding" @click="addReached">{{ adding ? 'Adding…' : 'Add to this list' }}</button>
+      <button v-if="!viewOnly" type="button" class="btn-line" :disabled="adding" @click="add(reached)">{{ adding ? 'Adding…' : 'Add to this list' }}</button>
       <ul v-if="showReached" class="basis-full divide-y divide-gray-200 border-t border-gray-200 text-sm">
         <li v-for="r in reached" :key="r.supply_id" class="flex justify-between gap-3 py-2">
           <span class="min-w-0 break-words">{{ r.supply_name }}<span class="block text-[13px] text-gray-600">{{ r.vendor_name }}</span></span>
@@ -43,6 +43,7 @@
             <p v-if="l.vendor_part_number || l.sap_part_number" class="text-[13px] leading-[18px] text-gray-600">{{ [l.vendor_part_number && `Part ${l.vendor_part_number}`, l.sap_part_number && `SAP ${l.sap_part_number}`].filter(Boolean).join(' · ') }}</p>
             <p v-if="l.above_min" class="text-[13px] font-medium text-orange-800">The count is above min now. Still needed?</p>
             <p v-if="l.adjusted_at" class="text-[13px] text-gray-600">Changed by {{ l.adjusted_by_name || 'someone' }}; the count suggested {{ orderQtyText(l.suggested_qty, l) }}</p>
+            <p v-if="l.early" class="text-[13px] text-gray-600">Added early, before it reaches min</p>
           </div>
           <p v-if="viewOnly" class="shrink-0 text-right text-[15px] font-medium text-gray-900">{{ orderQtyText(l.qty, l) }}</p>
           <div v-else class="flex items-start gap-1.5">
@@ -52,6 +53,23 @@
           <button v-if="!viewOnly" type="button" class="link shrink-0 text-sm sm:pt-2" :aria-label="`Take ${l.supply_name} off this list`" @click="setDismissed(l, true)">Take off</button>
         </li>
       </ul>
+      <!-- This vendor is being ordered from anyway: what would need an order of its own within days -->
+      <div v-if="g.soon.length" class="border-t border-gray-200 bg-gray-50 px-4 py-3">
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <p class="min-w-0 flex-1 basis-52 text-sm text-gray-900">
+            <span class="font-medium">{{ countText(g.soon.length, 'more reaches', 'more reach') }} min by the next count.</span>
+            <button type="button" class="link ml-1" :aria-expanded="openSoon === g.vendor_id" :aria-label="`${openSoon === g.vendor_id ? 'Hide' : 'Show'} what else from ${g.vendor_name} reaches min by the next count`" @click="openSoon = openSoon === g.vendor_id ? '' : g.vendor_id">{{ openSoon === g.vendor_id ? 'Hide' : 'Show' }}</button>
+          </p>
+          <button v-if="!viewOnly" type="button" class="btn-line" :disabled="adding" @click="add(g.soon)">{{ adding ? 'Adding…' : g.soon.length === 1 ? 'Add it' : g.soon.length === 2 ? 'Add both' : `Add all ${g.soon.length}` }}</button>
+        </div>
+        <ul v-if="openSoon === g.vendor_id" class="mt-2 divide-y divide-gray-200 border-t border-gray-200 text-sm">
+          <li v-for="r in g.soon" :key="r.supply_id" class="flex flex-wrap items-center justify-between gap-x-3 py-2">
+            <span class="min-w-0 flex-1 basis-44 break-words text-gray-900">{{ r.supply_name }}<span class="block text-[13px] text-gray-600">About {{ onHandText(r) }} {{ r.uom }}<template v-if="r.on_order">, {{ qtyText(r.on_order) }} on order</template> · min {{ qtyText(r.min_qty) }}, by {{ dayLabel(r.reaches_min_on) }}</span></span>
+            <span v-if="viewOnly" class="shrink-0 text-gray-700">{{ unitsText(r) }}</span>
+            <button v-else type="button" class="link shrink-0" :disabled="adding" :aria-label="`Add ${unitsText(r)} of ${r.supply_name}`" @click="add([r])">Add {{ unitsText(r) }}</button>
+          </li>
+        </ul>
+      </div>
       <div v-if="!viewOnly || g.dismissed.length" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3">
         <p class="min-w-0 flex-1 basis-40 text-[13px] text-gray-600">
           <template v-if="g.dismissed.length">Taken off: <template v-for="(d, i) in g.dismissed" :key="d.id">{{ i ? ', ' : '' }}{{ d.supply_name }}<template v-if="!viewOnly"> (<button type="button" class="font-medium text-blue-700 hover:underline" :aria-label="`Put ${d.supply_name} back`" @click="setDismissed(d, false)">put back</button>)</template></template></template>
@@ -86,18 +104,18 @@
 </template>
 
 <script setup lang="ts">
-import type { SupplyOrder, SupplyToOrder, ToOrderList, ReachedMin } from '~/composables/useSupplyData'
-import { orderQtyText, orderUnitName, orderUnitSize } from '~/utils/supplyMath'
+import type { SupplyOrder, SupplyToOrder, ToOrderList, ReachedMin, ReachesMinSoon } from '~/composables/useSupplyData'
+import { dayLabel, orderQtyText, orderUnitName, orderUnitSize } from '~/utils/supplyMath'
 import { countText, errorText, money, newRequestId, websiteHref } from '~/utils/supplyFormat'
 import { firstOutText, onHandText, qtyText } from '~/utils/supplyStatus'
 
-const props = defineProps<{ lines: SupplyToOrder[]; reached: ReachedMin[]; today: string }>()
-/** changed: the list is now this. placed: an order was made from it. stale: someone else changed it. */
-const emit = defineEmits<{ changed: [list: ToOrderList]; placed: [order: SupplyOrder, lines: SupplyToOrder[]]; stale: [] }>()
+const props = defineProps<{ lines: SupplyToOrder[]; reached: ReachedMin[]; soon: ReachesMinSoon[]; today: string }>()
+/** changed: this much of the list is new. placed: an order was made from it. stale: someone else changed it. */
+const emit = defineEmits<{ changed: [list: Partial<ToOrderList>]; placed: [order: SupplyOrder, lines: SupplyToOrder[]]; stale: [] }>()
 const toast = useToast()
 const { viewOnly } = useAuth()
 
-interface Group { vendor_id: string; vendor_name: string; vendor_active: boolean; order_method: string | null; website: string | null; lines: SupplyToOrder[]; dismissed: SupplyToOrder[]; total: number; unpriced: number }
+interface Group { vendor_id: string; vendor_name: string; vendor_active: boolean; order_method: string | null; website: string | null; lines: SupplyToOrder[]; dismissed: SupplyToOrder[]; /** Reaches min by the next count; only offered while there is something to order. */ soon: ReachesMinSoon[]; total: number; unpriced: number }
 /** Ordered on the vendor's website: the link says it all. (The site's own list of ways to order may spell it its way.) */
 const onWebsite = (g: Group) => /^(their |the )?website$/i.test(g.order_method ?? '')
 /** By vendor (the list comes sorted); lines taken off are listed apart. */
@@ -105,7 +123,7 @@ const groups = computed(() => {
   const out = new Map<string, Group>()
   for (const l of props.lines) {
     if (!out.has(l.vendor_id)) {
-      out.set(l.vendor_id, { vendor_id: l.vendor_id, vendor_name: l.vendor_name, vendor_active: l.vendor_active, order_method: l.order_method, website: l.website, lines: [], dismissed: [], total: 0, unpriced: 0 })
+      out.set(l.vendor_id, { vendor_id: l.vendor_id, vendor_name: l.vendor_name, vendor_active: l.vendor_active, order_method: l.order_method, website: l.website, lines: [], dismissed: [], soon: [], total: 0, unpriced: 0 })
     }
     const g = out.get(l.vendor_id)!
     if (l.dismissed_at) { g.dismissed.push(l); continue }
@@ -113,6 +131,7 @@ const groups = computed(() => {
     if (l.price == null) g.unpriced++
     else g.total += l.price * l.qty
   }
+  for (const g of out.values()) if (g.lines.length && g.vendor_active) g.soon = props.soon.filter((r) => r.vendor_id === g.vendor_id)
   return [...out.values()]
 })
 
@@ -122,7 +141,7 @@ const byId = (id: string) => props.lines.find((l) => l.id === id)
 /** Take only this row from the reply: another box's save may have come back in between. */
 const mergeRow = (id: string, rows: SupplyToOrder[]) => {
   const row = rows.find((r) => r.id === id)
-  emit('changed', { lines: props.lines.map((l) => (l.id === id && row ? row : l)), reached_min: props.reached })
+  emit('changed', { lines: props.lines.map((l) => (l.id === id && row ? row : l)) })
 }
 const boxes = useBoxSave<number | null>({
   namespace: 'to-order',
@@ -146,13 +165,19 @@ const setDismissed = async (l: SupplyToOrder, dismissed: boolean) => {
   }
 }
 
-// ---- Reached min between counts ------------------------------------------------------------------
+// ---- Reached min between counts, or about to ------------------------------------------------------------------
 const showReached = ref(false)
 const adding = ref(false)
-const addReached = async () => {
+const openSoon = ref('')
+/** "22 cases", "88 roll" */
+const unitsText = (r: ReachesMinSoon) => {
+  const units = Math.round((r.qty / (orderUnitSize(r) ?? 1)) * 100) / 100
+  return `${qtyText(units)} ${orderUnitName(r, units)}`
+}
+const add = async (rows: { supply_id: string }[]) => {
   adding.value = true
   try {
-    emit('changed', await $fetch<ToOrderList>('/api/supply-order-suggestions', { method: 'POST', body: { supply_ids: props.reached.map((r) => r.supply_id) } }))
+    emit('changed', await $fetch<ToOrderList>('/api/supply-order-suggestions', { method: 'POST', body: { supply_ids: rows.map((r) => r.supply_id) } }))
     showReached.value = false
   } catch (err: any) {
     toast.error(errorText(err, 'They were not added.'))

@@ -23,7 +23,7 @@
               :name="o.name"
               :today="d.today"
               :min="o.min_qty"
-              :max="o.max_qty"
+              :week="(o.daily_usage ?? 0) * d.work_days.length"
               :on-hand="o.on_hand"
               :history="d.history"
               :projection="d.projection"
@@ -68,21 +68,21 @@
         <button v-if="d.events.length > SHORT && !all" type="button" class="btn-line mt-3" @click="all = true">Show more ({{ d.events.length - SHORT }} left)</button>
       </template>
 
-      <SuppliesMinMaxWindow v-if="changing && o" :supply="o" :suggested="changing" @close="changing = null" @saved="changing = null; load()" />
+      <SuppliesMinMaxWindow v-if="changing && o" :supply="o" :suggested="changing" :days-per-week="d!.work_days.length" @close="changing = null" @saved="changing = null; load()" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { Supply, SupplyOutlook } from '~/composables/useSupplyData'
-import { dayLabel, workingDaysBetween } from '~/utils/supplyMath'
+import { dayLabel, minTooLowAdvice, workingDaysBetween } from '~/utils/supplyMath'
 import { statusBadge, onHandText, onOrderText, soldByText, qtyText, lastDeliveriesText } from '~/utils/supplyStatus'
 import { countText, errorText } from '~/utils/supplyFormat'
 
 /**
  * One supply (docs/SUPPLIES.md): where it stands, the chart, the plain facts, and what
  * happened to it. Its min, max, daily usage and its vendor's lead time can be changed here, with a better number
- * offered when the min is too low for the vendor or the counts disagree with the usage.
+ * offered when the min is too low for the vendor's wait or the counts disagree with the usage.
  * Data: GET /api/supplies/:id/outlook.
  */
 interface Detail {
@@ -137,12 +137,14 @@ const subtitle = computed(() => {
 })
 
 // ---- Edit: min, max, daily usage and the vendor's lead time ---------------------------------
+type Changes = { min_qty?: number; max_qty?: number; daily_usage?: number }
 /** The window is open, with these values already typed in. */
-const changing = ref<{ min_qty?: number; daily_usage?: number } | null>(null)
+const changing = ref<Changes | null>(null)
 const advice = computed(() => {
-  const out: { text: string; button: string; values: { min_qty?: number; daily_usage?: number } }[] = []
+  const out: { text: string; button: string; values: Changes }[] = []
   const [s, u] = [o.value, d.value?.usage]
-  if (s?.min_suggested != null) out.push({ text: `Min is too low: it would run out before an order arrives. Try ${qtyText(s.min_suggested)}.`, button: 'Change min', values: { min_qty: s.min_suggested } })
+  const better = s && minTooLowAdvice(s, s.lead_time.days, d.value!.work_days.length)
+  if (better) out.push({ text: `Min is too low. Try ${qtyText(better.min)} and ${qtyText(better.max)}.`, button: 'Change min and max', values: { min_qty: better.min, max_qty: better.max } })
   if (s && u?.seen && u.seen.per_day > 0 && (u.drifts || u.planning == null)) {
     out.push({ text: `The counts show ${qtyText(u.seen.per_day)} used a day${u.planning == null ? '' : `, not ${qtyText(u.planning)}`}.`, button: u.planning == null ? 'Set usage' : 'Change usage', values: { daily_usage: u.seen.per_day } })
   }
@@ -164,7 +166,7 @@ const onHandSums = computed(() => {
 })
 /** Where the lead time comes from, when that isn't simply what someone typed. */
 const leadNote = ({ days, basis, recent }: SupplyOutlook['lead_time']) =>
-  basis === 'assumed' ? 'A guess: no lead time is set' : basis === 'recent' || Math.max(0, ...recent) > days ? lastDeliveriesText(recent, true) : ''
+  basis === 'assumed' ? 'A guess: none is set for the vendor' : basis === 'recent' || Math.max(0, ...recent) > days ? lastDeliveriesText(recent, true) : ''
 interface Fact { name: string; value: string; note?: string; bad?: boolean; how?: string[] }
 /** Only what the chart and the notices above it don't already say. */
 const facts = computed(() => {
@@ -182,7 +184,7 @@ const facts = computed(() => {
       bad: s.status === 'critical',
     },
     { name: 'Used a day', value: s.daily_usage == null ? 'Not set' : qtyText(s.daily_usage) },
-    { name: 'Lead time', value: countText(s.lead_time.days, 'working day'), note: leadNote(s.lead_time) },
+    { name: 'From ordering to delivery', value: countText(s.lead_time.days, 'working day'), note: leadNote(s.lead_time) },
   ]
   if (!charted.value) out.push({ name: 'Min and max', value: `${qtyText(s.min_qty)} and ${qtyText(s.max_qty)}` })
   if (supply.description) out.push({ name: 'About', value: supply.description })

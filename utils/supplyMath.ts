@@ -233,9 +233,13 @@ export const isFarOff = (expected: number | null, counted: number | null, max: n
 export function planningLeadTime(
   recent: { ordered_on: string; received_on: string }[], vendorDays: number | null, days: SiteDays = DEFAULT_SITE_DAYS
 ): { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] } {
-  const last3 = recent.slice(0, 3).map((o) => workingDaysBetween(o.ordered_on, o.received_on, days))
-  if (vendorDays != null) return { days: vendorDays, basis: 'vendor', recent: last3 }
-  if (last3.length) return { days: Math.max(...last3), basis: 'recent', recent: last3 }
+  return leadTimeFrom(recent.slice(0, 3).map((o) => workingDaysBetween(o.ordered_on, o.received_on, days)), vendorDays)
+}
+
+/** The same rule from the last three waits themselves, for a page where the number is being typed. */
+export function leadTimeFrom(recent: number[], vendorDays: number | null): { days: number; basis: 'recent' | 'vendor' | 'assumed'; recent: number[] } {
+  if (vendorDays != null) return { days: vendorDays, basis: 'vendor', recent }
+  if (recent.length) return { days: Math.max(...recent), basis: 'recent', recent }
   return { days: ASSUMED_LEAD_TIME_DAYS, basis: 'assumed', recent: [] }
 }
 
@@ -297,6 +301,20 @@ export function projectSupply(p: {
 }
 
 /**
+ * The day on hand + on order (`position`) comes down to min: today when it already has, null
+ * when it doesn't `within` that many calendar days, today the first.
+ */
+export function reachesMinOn(p: { today: string; position: number; min: number; dailyUsage: number; within: number; days?: SiteDays }): string | null {
+  let left = p.position
+  for (let i = 0; i < p.within; i++) {
+    const date = addDaysISO(p.today, i)
+    if (left <= p.min) return date
+    if (isSupplyWorkingDay(date, p.days)) left = round2(left - p.dailyUsage)
+  }
+  return null
+}
+
+/**
  * How urgent a supply is. Min is the point where you order (Michael, Dec 2026), the same
  * rule as To order (suggestOrder) — so the status list and the Orders tab agree. Until
  * then this treated min as a floor never to cross and said "Order now" a whole lead time
@@ -327,12 +345,7 @@ export function assessSupply(p: {
   const lands = addWorkingDays(p.today, p.leadDays, p.days)
   const outBeforeThen = (day: string | null) => day != null && day < lands
   const position = round2(p.onHand + p.onOrder)
-  let orderBy: string | null = null
-  let left = position
-  for (const { date } of p.projection.days) {
-    if (left <= p.min) { orderBy = date; break }
-    if (isSupplyWorkingDay(date, p.days)) left = round2(left - p.dailyUsage)
-  }
+  let orderBy = reachesMinOn({ today: p.today, position, min: p.min, dailyUsage: p.dailyUsage, within: p.projection.days.length, days: p.days })
   if (p.projection.runsOutOn) {
     const latest = subtractWorkingDays(p.projection.runsOutOn, p.leadDays, p.days)
     if (!orderBy || latest < orderBy) orderBy = latest < p.today ? p.today : latest
@@ -344,15 +357,62 @@ export function assessSupply(p: {
   return { status: 'ok', orderBy }
 }
 
-/**
- * A better min when this one is too low for the vendor: ordering at min, the supply would
- * run out before the order landed. Enough for the lead time plus the week between counts
- * (it can pass min the day after one). null when the min is high enough.
- */
-export function suggestedMin(p: { min: number; dailyUsage: number; leadDays: number; days?: SiteDays }): number | null {
-  if (p.min >= round2(p.dailyUsage * p.leadDays)) return null
-  return Math.ceil(round2(p.dailyUsage * (p.leadDays + (p.days ?? DEFAULT_SITE_DAYS).weekdays.length)))
+/** What the suggested min and max are made of (Michael, Jan 2, 2027). A week is the days the site works. */
+/** Working days to place an order once the count shows it's needed. */
+export const PLACING_DAYS = 1
+/** The cushion on top of the wait, for late deliveries and busy weeks. */
+export const CUSHION_WEEKS = 1
+/** What one order brings at least, on top of the min. */
+export const REFILL_WEEKS = 2
+/** Used less than once a day, one bad day can take the last one: this many more on the shelf. */
+export const SLOW_SPARES = 2
+/** A min is too low when it's this much under the suggested one (10%): a small change in usage asks nothing. */
+export const MIN_SLACK = 0.1
+
+export interface SuggestedMinMax {
+  min: number
+  max: number
+  /** The working days the min has to last: until the next count, to place the order, from ordering to delivery, the cushion. */
+  days: { count: number; place: number; delivery: number; cushion: number; total: number }
+  spares: number
+  /** What the max adds to the min, and whether the vendor's minimum order set it. */
+  refill: number
+  byMinimumOrder: boolean
 }
+
+/**
+ * The min and max to suggest. Min: enough to last from just before a count, through placing the
+ * order and the vendor's whole wait (approvals included), with a cushion. Max: two weeks of use
+ * more, or the vendor's minimum order when that's bigger, so one order always fits.
+ * `minimumOrder` is in what it's counted in (minimumOrderQty). null with no usage to go on.
+ */
+export function suggestedMinMax(p: { dailyUsage: number | null; leadDays: number; minimumOrder: number; daysPerWeek: number }): SuggestedMinMax | null {
+  if (!p.dailyUsage) return null
+  const days = { count: p.daysPerWeek, place: PLACING_DAYS, delivery: p.leadDays, cushion: CUSHION_WEEKS * p.daysPerWeek, total: 0 }
+  days.total = days.count + days.place + days.delivery + days.cushion
+  const spares = p.dailyUsage < 1 ? SLOW_SPARES : 0
+  const min = Math.ceil(round2(p.dailyUsage * days.total)) + spares
+  const weeks = round2(p.dailyUsage * REFILL_WEEKS * p.daysPerWeek)
+  const refill = Math.ceil(Math.max(weeks, p.minimumOrder))
+  return { min, max: min + refill, days, spares, refill, byMinimumOrder: p.minimumOrder > weeks }
+}
+
+/** Is a min too low for what is suggested? */
+export const isMinTooLow = (min: number, suggested: SuggestedMinMax | null): boolean =>
+  !!suggested && min < suggested.min * (1 - MIN_SLACK)
+
+/** What to try when a supply's min is too low: null when it isn't, or the site keeps its own min and max. */
+export const minTooLowAdvice = (
+  s: Pick<Packaging, 'order_unit' | 'order_unit_size'> & { min_qty: number; daily_usage: number | null; moq: number | null; own_min_max: boolean },
+  leadDays: number, daysPerWeek: number
+): SuggestedMinMax | null => {
+  const suggested = s.own_min_max ? null : suggestedMinMax({ dailyUsage: s.daily_usage, leadDays, minimumOrder: minimumOrderQty(s), daysPerWeek })
+  return isMinTooLow(s.min_qty, suggested) ? suggested : null
+}
+
+/** A min so low that an order placed on reaching it lands after the supply has run out. */
+export const runsOutBeforeMin = (p: { min: number; dailyUsage: number | null; leadDays: number }): boolean =>
+  p.min < round2((p.dailyUsage ?? 0) * p.leadDays)
 
 /**
  * How many working days what's on hand lasts, nothing else arriving: 0 when out, null when
@@ -475,6 +535,11 @@ export interface Packaging {
 export const orderUnitSize = (p: Pick<Packaging, 'order_unit' | 'order_unit_size'>): number | null =>
   p.order_unit === 'uom' ? 1 : p.order_unit_size
 
+/** The least the vendor sells, in the UofM: the MoQ, or one selling unit. 0 when the unit's size isn't set. */
+export const minimumOrderQty = (p: Pick<Packaging, 'order_unit' | 'order_unit_size'> & { moq: number | null }): number =>
+  round2((orderUnitSize(p) ?? 0) * minimumUnits(p.moq))
+const minimumUnits = (moq: number | null) => Math.max(1, moq ? Math.ceil(moq - 1e-9) : 0)
+
 /** "cases" / "case", "boxes", "each" — a unit name for a count of them. */
 export const unitPlural = (unit: string, n = 2): string =>
   n === 1 || /^each$/i.test(unit) ? unit : /(s|x|z|ch|sh)$/i.test(unit) ? `${unit}es` : `${unit}s`
@@ -523,8 +588,18 @@ export function suggestOrder(p: Packaging & {
   const size = orderUnitSize(p)
   if (!size) return null
   const fit = Math.floor(Math.max(0, p.max - position) / size + 1e-9)
-  const units = Math.max(fit, 1, p.moq ? Math.ceil(p.moq - 1e-9) : 0)
+  const units = Math.max(fit, minimumUnits(p.moq))
   return { units, qty: round2(units * size), position }
+}
+
+/**
+ * Ordering a supply a few days before it reaches its min, because its vendor is being ordered from
+ * anyway: up to max like any other, but never over it. null when the vendor's least doesn't fit
+ * under max: that one waits for its min.
+ */
+export function suggestEarly(p: Omit<Parameters<typeof suggestOrder>[0], 'min'>): OrderSuggestion | null {
+  const s = suggestOrder({ ...p, min: Infinity })
+  return s && round2(s.position + s.qty) <= p.max ? s : null
 }
 
 /** A count entered as pallets + cases + loose, in the UofM (the count's "count in packs"). */

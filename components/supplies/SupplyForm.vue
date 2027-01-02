@@ -43,6 +43,17 @@
         <label for="supply-max" class="field-label">Max</label>
         <input id="supply-max" v-model="form.max_qty" type="number" min="0" step="any" inputmode="decimal" class="field" />
       </div>
+      <SuppliesSuggestedMinMax
+        v-model:own="form.own_min_max"
+        class="sm:col-span-2"
+        :min="numOrNull(form.min_qty)"
+        :max="numOrNull(form.max_qty)"
+        :daily-usage="numOrNull(form.daily_usage)"
+        :lead-days="leadDays"
+        :minimum-order="minimumOrderQty({ moq: numOrNull(form.moq), order_unit: form.order_unit, order_unit_size: numOrNull(form.order_unit_size) })"
+        :days-per-week="workDays.length"
+        @use="(s) => Object.assign(form, s)"
+      />
       <div>
         <label for="supply-price" class="field-label">Price per {{ form.uom || 'unit' }} <span class="font-normal text-gray-600">(optional)</span></label>
         <div class="flex items-center gap-2"><span class="text-gray-700">$</span><input id="supply-price" v-model="form.price" type="number" min="0" step="any" inputmode="decimal" class="field" /></div>
@@ -136,7 +147,7 @@
 <script setup lang="ts">
 import { useSupplyData, type Supply, type SupplyChange } from '~/composables/useSupplyData'
 import type { SupplyOptionKind } from '~/utils/supplyOptions'
-import { estimatedAnnualCost, unitPlural, DEFAULT_WORK_DAYS } from '~/utils/supplyMath'
+import { estimatedAnnualCost, leadTimeFrom, minimumOrderQty, unitPlural, DEFAULT_WORK_DAYS } from '~/utils/supplyMath'
 import { errorText, money, numOrNull, unitPrice } from '~/utils/supplyFormat'
 import { qtyText } from '~/utils/supplyStatus'
 
@@ -161,7 +172,7 @@ const form = reactive({
   category: spelled('category', s?.category ?? ''), uom: spelled('uom', s?.uom ?? ''),
   min_qty: num(s?.min_qty), max_qty: num(s?.max_qty), daily_usage: num(s?.daily_usage), price: num(s?.price),
   case_pack: num(s?.case_pack), pallet_cases: num(s?.pallet_cases), moq: num(s?.moq),
-  order_unit: s?.order_unit ?? 'uom', order_unit_size: num(s?.order_unit_size),
+  order_unit: s?.order_unit ?? 'uom', order_unit_size: num(s?.order_unit_size), own_min_max: s?.own_min_max ?? false,
 })
 /** What the form says, as the server takes it. It checks the ranges and says why. */
 const fields = (): Record<string, unknown> => ({
@@ -170,6 +181,7 @@ const fields = (): Record<string, unknown> => ({
   min_qty: numOrNull(form.min_qty), max_qty: numOrNull(form.max_qty), daily_usage: numOrNull(form.daily_usage), price: numOrNull(form.price),
   case_pack: numOrNull(form.case_pack), pallet_cases: numOrNull(form.pallet_cases), moq: numOrNull(form.moq),
   order_unit: form.order_unit, order_unit_size: form.order_unit === 'uom' ? null : numOrNull(form.order_unit_size),
+  own_min_max: form.own_min_max,
 })
 const opened = fields()
 
@@ -178,7 +190,10 @@ const withCurrent = (names: string[], current: string) => (current && !names.inc
 const vendorChoices = computed(() => vendors.value.filter((v) => v.is_active || v.id === form.vendor_id))
 const uomChoices = computed(() => withCurrent(listNames('uom'), form.uom))
 const categoryChoices = computed(() => withCurrent(listNames('category'), form.category))
-const yearly = computed(() => estimatedAnnualCost(numOrNull(form.daily_usage), numOrNull(form.price), outlook.value?.work_days ?? DEFAULT_WORK_DAYS))
+const yearly = computed(() => estimatedAnnualCost(numOrNull(form.daily_usage), numOrNull(form.price), workDays.value))
+const workDays = computed(() => outlook.value?.work_days ?? DEFAULT_WORK_DAYS)
+/** From ordering to delivery with the vendor picked. */
+const leadDays = computed(() => (outlook.value?.lead_times[form.vendor_id] ?? leadTimeFrom([], vendors.value.find((v) => v.id === form.vendor_id)?.lead_time_days ?? null)).days)
 
 // ---- Packaging (migration 042) ----------------------------------------------------------
 const palletSize = computed(() => Number(form.case_pack) * Number(form.pallet_cases) || null)

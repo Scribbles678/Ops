@@ -187,6 +187,8 @@ const receiveKeepsWhatWasTyped = async () => {
 
 /** Press and hold as long as a finger does: something that moves in between loses the press. */
 const press = async (page, button) => {
+  // The mouse only reaches what is on the screen.
+  await button.scrollIntoViewIfNeeded()
   const b = await button.boundingBox()
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
   await page.mouse.down()
@@ -859,15 +861,15 @@ const changeSite = async () => {
 
 // First, while the mock site is as it was made: the others change it.
 await overviewOpensTheWork().catch((e) => say('overviewOpensTheWork', false, e.message.split('\n')[0]))
-/** Edit on a supply's page: the lead time is its vendor's, so the vendor's other supplies get it too. */
+/** Edit on a supply's page: the days from ordering to delivery are its vendor's, so the vendor's other supplies get it too. */
 const leadTimeFromASupply = async () => {
   const { page } = await signIn()
   const { supplies } = await (await page.request.get(`${BASE}/api/supply-outlook`)).json()
   const [one, other] = supplies.filter((s) => s.vendor_name.startsWith('OfficeLine'))
-  const arrives = (text) => page.locator('dl div', { hasText: 'Lead time' }).getByText(text)
+  const arrives = (text) => page.locator('dl div', { hasText: 'From ordering to delivery' }).getByText(text)
   await page.goto(`${BASE}/supplies/${one.id}`, { waitUntil: 'networkidle', timeout: 60000 })
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await page.getByLabel('Lead time', { exact: true }).fill('13')
+  await page.getByLabel('From ordering to delivery', { exact: true }).fill('13')
   await page.getByLabel('Max', { exact: true }).fill('0')
   await page.getByRole('button', { name: 'Save' }).click()
   say('supply: a max below the min is refused, and the lead time with it', await seen(page.getByRole('alert')) && (await (await page.request.get(`${BASE}/api/supply-vendors`)).json()).find((v) => v.id === one.vendor_id).lead_time_days !== 13)
@@ -878,7 +880,52 @@ const leadTimeFromASupply = async () => {
   say("supply: and it's the same for the vendor's other supplies", await seen(arrives('13 working days')))
 }
 
-const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, uploadTheErrorLog, noteStaysWithThePerson]
+/** Setup: a min too low for its vendor's wait, and the two ways to settle it. */
+const minsThatAreTooLow = async () => {
+  const { page } = await signIn()
+  await page.goto(`${BASE}/supplies?tab=supplies&view=setup`, { waitUntil: 'networkidle', timeout: 60000 })
+  const strip = page.getByText(/^\d+ supplies have a min that's too low/)
+  const said = Number(/^\d+/.exec(await strip.innerText())[0])
+  await page.getByRole('button', { name: 'Show them' }).click()
+  const row = (name) => page.locator('table tbody tr', { has: page.getByText(name, { exact: true }) })
+  const name = async () => (await page.locator('table tbody tr').first().locator('th span').first().innerText()).trim()
+  const first = await name()
+  const [min, max] = /Try ([\d,]+) and ([\d,]+)\./.exec(await row(first).innerText()).slice(1).map((n) => Number(n.replaceAll(',', '')))
+  await row(first).getByRole('button', { name: /^Use the suggested/ }).click()
+  await row(first).waitFor({ state: 'detached', timeout: 8000 })
+  const second = await name()
+  await row(second).getByRole('button', { name: /^Keep my/ }).click()
+  await row(second).waitFor({ state: 'detached', timeout: 8000 })
+  const all = await (await page.request.get(`${BASE}/api/supplies`)).json()
+  const [a, b] = [first, second].map((n) => all.find((s) => s.name === n))
+  say('setup: Use these saves the min and max it showed', a.min_qty === min && a.max_qty === max && !a.own_min_max, `${first}: ${a.min_qty} and ${a.max_qty}`)
+  say('setup: Keep mine changes no number', b.own_min_max)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  say('setup: and both are off the list', await seen(page.getByText(new RegExp(`^${said - 2} supplies have a min`))))
+  // The suggestion follows what is typed.
+  await page.goto(`${BASE}/supplies/${a.id}`, { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Used a working day').fill('10')
+  await page.getByLabel('From ordering to delivery', { exact: true }).fill('9')
+  say('supply: the suggestion follows the usage and the wait typed', await seen(page.getByRole('dialog').getByText(/^Suggested: 200 and /)))
+}
+
+/** To order: what reaches its min within days goes on the order that is being placed anyway. */
+const addedEarly = async () => {
+  const { page } = await signIn()
+  await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
+  const show = page.getByRole('button', { name: /^Show what else from/ }).first()
+  if (!(await show.count())) return say('order: something reaches its min soon (skipped: nothing does in the mock site today)', true)
+  const from = /from (.*) reaches/.exec(await show.getAttribute('aria-label'))[1]
+  const card = page.locator(`section[aria-label="To order from ${from}"]`)
+  await show.click()
+  const one = card.getByRole('button', { name: /^Add .* of / }).first()
+  const name = / of (.*)$/.exec(await one.getAttribute('aria-label'))[1]
+  await one.click()
+  say('order: added early, it is a line like the others and says so', await seen(card.locator('li', { hasText: name }).getByText('Added early, before it reaches min')))
+}
+
+const flows = [newSchedulePage, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, minsThatAreTooLow, addedEarly, uploadTheErrorLog, noteStaysWithThePerson]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

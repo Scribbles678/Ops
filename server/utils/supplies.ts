@@ -158,6 +158,8 @@ export interface SupplyFields {
   /** How many of the UofM are in one selling unit; needed unless 'uom'. */
   order_unit_size: number | null
   price: number | null
+  /** The site keeps its own min and max: none are suggested (migration 052). */
+  own_min_max: boolean
   is_active: boolean
 }
 
@@ -188,6 +190,7 @@ export function readSupplyFields(raw: unknown, create: boolean): Partial<SupplyF
     order_unit: (b) => text(b, 'order_unit', 'what the vendor sells it by', 30, true),
     order_unit_size: (b) => num(b, 'order_unit_size', 'the size of the selling unit', POSITIVE_QTY),
     price: (b) => num(b, 'price', 'the price', { min: 0, max: MAX_PRICE, decimals: 4 }),
+    own_min_max: (b) => bool(b, 'own_min_max'),
     is_active: (b) => bool(b, 'is_active'),
   }, ['vendor_id', 'name', 'uom', 'min_qty', 'max_qty'])
 }
@@ -233,7 +236,7 @@ export async function listSupplies(db: Queryable, siteId: string, id?: string) {
             s.min_qty::float8 AS min_qty, s.max_qty::float8 AS max_qty, s.daily_usage::float8 AS daily_usage,
             s.moq::float8 AS moq, s.case_pack::float8 AS case_pack, s.pallet_cases, s.order_unit,
             s.order_unit_size::float8 AS order_unit_size, s.price::float8 AS price,
-            s.is_active, s.created_at, s.updated_at
+            s.own_min_max, s.is_active, s.created_at, s.updated_at
      FROM supplies s JOIN supply_vendors v ON v.id = s.vendor_id
      WHERE s.site_id = $1 AND ($2::uuid IS NULL OR s.id = $2::uuid)
      ORDER BY s.is_active DESC, lower(s.name)`,

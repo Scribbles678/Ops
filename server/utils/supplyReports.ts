@@ -2,12 +2,13 @@
  * Supplies → Reports (docs/SUPPLIES.md phase 5): the four essentials Michael approved,
  * month by month for a year, from the section's own records.
  *
- *   1. Ran out / below min — from each supply's estimated level day by day
+ *   1. Ran out / less than a week left — from each supply's estimated level day by day
  *      (utils/supplyMath.ts levelHistory: counts, deliveries, planning usage): working days
- *      at zero and below min, and which supplies — by the min and usage in force that day
- *      (supply_changes), while the supply was active, so changing a min today can't
- *      rewrite last month. Supplies with no daily usage can't be
- *      estimated between counts, so for them only a count that found zero or below min counts.
+ *      at zero and with under a week of use on the shelf, and which supplies — by the usage in
+ *      force that day (supply_changes), while the supply was active, so changing it today can't
+ *      rewrite last month. Not "below min": min counts what's on order, so a supply that is
+ *      ordered on time sits under it most days. Supplies with no daily usage can't be estimated
+ *      between counts, so for them only a count that found zero counts.
  *   2. Weekly counts on time — each count due in the month: on time, late (and how many
  *      lines were counted after the due day), in progress, or missed (no count that week).
  *   3. Deliveries on time, by vendor — orders received in full that month against their
@@ -51,9 +52,9 @@ export async function supplyReports(db: Queryable, siteId: string, today: string
   const months = Array.from({ length: lastMonth }, (_, i) => ({ key: `${year}-${String(i + 1).padStart(2, '0')}`, label: MONTHS[i]! }))
   const monthOf = (d: string) => d.slice(0, 7)
 
-  // ---- 1. Ran out / below min ---------------------------------------------------------
+  // ---- 1. Ran out / less than a week left ---------------------------------------------------------
   const supplies = (await db.query(
-    `SELECT s.id, s.name, s.min_qty::float8 AS min_qty, s.daily_usage::float8 AS daily_usage, s.is_active
+    `SELECT s.id, s.name, s.daily_usage::float8 AS daily_usage, s.is_active
      FROM supplies s WHERE s.site_id = $1`, [siteId]
   )).rows
   const countsOf = groupBy<StockCount & { supply_id: string }>((await db.query(
@@ -70,7 +71,7 @@ export async function supplyReports(db: Queryable, siteId: string, today: string
   )).rows, (r) => r.supply_id)
   const changesOf = groupBy<{ supply_id: string; field: string; date: string; from: string | null; to: string | null }>((await db.query(
     `SELECT supply_id, field, (changed_at AT TIME ZONE $2)::date::text AS date, old_value AS from, new_value AS to
-     FROM supply_changes WHERE site_id = $1 AND field IN ('min_qty', 'daily_usage', 'is_active') ORDER BY changed_at`,
+     FROM supply_changes WHERE site_id = $1 AND field IN ('daily_usage', 'is_active') ORDER BY changed_at`,
     [siteId, timeZone]
   )).rows, (r) => `${r.supply_id} ${r.field}`)
   const numberOn = (id: string, field: string, now: number | null) =>
@@ -78,12 +79,11 @@ export async function supplyReports(db: Queryable, siteId: string, today: string
   const activeOn = (id: string, now: boolean) =>
     valueOn((changesOf.get(`${id} is_active`) ?? []).map((c) => ({ date: c.date, from: c.from === 'true', to: c.to === 'true' })), now)
 
-  const stock = months.map((m) => ({ month: m.key, label: m.label, ran_out: [] as { name: string; days: number }[], below_min: [] as { name: string; days: number }[] }))
+  const stock = months.map((m) => ({ month: m.key, label: m.label, ran_out: [] as { name: string; days: number }[], nearly_out: [] as { name: string; days: number }[] }))
   const stockRow = new Map(stock.map((r) => [r.month, r]))
   for (const s of supplies) {
     const counts = countsOf.get(s.id)
     if (!counts) continue
-    const minOn = numberOn(s.id, 'min_qty', s.min_qty)
     const usageOn = numberOn(s.id, 'daily_usage', s.daily_usage)
     const isActive = activeOn(s.id, s.is_active)
     if (s.daily_usage != null) {
@@ -94,22 +94,21 @@ export async function supplyReports(db: Queryable, siteId: string, today: string
         const row = stockRow.get(month)
         if (!row) continue
         const zero = inMonth.filter((l) => l.level <= 0).length
-        const below = inMonth.filter((l) => l.level < (minOn(l.date) ?? 0)).length
+        const low = inMonth.filter((l) => l.level < (usageOn(l.date) ?? 0) * days.weekdays.length).length
         if (zero) row.ran_out.push({ name: s.name, days: zero })
-        if (below) row.below_min.push({ name: s.name, days: below })
+        if (low) row.nearly_out.push({ name: s.name, days: low })
       }
     } else {
       for (const c of counts.filter((x) => x.date >= yearStart)) {
         const row = stockRow.get(monthOf(c.date))
         if (!row) continue
         if (c.qty <= 0 && !row.ran_out.some((x) => x.name === s.name)) row.ran_out.push({ name: s.name, days: 0 })
-        if (c.qty < (minOn(c.date) ?? 0) && !row.below_min.some((x) => x.name === s.name)) row.below_min.push({ name: s.name, days: 0 })
       }
     }
   }
   for (const row of stock) {
     row.ran_out.sort((a, b) => b.days - a.days)
-    row.below_min.sort((a, b) => b.days - a.days)
+    row.nearly_out.sort((a, b) => b.days - a.days)
   }
 
   // ---- 2. Weekly counts on time ---------------------------------------------------------

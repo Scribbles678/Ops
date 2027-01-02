@@ -14,6 +14,12 @@ export const numOrNull = (v: unknown): number | null => (v === '' || v === null 
 
 export const websiteHref = (w: string): string => (/^https?:\/\//i.test(w) ? w : `https://${w}`)
 
+/** The number to dial: the first one in the text, without an extension ("(555) 010-7788 x2"). */
+export const telHref = (phone: string) => {
+  const n = phone.match(/\+?\d[\d\s().-]{5,}\d/)?.[0].replace(/[^\d+]/g, '')
+  return n && `tel:${n}`
+}
+
 /** "1 supply", "3 supplies". */
 export const countText = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 

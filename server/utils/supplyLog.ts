@@ -82,6 +82,7 @@ const SUPPLY_FIELDS: Record<string, [string, Formatter]> = {
   order_unit: ['sold by', (v) => (v == null || v === 'uom' ? 'the UofM' : `the ${v}`)],
   order_unit_size: ['UofM per selling unit', qtyText],
   price: ['price', moneyText],
+  own_min_max: ['keep our own min and max', (v) => (v ? 'yes' : 'no')],
 }
 
 export const supplyAddedText = (s: { name: string; vendor_name: string; uom: string; min_qty: number; max_qty: number; price: number | null }) =>

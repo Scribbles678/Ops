@@ -13,8 +13,8 @@
 import { listOrders, vendorLeadTimes, type LeadTime } from './supplyOrders'
 import { countSchedule } from './supplyCounts'
 import {
-  expectedOnHand, inCount, projectSupply, assessSupply, suggestedMin, planningLeadTime, addWorkingDays, addDaysISO, daysBetween,
-  workingDaysBetween, lastsDays, PROJECTION_DAYS, STATUS_RANK, type Arrival, type Projection, type SiteDays, type StockCount, type StockReceipt,
+  expectedOnHand, inCount, projectSupply, assessSupply, planningLeadTime, addWorkingDays, addDaysISO, daysBetween,
+  workingDaysBetween, lastsDays, PROJECTION_DAYS, STATUS_RANK, type Arrival, type Projection, type OrderUnit, type SiteDays, type StockCount, type StockReceipt,
 } from '../../utils/supplyMath'
 
 interface Queryable {
@@ -51,6 +51,11 @@ export interface SupplyOutlook {
   min_qty: number
   max_qty: number
   daily_usage: number | null
+  /** The site keeps its own min and max for it: none are suggested (migration 052). */
+  own_min_max: boolean
+  moq: number | null
+  order_unit: OrderUnit
+  order_unit_size: number | null
   last_count: { qty: number; date: string } | null
   received_since: number
   /** Estimated; null when it has never been counted. */
@@ -59,6 +64,11 @@ export interface SupplyOutlook {
   on_order: number
   next_arrival: { date: string; qty: number; confirmed: boolean; order_id: string } | null
   overdue_order: { order_id: string; date: string; qty: number; confirmed: boolean } | null
+  /**
+   * The order that comes too late: it runs out before the day it's due, or the order is late and it
+   * runs out before a new one could arrive. null when what's on order is in time, or nothing is.
+   */
+  too_late_order: { order_id: string; date: string; overdue: boolean } | null
   lead_time: LeadTime
   below_min_on: string | null
   runs_out_on: string | null
@@ -70,8 +80,6 @@ export interface SupplyOutlook {
   lasts_days: number | null
   /** The day to order by: when on hand + on order comes down to min (utils/supplyMath.ts assessSupply). */
   order_by: string | null
-  /** A better min when this one is too low for the vendor's lead time; null when it's fine. */
-  min_suggested: number | null
   status: SupplyStatus
   /** Why the status is unknown: never counted, or no daily usage to project with. */
   unknown_reason: 'no_count' | 'no_usage' | null
@@ -116,6 +124,7 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
 
   const supplies = (await db.query(
     `SELECT s.id, s.name, s.vendor_id, v.name AS vendor_name, s.uom, s.category,
+            s.own_min_max, s.moq::float8 AS moq, s.order_unit, s.order_unit_size::float8 AS order_unit_size,
             s.min_qty::float8 AS min_qty, s.max_qty::float8 AS max_qty, s.daily_usage::float8 AS daily_usage
      FROM supplies s JOIN supply_vendors v ON v.id = s.vendor_id
      WHERE s.site_id = $1 AND s.is_active AND ($2::uuid IS NULL OR s.id = $2::uuid)
@@ -157,13 +166,14 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
     const base = {
       id: s.id, name: s.name, vendor_id: s.vendor_id, vendor_name: s.vendor_name, uom: s.uom, category: s.category,
       min_qty: s.min_qty, max_qty: s.max_qty, daily_usage: s.daily_usage,
+      own_min_max: s.own_min_max, moq: s.moq, order_unit: s.order_unit, order_unit_size: s.order_unit_size,
       last_count: last && { qty: last.qty, date: last.date }, received_since: Math.round(receivedSince * 100) / 100,
       on_order: Math.round(mine.reduce((t, x) => t + x.qty, 0) * 100) / 100,
       next_arrival: arrivals[0] ? { date: arrivals[0].date, qty: arrivals[0].qty, confirmed: arrivals[0].confirmed, order_id: arrivals[0].order_id } : null,
       overdue_order: overdue ? { order_id: overdue.o.id, date: overdue.o.eta!, qty: overdue.qty, confirmed: overdue.o.eta_kind === 'confirmed' } : null,
       lead_time: lead,
     }
-    const blank = { below_min_on: null, runs_out_on: null, below_min_no_delivery: null, runs_out_no_delivery: null, runs_out_working_days: null, lasts_days: null, order_by: null, min_suggested: null }
+    const blank = { below_min_on: null, runs_out_on: null, below_min_no_delivery: null, runs_out_no_delivery: null, runs_out_working_days: null, lasts_days: null, order_by: null, too_late_order: null }
     if (!last) return { ...base, ...blank, on_hand: null, status: 'unknown', unknown_reason: 'no_count' }
     if (s.daily_usage == null) {
       return { ...base, ...blank, on_hand: Math.round((last.qty + receivedSince) * 100) / 100, status: 'unknown', unknown_reason: 'no_usage' }
@@ -174,6 +184,9 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
     const projection = projectSupply({ today, onHand, dailyUsage: s.daily_usage, min: s.min_qty, arrivals, horizon, days })
     projections.set(s.id, projection)
     const a = assessSupply({ today, projection, onHand, onOrder: base.on_order, min: s.min_qty, dailyUsage: s.daily_usage, leadDays: lead.days, days })
+    // A delivery on the run-out day itself is in time.
+    const out = projection.runsOutOn
+    const after = out ? arrivals.find((x) => x.date > out) : undefined
     return {
       ...base,
       on_hand: onHand,
@@ -184,7 +197,8 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
       runs_out_working_days: projection.runsOutOn ? workingDaysBetween(today, addDaysISO(projection.runsOutOn, 1), days) : null,
       lasts_days: lastsDays(onHand, s.daily_usage),
       order_by: a.orderBy,
-      min_suggested: suggestedMin({ min: s.min_qty, dailyUsage: s.daily_usage, leadDays: lead.days, days }),
+      too_late_order: after ? { order_id: after.order_id, date: after.date, overdue: false }
+        : overdue && out && a.status === 'critical' ? { order_id: overdue.o.id, date: overdue.o.eta!, overdue: true } : null,
       status: a.status,
       unknown_reason: null,
     }
@@ -203,6 +217,8 @@ export async function buildOutlook(db: Queryable, siteId: string, today: string,
     weeks_per_bar: weeksPerBar,
     supplies: out,
     open_orders: openOrders,
+    /** Every vendor's planning lead time, for the min and max suggested in Setup. */
+    lead_times: Object.fromEntries(leads) as Record<string, LeadTime>,
     projections,
   }
 }

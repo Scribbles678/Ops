@@ -7,15 +7,17 @@
  * it back), then place the vendor's order — which becomes an ordinary order
  * (supplyOrders.ts createOrder) and clears the vendor's suggestions. One row per supply:
  * the latest count's. Between counts a supply can come down to its min by the estimate:
- * those are offered (reachedMin) and added by a press, marked estimated. Everything goes
- * into the Supplies change log.
+ * those are offered (reachedMin) and added by a press, marked estimated. So are the supplies of a
+ * vendor being ordered from anyway that reach min by the next count (reachesMinSoon), marked
+ * early. Everything goes into the Supplies change log.
  */
 import type { AuthUser } from './authorize'
 import { readNumberField, readTextField, badRequest, MAX_QTY, UUID } from './supplies'
 import { logSupplyActivity, qtyText } from './supplyLog'
 import { createOrder, orderOfRequest } from './supplyOrders'
 import { buildOutlook } from './supplyOutlook'
-import { suggestOrder, orderQtyText, inCount, type Packaging } from '../../utils/supplyMath'
+import { countSchedule } from './supplyCounts'
+import { suggestOrder, suggestEarly, reachesMinOn, nextWeekdayAfter, daysBetween, orderQtyText, inCount, type Packaging } from '../../utils/supplyMath'
 
 interface Queryable {
   query(sql: string, params?: unknown[]): Promise<{ rows: any[]; rowCount?: number | null }>
@@ -73,6 +75,7 @@ const basisText = (counted: number, s: SupplyRow, onOrder: number) =>
  * - A newer count replaces a suggestion left from an earlier one, whatever was done to it.
  * - One added from the estimate since the count stays when an old number is only corrected
  *   (`fresh` false); a first count or a recount decides again.
+ * - One added early (still above its min) stays early as long as it fits under max.
  *
  * What has arrived since the supply was counted counts as here: until Dec 2026 fixing a
  * typo after the delivery had come suggested the whole order again.
@@ -86,15 +89,18 @@ export async function suggestFromCount(
   )).rows[0] as SupplyRow | undefined
   if (!s) return null
   const row = (await db.query(
-    `SELECT id, count_id, qty::float8 AS qty, suggested_qty::float8 AS suggested_qty, adjusted_at, dismissed_at, estimated
+    `SELECT id, count_id, qty::float8 AS qty, suggested_qty::float8 AS suggested_qty, adjusted_at, dismissed_at, estimated, early
      FROM supply_order_suggestions WHERE site_id = $1 AND supply_id = $2 FOR UPDATE`,
     [siteId, supplyId]
   )).rows[0]
   if (row?.estimated && !fresh) return row.dismissed_at ? null : row.qty
   const arrived = counted == null ? 0 : await arrivedSince(db, siteId, countId, supplyId)
   const onOrder = Math.round(((await onOrderBySupply(db, siteId, [supplyId])).get(supplyId) ?? 0) * 100 + arrived * 100) / 100
-  const sug = counted == null || !s.is_active ? null
+  const needed = counted == null || !s.is_active ? null
     : suggestOrder({ ...s, counted, onOrder, min: s.min_qty, max: s.max_qty, moq: s.moq })
+  const early = !needed && counted != null && s.is_active && row?.early && !row.dismissed_at
+    ? suggestEarly({ ...s, counted, onOrder, max: s.max_qty, moq: s.moq }) : null
+  const sug = needed ?? early
   const log = (action: 'add' | 'edit' | 'delete', summary: string) =>
     logSupplyActivity(db, { siteId, actor: user, area: 'order', action, entityId: supplyId, summary })
   const why = counted == null ? 'its count was cleared'
@@ -110,8 +116,8 @@ export async function suggestFromCount(
     }
     if (row.adjusted_at) {
       await db.query(
-        `UPDATE supply_order_suggestions SET counted_qty = $2, on_order_qty = $3, suggested_qty = COALESCE($4, suggested_qty), updated_at = now() WHERE id = $1`,
-        [row.id, counted, onOrder, sug?.qty ?? null]
+        `UPDATE supply_order_suggestions SET counted_qty = $2, on_order_qty = $3, suggested_qty = COALESCE($4, suggested_qty), early = $5, updated_at = now() WHERE id = $1`,
+        [row.id, counted, onOrder, sug?.qty ?? null, !!early]
       )
       return row.qty
     }
@@ -121,8 +127,8 @@ export async function suggestFromCount(
       return null
     }
     await db.query(
-      `UPDATE supply_order_suggestions SET counted_qty = $2, on_order_qty = $3, suggested_qty = $4, qty = $4, updated_at = now() WHERE id = $1`,
-      [row.id, counted, onOrder, sug.qty]
+      `UPDATE supply_order_suggestions SET counted_qty = $2, on_order_qty = $3, suggested_qty = $4, qty = $4, early = $5, updated_at = now() WHERE id = $1`,
+      [row.id, counted, onOrder, sug.qty, !!early]
     )
     if (sug.qty !== row.qty) {
       await log('edit', `To order: ${s.name} now ${orderQtyText(sug.qty, s)} from ${s.vendor_name}, was ${orderQtyText(row.qty, s)} — count corrected (${basisText(counted!, s, onOrder)})`)
@@ -141,14 +147,14 @@ export async function suggestFromCount(
     return null
   }
   await db.query(
-    `INSERT INTO supply_order_suggestions (site_id, supply_id, count_id, counted_qty, on_order_qty, suggested_qty, qty)
-     VALUES ($1, $2, $3, $4, $5, $6, $6)
+    `INSERT INTO supply_order_suggestions (site_id, supply_id, count_id, counted_qty, on_order_qty, suggested_qty, qty, early)
+     VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
      ON CONFLICT (site_id, supply_id) DO UPDATE SET
        count_id = EXCLUDED.count_id, counted_qty = EXCLUDED.counted_qty, on_order_qty = EXCLUDED.on_order_qty,
        suggested_qty = EXCLUDED.suggested_qty, qty = EXCLUDED.qty,
-       estimated = false, adjusted_by = NULL, adjusted_by_name = NULL, adjusted_at = NULL, dismissed_by_name = NULL, dismissed_at = NULL,
+       estimated = false, early = EXCLUDED.early, adjusted_by = NULL, adjusted_by_name = NULL, adjusted_at = NULL, dismissed_by_name = NULL, dismissed_at = NULL,
        updated_at = now()`,
-    [siteId, supplyId, countId, counted, onOrder, sug.qty]
+    [siteId, supplyId, countId, counted, onOrder, sug.qty, !!early]
   )
   await log('add', `To order: ${orderQtyText(sug.qty, s)} of ${s.name} from ${s.vendor_name} (${basisText(counted!, s, onOrder)})`)
   return sug.qty
@@ -170,9 +176,9 @@ export async function listSuggestions(db: Queryable, siteId: string, today: stri
             s.vendor_part_number, s.sap_part_number,
             g.counted_qty::float8 AS counted_qty, g.on_order_qty::float8 AS on_order_qty,
             g.suggested_qty::float8 AS suggested_qty, g.qty::float8 AS qty,
-            g.estimated, g.adjusted_by_name, g.adjusted_at, g.dismissed_by_name, g.dismissed_at,
+            g.estimated, g.early, g.adjusted_by_name, g.adjusted_at, g.dismissed_by_name, g.dismissed_at,
             c.due_date::text AS count_due_date,
-            (g.counted_qty IS NULL OR g.counted_qty + g.on_order_qty > s.min_qty) AS above_min
+            NOT g.early AND (g.counted_qty IS NULL OR g.counted_qty + g.on_order_qty > s.min_qty) AS above_min
      FROM supply_order_suggestions g
      JOIN supplies s ON s.id = g.supply_id
      JOIN supply_vendors v ON v.id = s.vendor_id
@@ -198,18 +204,63 @@ export async function reachedMin(db: Queryable, siteId: string, today: string, o
     .map((s) => ({ supply_id: s.id, supply_name: s.name, vendor_name: s.vendor_name, uom: s.uom, on_hand: s.on_hand!, on_order: s.on_order, min_qty: s.min_qty }))
 }
 
-/** The whole Orders > To order view: the list, and what has come down to min since it was counted. */
+/**
+ * Supplies above their min now that reach it by the next count, and aren't on To order: worth
+ * adding when their vendor is ordered from anyway. Only those whose order fits under max.
+ */
+export async function reachesMinSoon(db: Queryable, siteId: string, today: string, outlook?: Outlook) {
+  const onList = new Set((await db.query('SELECT supply_id FROM supply_order_suggestions WHERE site_id = $1', [siteId])).rows.map((r) => r.supply_id as string))
+  const { weekday, days } = await countSchedule(db, siteId)
+  const within = daysBetween(today, nextWeekdayAfter(today, weekday)) + 1
+  const { supplies } = outlook ?? await buildOutlook(db, siteId, today)
+  return supplies.flatMap((s) => {
+    if (s.on_hand == null || !s.daily_usage || onList.has(s.id)) return []
+    const position = Math.round((s.on_hand + s.on_order) * 100) / 100
+    if (position <= s.min_qty) return []
+    const on = reachesMinOn({ today, position, min: s.min_qty, dailyUsage: s.daily_usage, within, days })
+    const order = on && suggestEarly({ ...s, case_pack: null, pallet_cases: null, counted: s.on_hand, onOrder: s.on_order, max: s.max_qty })
+    return order
+      ? [{ supply_id: s.id, supply_name: s.name, vendor_id: s.vendor_id, uom: s.uom, order_unit: s.order_unit, order_unit_size: s.order_unit_size, on_hand: s.on_hand, on_order: s.on_order, min_qty: s.min_qty, reaches_min_on: on, qty: order.qty }]
+      : []
+  })
+}
+
+/** Orders already placed that come too late for a supply (the outlook's too_late_order), the first to run out on top, with who to call. */
+async function tooLate(db: Queryable, siteId: string, outlook: Outlook) {
+  const late = outlook.supplies.filter((s) => s.too_late_order)
+  if (!late.length) return []
+  const contacts = new Map((await db.query('SELECT id, contact_name, contact_phone FROM supply_vendors WHERE site_id = $1', [siteId])).rows.map((v) => [v.id as string, v]))
+  return late
+    .map((s) => ({
+      supply_id: s.id, supply_name: s.name, vendor_name: s.vendor_name, ...s.too_late_order!, runs_out_on: s.runs_out_on!, out_now: s.on_hand! <= 0,
+      contact_name: contacts.get(s.vendor_id)?.contact_name as string | null, contact_phone: contacts.get(s.vendor_id)?.contact_phone as string | null,
+    }))
+    .sort((a, b) => a.runs_out_on.localeCompare(b.runs_out_on) || a.supply_name.localeCompare(b.supply_name))
+}
+
+/** The whole Orders tab's advice: To order, what has reached min since it was counted, what soon will, and orders that come too late. */
 export async function toOrderView(db: Queryable, siteId: string, today: string) {
   const outlook = await buildOutlook(db, siteId, today)
-  return { lines: await listSuggestions(db, siteId, today, outlook), reached_min: await reachedMin(db, siteId, today, outlook) }
+  return {
+    lines: await listSuggestions(db, siteId, today, outlook),
+    reached_min: await reachedMin(db, siteId, today, outlook),
+    reaches_min_soon: await reachesMinSoon(db, siteId, today, outlook),
+    too_late: await tooLate(db, siteId, outlook),
+  }
 }
 
 /**
- * Put supplies on To order from the estimate: those asked for that are at or below min
- * and not there already. `why` goes in the change log. Returns how many were added.
+ * Put supplies on To order from the estimate: those asked for that are at or below min, or with
+ * `soon` reach it by the next count, and not there already. `why` goes in the change log.
+ * Returns how many were added.
  */
-export async function suggestFromEstimate(db: Queryable, siteId: string, user: AuthUser, today: string, supplyIds: string[], why: string): Promise<number> {
-  const wanted = (await reachedMin(db, siteId, today)).filter((r) => supplyIds.includes(r.supply_id))
+export async function suggestFromEstimate(db: Queryable, siteId: string, user: AuthUser, today: string, supplyIds: string[], why: string, soon = false): Promise<number> {
+  const outlook = await buildOutlook(db, siteId, today)
+  const asked = (r: { supply_id: string }) => supplyIds.includes(r.supply_id)
+  const wanted = [
+    ...(await reachedMin(db, siteId, today, outlook)).filter(asked).map((r) => ({ ...r, early: false })),
+    ...(soon ? (await reachesMinSoon(db, siteId, today, outlook)).filter(asked).map((r) => ({ ...r, early: true })) : []),
+  ]
   if (!wanted.length) return 0
   const rows = new Map((await db.query(
     `SELECT ${SUPPLY_COLUMNS} FROM supplies s JOIN supply_vendors v ON v.id = s.vendor_id WHERE s.site_id = $1 AND s.id = ANY($2::uuid[])`,
@@ -218,18 +269,20 @@ export async function suggestFromEstimate(db: Queryable, siteId: string, user: A
   let added = 0
   for (const w of wanted) {
     const s = rows.get(w.supply_id)
-    const sug = s && suggestOrder({ ...s, counted: w.on_hand, onOrder: w.on_order, min: s.min_qty, max: s.max_qty, moq: s.moq })
-    if (!s || !sug) continue
+    if (!s) continue
+    const stock = { ...s, counted: w.on_hand, onOrder: w.on_order, max: s.max_qty, moq: s.moq }
+    const sug = w.early ? suggestEarly(stock) : suggestOrder({ ...stock, min: s.min_qty })
+    if (!sug) continue
     const r = await db.query(
-      `INSERT INTO supply_order_suggestions (site_id, supply_id, counted_qty, on_order_qty, suggested_qty, qty, estimated)
-       VALUES ($1, $2, $3, $4, $5, $5, true) ON CONFLICT (site_id, supply_id) DO NOTHING`,
-      [siteId, s.id, w.on_hand, w.on_order, sug.qty]
+      `INSERT INTO supply_order_suggestions (site_id, supply_id, counted_qty, on_order_qty, suggested_qty, qty, estimated, early)
+       VALUES ($1, $2, $3, $4, $5, $5, true, $6) ON CONFLICT (site_id, supply_id) DO NOTHING`,
+      [siteId, s.id, w.on_hand, w.on_order, sug.qty, w.early]
     )
     if (!r.rowCount) continue
     added++
     await logSupplyActivity(db, {
       siteId, actor: user, area: 'order', action: 'add', entityId: s.id,
-      summary: `To order: ${orderQtyText(sug.qty, s)} of ${s.name} from ${s.vendor_name} — ${why} (estimated ${qtyText(w.on_hand)}, min ${qtyText(s.min_qty)}, max ${qtyText(s.max_qty)}${w.on_order ? `, ${qtyText(w.on_order)} already on order` : ''})`,
+      summary: `To order: ${orderQtyText(sug.qty, s)} of ${s.name} from ${s.vendor_name} — ${w.early ? 'reaches its min by the next count' : why} (estimated ${qtyText(w.on_hand)}, min ${qtyText(s.min_qty)}, max ${qtyText(s.max_qty)}${w.on_order ? `, ${qtyText(w.on_order)} already on order` : ''})`,
     })
   }
   return added

@@ -36,16 +36,16 @@
           <UiHelpButton title="How this is worked out" :how="SECTIONS[section].help" />
         </div>
 
-        <!-- Ran out, below min: the numbers, and the names when a month is opened -->
+        <!-- Ran out, less than a week left: the numbers, and the names when a month is opened -->
         <ul v-if="section === 'stock'" class="panel divide-y divide-gray-200 overflow-hidden">
           <li v-for="m in stock" :key="m.month">
             <p v-if="!m.known" class="flex min-h-[44px] items-center gap-3 px-4 text-sm text-gray-600"><span class="w-10 font-medium text-gray-900">{{ m.label }}</span>—</p>
-            <p v-else-if="!m.ran_out.length && !m.below_min.length" class="flex min-h-[44px] items-center gap-3 px-4 text-sm text-green-800"><span class="w-10 font-medium text-gray-900">{{ m.label }}</span>None</p>
+            <p v-else-if="!m.ran_out.length && !m.nearly_out.length" class="flex min-h-[44px] items-center gap-3 px-4 text-sm text-green-800"><span class="w-10 font-medium text-gray-900">{{ m.label }}</span>None</p>
             <template v-else>
               <button type="button" class="flex min-h-[44px] w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600" :aria-expanded="openMonth === m.month" @click="toggleMonth(m.month)">
                 <span class="w-10 font-medium text-gray-900">{{ m.label }}</span>
                 <span class="w-24" :class="m.ran_out.length ? 'font-medium text-red-800' : 'text-gray-600'">{{ m.ran_out.length || 'none' }} ran out</span>
-                <span class="min-w-0 flex-1 text-gray-700">{{ m.below_min.length || 'none' }} below min</span>
+                <span class="min-w-0 flex-1 text-gray-700">{{ m.nearly_out.length || 'none' }} with less than a week left</span>
                 <span aria-hidden="true" class="text-gray-500" :class="openMonth === m.month ? 'rotate-90' : ''">›</span>
               </button>
               <div v-if="openMonth === m.month" class="space-y-3 bg-gray-50 px-4 py-3 text-sm">
@@ -174,7 +174,7 @@ import { dayLabel } from '~/utils/supplyMath'
 import { countText, errorText, money, unitPrice } from '~/utils/supplyFormat'
 
 interface Named { name: string; days: number }
-interface StockMonth { month: string; label: string; ran_out: Named[]; below_min: Named[] }
+interface StockMonth { month: string; label: string; ran_out: Named[]; nearly_out: Named[] }
 interface SpendRow { name: string; months: number[]; total: number; unpriced: number }
 interface Tally { received: number; on_time: number; late: number; on_time_first_eta: number; moved: number; no_eta: number }
 interface Missing { closed_short: number; overdue: number }
@@ -232,9 +232,10 @@ const list = (parts: (string | false | 0)[]) => parts.filter(Boolean).join(', ')
 // ---- The four numbers, and which one is open ----------------------------------------------------
 type Section = 'stock' | 'counts' | 'deliveries' | 'spend'
 const SECTIONS = computed<Record<Section, { title: string; help: HelpLine[] }>>(() => ({
-  stock: { title: 'Ran out or below min', help: [
-    'The supplies that spent working days at zero or below their min, worked out from the counts, deliveries and daily usage, with the min each had at the time.',
-    'A supply with no daily usage is only here when a count found it that low.',
+  stock: { title: 'Ran out or nearly', help: [
+    'The supplies that spent working days at zero, or with less than a week of use on the shelf, worked out from the counts, deliveries and daily usage at the time.',
+    "Being below min isn't counted: that's where you order, so a supply ordered on time is often there.",
+    'A supply with no daily usage is only here when a count found none left.',
     'A dash is a month before the first count: nothing is known about it.',
   ] },
   counts: { title: 'Weekly counts', help: [
@@ -282,7 +283,7 @@ const toggleMonth = (month: string) => {
   openMonth.value = openMonth.value === month ? '' : month
   allNames.value = false
 }
-const namesIn = (m: StockMonth) => [{ title: 'Ran out', rows: m.ran_out }, { title: 'Below min', rows: m.below_min }]
+const namesIn = (m: StockMonth) => [{ title: 'Ran out', rows: m.ran_out }, { title: 'Less than a week left', rows: m.nearly_out }]
   .filter((g) => g.rows.length)
   .map((g) => (allNames.value ? { ...g, more: 0 } : { ...g, rows: g.rows.slice(0, SHORT), more: Math.max(0, g.rows.length - SHORT) }))
 
