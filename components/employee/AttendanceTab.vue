@@ -49,7 +49,7 @@
 
 <script setup lang="ts">
 import { LATE_GRACE_MINUTES } from '~/utils/attendance'
-import { attendanceRows, dayName, lateText, mostlyOneDay, pointForStandUp, pointsText, siteTime, type AttendancePoint, type AttendanceRow, type OverviewData, type PointFor, type Removal } from '~/utils/employeeOverview'
+import { attendanceRows, dayName, standUpText, mostlyOneDay, pointForStandUp, pointsText, siteTime, type AttendancePoint, type AttendanceRow, type OverviewData, type PointFor, type Removal } from '~/utils/employeeOverview'
 
 const props = defineProps<{ data: OverviewData }>()
 /** The list of every request is open. */
@@ -67,7 +67,7 @@ watch(() => props.data.employee.id, () => { all.value = false; opened.value = ''
 
 const removeMark = (r: AttendanceRow): Removal => ({
   title: 'Remove this mark?', message: 'For a mark made by mistake. It is written in the change log.',
-  detail: `${dayName(r.date)}: ${lateText(r.mark!.meaning)}`, url: `/api/attendance/marks/${r.mark!.id}`,
+  detail: `${dayName(r.date)}: ${standUpText(r.mark!.meaning)}`, url: `/api/attendance/marks/${r.mark!.id}`,
 })
 const removePoint = (p: AttendancePoint): Removal => ({
   title: 'Remove this point?', message: 'It comes off the total. This cannot be undone.',

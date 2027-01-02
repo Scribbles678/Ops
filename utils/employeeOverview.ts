@@ -72,7 +72,7 @@ export interface AttendancePoint { id: string; point_date: string; points: numbe
 
 /** "8:09 AM", at the site. */
 export const siteTime = (iso: string, timeZone: string): string => formatTimeOfDay(siteMinutes(iso, timeZone))
-export const lateText = (m: MarkMeaning): string => (m.kind === 'late' ? `${m.minutes} min late` : 'Not here')
+export const standUpText = (m: MarkMeaning): string => (m.kind === 'late' ? `${m.minutes} min late` : 'Not here')
 
 /** On time out of every start attendance was taken for; null when it never was. */
 export const onTimePct = (t: { onTime: number; late: number; notHere: number }): number | null => {
@@ -81,7 +81,7 @@ export const onTimePct = (t: { onTime: number; late: number; notHere: number }):
 }
 
 /** What "Give a point" starts with for a stand-up: half for late, a whole one for never here. */
-export const pointForStandUp = (s: StandUp): PointFor => ({ date: s.date, about: lateText(s.meaning), points: s.meaning.kind === 'late' ? 0.5 : 1 })
+export const pointForStandUp = (s: StandUp): PointFor => ({ date: s.date, about: standUpText(s.meaning), points: s.meaning.kind === 'late' ? 0.5 : 1 })
 /** How far back "To look at" goes, whatever period is picked. */
 export const LOOK_BACK_DAYS = 14
 
@@ -112,7 +112,7 @@ export function attendanceRows(standUps: StandUp[], callIns: { date: string; not
       const given = take(s.date)
       const small = s.meaning.kind === 'late' && !s.meaning.overGrace
       const nothingRecorded = s.meaning.kind === 'not_here' && !s.partOff
-      return { key: s.id, date: s.date, text: lateText(s.meaning), note: null, mark: s, points: given, sick: false, next: nothingRecorded ? 'call_in' as const : small || given.length ? null : 'point' as const }
+      return { key: s.id, date: s.date, text: standUpText(s.meaning), note: null, mark: s, points: given, sick: false, next: nothingRecorded ? 'call_in' as const : small || given.length ? null : 'point' as const }
     }),
     ...callIns.map((c) => {
       const given = take(c.date)
