@@ -1,6 +1,8 @@
 <!--
   Ask for time off or a schedule change, or look up what happened to a request. Opened from
-  the PTO calendar and from the wall board, where it's pressed with a finger.
+  the PTO calendar and from the wall board, where staff fill it in themselves with a finger: so it
+  never talks about "them". What's missing is said in words on Send (novalidate), and a clock offers
+  quarter hours though any time can be typed.
 -->
 <template>
   <UiModal title="Time off or schedule change" size="wide" :busy="submitting || loggingIn" @close="emit('close')">
@@ -84,7 +86,7 @@
       <p v-if="submitError" role="alert" class="form-error mt-3">{{ submitError }}</p>
     </div>
 
-    <form v-else id="request-form" class="space-y-4" @submit.prevent="handleSubmit">
+    <form v-else id="request-form" novalidate class="space-y-4" @submit.prevent="handleSubmit">
       <!-- The week's days, and the hours left on each -->
       <div v-if="weekAvailability.length > 0" class="rounded-lg border border-gray-200 bg-gray-50 p-3">
         <div class="mb-2 flex items-center justify-between gap-2">
@@ -118,16 +120,16 @@
 
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
-          <label for="request-person" class="field-label">Employee</label>
+          <label for="request-person" class="field-label">Staff member</label>
           <select id="request-person" v-model="form.employee_id" required class="field">
-            <option value="">Pick a person</option>
+            <option value="">{{ onBoard ? 'Select your name' : 'Select a name' }}</option>
             <option v-for="emp in employees" :key="emp.id" :value="emp.id">{{ emp.last_name }}, {{ emp.first_name }}</option>
           </select>
         </div>
         <div>
-          <label for="request-type" class="field-label">What they need</label>
+          <label for="request-type" class="field-label">Request type</label>
           <select id="request-type" v-model="form.request_type" required class="field">
-            <option value="">Pick one</option>
+            <option value="">Select one</option>
             <option value="leave_early">Leave early</option>
             <option value="leave_on_time">Leave on time</option>
             <option value="arrive_late">Arrive late</option>
@@ -146,31 +148,31 @@
           <input id="request-end" v-model="form.end_date" type="date" :min="form.request_date" class="field" />
         </div>
         <div v-if="form.request_type === 'leave_early' || form.request_type === 'arrive_late'">
-          <label for="request-time" class="field-label">{{ form.request_type === 'leave_early' ? 'Leaves at' : 'Arrives at' }}</label>
-          <input id="request-time" v-model="form.start_time" type="time" required class="field" />
+          <label for="request-time" class="field-label">{{ form.request_type === 'leave_early' ? 'Leave at' : 'Arrive at' }}</label>
+          <input id="request-time" v-model="form.start_time" type="time" step="900" required class="field" />
         </div>
         <template v-if="form.request_type === 'pto_partial'">
           <div>
             <label for="request-from" class="field-label">Off from</label>
-            <input id="request-from" v-model="form.start_time" type="time" required class="field" />
+            <input id="request-from" v-model="form.start_time" type="time" step="900" required class="field" />
           </div>
           <div>
             <label for="request-to" class="field-label">Until</label>
-            <input id="request-to" v-model="form.end_time" type="time" required class="field" />
+            <input id="request-to" v-model="form.end_time" type="time" step="900" required class="field" />
           </div>
         </template>
         <template v-if="form.request_type === 'shift_swap'">
           <div>
-            <label for="request-shift-now" class="field-label">Shift now</label>
+            <label for="request-shift-now" class="field-label">Current shift</label>
             <select id="request-shift-now" v-model="form.original_shift_id" required class="field">
-              <option value="">Pick a shift</option>
+              <option value="">Select a shift</option>
               <option v-for="s in shifts" :key="s.id" :value="s.id">{{ s.name }} ({{ clock(s.start_time) }} to {{ clock(s.end_time) }})</option>
             </select>
           </div>
           <div>
-            <label for="request-shift-new" class="field-label">Shift they want</label>
+            <label for="request-shift-new" class="field-label">New shift</label>
             <select id="request-shift-new" v-model="form.requested_shift_id" required class="field">
-              <option value="">Pick a shift</option>
+              <option value="">Select a shift</option>
               <option v-for="s in shifts" :key="s.id" :value="s.id" :disabled="s.id === form.original_shift_id">{{ s.name }} ({{ clock(s.start_time) }} to {{ clock(s.end_time) }})</option>
             </select>
           </div>
@@ -185,10 +187,10 @@
       <p v-if="form.request_type === 'pto_full_day' && form.end_date > form.request_date" class="text-[13px] text-gray-600">
         Each day is approved or refused on its own. {{ skippedDaysNote }}
       </p>
-      <p v-if="form.request_type === 'leave_on_time'" class="text-[13px] text-gray-600">They go home when their shift ends: no overtime. Their hours don't change.</p>
+      <p v-if="form.request_type === 'leave_on_time'" class="text-[13px] text-gray-600">Going home when the shift ends, with no overtime. The hours stay the same.</p>
 
-      <!-- Protected sick time (migration 037): time off, employees only (a contractor
-           isn't offered it). Planned when asked for before the day; the wall board
+      <!-- Protected sick time (migration 037): time off, and only once the name picked is
+           an employee's: a contractor isn't offered it. Planned when asked for before the day; the wall board
            shows it as plain time off. -->
       <UiCheck
         v-if="offerSickTime"
@@ -307,8 +309,10 @@ const { submitRequest, overrideRequest } = useScheduleRequests()
 const { user, login: authLogin, fetchCurrentUser } = useAuth()
 const route = useRoute()
 
+/** The wall board, where the person asking is the one pressing. */
+const onBoard = computed(() => route.path === '/display')
 /** Supervisors and above may go over the limits; never on the wall board, whoever is signed in there. */
-const mayOverride = computed(() => canManageTeam(user.value) && route.path !== '/display')
+const mayOverride = computed(() => canManageTeam(user.value) && !onBoard.value)
 /** A day in the week strip that can be clicked: open for requests, or refused only by a limit this person may go over. */
 const mayPick = (day: any) => day.eligible || (mayOverride.value && day.open !== false && !day.isPast)
 
@@ -355,10 +359,9 @@ const form = ref({
 })
 /** Time off (not a shift change or leave on time): the type that can be protected sick time. */
 const isTimeOff = computed(() => TIME_OFF_REQUEST_TYPES.includes(form.value.request_type))
-/** Protected sick time is for employees: a contractor isn't offered it (the server refuses it too). */
-const offerSickTime = computed(
-  () => isTimeOff.value && !employees.value.find((e) => e.id === form.value.employee_id)?.is_contractor
-)
+/** Protected sick time is for employees: nobody picked yet, or a contractor, and it isn't offered (the server refuses it too). */
+const person = computed(() => employees.value.find((e) => e.id === form.value.employee_id))
+const offerSickTime = computed(() => isTimeOff.value && !!person.value && !person.value.is_contractor)
 
 // Multi-day (date-range) submit results, one entry per day.
 const submitResultsMulti = ref<{ date: string; status: string; reason: string | null }[]>([])
@@ -486,6 +489,8 @@ watch(selectedWeekMonday, () => {
 
 // The cap is team-wide, so switching employee can switch which team's budget applies.
 watch(() => form.value.employee_id, () => {
+  // Ticked for one person, it must not go along to the next.
+  form.value.is_protected_sick = false
   loadWeekAvailability()
 })
 
@@ -558,8 +563,28 @@ const runSubmit = async (dates: string[], override = false) => {
   }
 }
 
+/** What's still empty: [the box, what to say]. */
+const missing = computed((): [string, string] | null => {
+  const f = form.value
+  if (!f.employee_id) return ['request-person', onBoard.value ? 'Select your name.' : 'Select a name.']
+  if (!f.request_type) return ['request-type', 'Select a request type.']
+  if (!f.request_date) return ['request-date', 'Pick a date.']
+  if (f.request_type === 'leave_early' && !f.start_time) return ['request-time', 'Enter the time to leave.']
+  if (f.request_type === 'arrive_late' && !f.start_time) return ['request-time', 'Enter the time to arrive.']
+  if (f.request_type === 'pto_partial' && !f.start_time) return ['request-from', 'Enter both times.']
+  if (f.request_type === 'pto_partial' && !f.end_time) return ['request-to', 'Enter both times.']
+  if (f.request_type === 'shift_swap' && !f.original_shift_id) return ['request-shift-now', 'Select the current shift.']
+  if (f.request_type === 'shift_swap' && !f.requested_shift_id) return ['request-shift-new', 'Select the new shift.']
+  return null
+})
+
 const handleSubmit = async () => {
   submitError.value = null
+  if (missing.value) {
+    submitError.value = missing.value[1]
+    document.getElementById(missing.value[0])?.focus()
+    return
+  }
 
   if (form.value.request_type === 'pto_full_day' && form.value.end_date && form.value.end_date < form.value.request_date) {
     submitError.value = 'End date must be on or after the start date'

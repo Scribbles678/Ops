@@ -344,7 +344,8 @@
               <label class="block text-xs font-medium text-gray-700 mb-1">Start Time:</label>
               <input 
                 v-model="assignmentStartTime" 
-                type="time" 
+                type="time"
+                step="900"
                 class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -352,7 +353,8 @@
               <label class="block text-xs font-medium text-gray-700 mb-1">End Time:</label>
               <input 
                 v-model="assignmentEndTime" 
-                type="time" 
+                type="time"
+                step="900"
                 class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>

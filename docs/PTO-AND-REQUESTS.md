@@ -78,6 +78,11 @@ rather than guessing. Older docs described the flat rate as the model — it is 
 `TIME_OFF_REQUEST_TYPES` in `utils/requestDisplay.ts`, so the request form shows the
 protected-sick-time box for exactly these types.
 
+**Staff fill the form in themselves** on the display board (Michael, Jan 2027), so it never
+talks about "them": **Staff member** ("Select your name"; "Select a name" on the PTO calendar,
+where a lead fills it in), **Request type**, Leave at, Arrive at, Current shift, New shift. The
+clocks offer quarter hours; any time can still be typed. What's missing is said on Send.
+
 ### What counts as "already off" (`ptoUsage.ts`)
 
 Two sources, deduped, and a third only if the team asks for it:
@@ -447,7 +452,8 @@ any of them can be **protected sick time** (migration 037).
   on. Time off already recorded keeps its flag.
 
 - **The request form** (kiosk and PTO calendar) shows **Use protected sick time** for the
-  four time-off types (employees only). It's stored on the request
+  four time-off types, once the name picked is an employee's: not before, never for a
+  contractor, and the tick is cleared when the name changes. It's stored on the request
   (`schedule_requests.is_protected_sick`) and copied to the `pto_days` row an approval
   creates (`insertPtoForRequest`, the submit and the override alike). A request made
   before the day is **planned**; one made on the day or after is **unplanned**.

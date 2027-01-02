@@ -161,7 +161,7 @@ overlap; a job the person isn't trained for (Meter-parent aware); a block wholly
 regular shift. Partly outside is fine, the builder clips it. A person has one row: a second is
 a 409. Until then the server dropped an unfinished block and saved the rest without a word, and
 the others were stored for a build to skip. The form asks for a job before lunch and a job after;
-"Use other times" opens any blocks. The builder's own reports above stay: training,
+"Use other times" opens any blocks; its clocks offer quarter hours, and any time can be typed. The builder's own reports above stay: training,
 shifts and swaps change after a required assignment is saved. Deleting one asks first.
 
 **Phase C — feasibility, before anything is assigned.** For every slot with demand,

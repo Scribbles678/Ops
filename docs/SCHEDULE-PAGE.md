@@ -39,6 +39,7 @@ look's buttons and cards carry their own classes: the app's styles no longer hav
 - **Short is to the quarter hour** in one job and in "Short 4:30 to 6 PM". The All jobs table is by the
   hour, at the thinnest moment in it, so its 4 PM box can be orange for 4:30.
 - **At the top**: ← Home, unless this page is all the account has; its account menu is in the bar.
+- **Every clock on this page offers quarter hours**, the Time off window's too; any time can still be typed.
 - **Time off, call-in, shift swap and Download** open in the shared window (`UiModal`): a click
   beside one never closes it, and a second press while it's saving does nothing.
 - **Beside Save**: what isn't saved yet, when it saved, or why it didn't. No window to close.

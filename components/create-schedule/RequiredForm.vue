@@ -3,7 +3,7 @@
   the form; "Use other times" opens any blocks. What it refuses: utils/requiredAssignments.ts.
 -->
 <template>
-  <form ref="form" class="rounded-lg border border-blue-600 bg-white p-4" @submit.prevent="save">
+  <form ref="form" novalidate class="rounded-lg border border-blue-600 bg-white p-4" @submit.prevent="save">
     <h3 v-if="pref" ref="heading" tabindex="-1" class="text-[15px] font-semibold text-gray-900 focus:outline-none">{{ who }}</h3>
     <label v-else class="block">
       <span class="field-label">Person</span>
@@ -26,8 +26,8 @@
       <div v-else class="mt-3 space-y-3">
         <fieldset v-for="(b, i) in blocks" :key="i" class="grid grid-cols-2 items-end gap-2 sm:grid-cols-[8rem_8rem_minmax(0,1fr)_auto]">
           <legend class="sr-only">Time block {{ i + 1 }}</legend>
-          <label class="block min-w-0"><span class="field-label">From</span><input v-model="b.start_time" type="time" class="field" /></label>
-          <label class="block min-w-0"><span class="field-label">To</span><input v-model="b.end_time" type="time" class="field" /></label>
+          <label class="block min-w-0"><span class="field-label">From</span><input v-model="b.start_time" type="time" step="900" class="field" /></label>
+          <label class="block min-w-0"><span class="field-label">To</span><input v-model="b.end_time" type="time" step="900" class="field" /></label>
           <label class="col-span-2 block min-w-0 sm:col-span-1"><span class="field-label">Job</span>
             <select v-model="b.job_function_id" class="field"><option value="">Pick a job</option><option v-for="j in jobsFor(b.job_function_id)" :key="j.id" :value="j.id">{{ j.name }}</option></select>
           </label>

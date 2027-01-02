@@ -346,7 +346,7 @@
     </div>
 
     <UiModal v-if="showPTOModal" :busy="windowBusy" :title="`Time off: ${nameOf(ptoForm.employee_id)}`" @close="closePTOModal">
-      <form id="pto-form" class="space-y-3" @submit.prevent="once(savePTO)">
+      <form id="pto-form" novalidate class="space-y-3" @submit.prevent="once(savePTO)">
         <p v-if="resolvedPtoRecord" class="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
           They already have time off on {{ formatDate(scheduleDate) }}. Change it here, or cancel it if they're working.
         </p>
@@ -362,11 +362,11 @@
         <div v-if="!ptoForm.full_day" class="grid grid-cols-2 gap-3">
           <div>
             <label for="pto-start" class="field-label">Off from</label>
-            <input id="pto-start" v-model="ptoForm.start_time" type="time" class="field" />
+            <input id="pto-start" v-model="ptoForm.start_time" type="time" step="900" class="field" />
           </div>
           <div>
             <label for="pto-end" class="field-label">Until</label>
-            <input id="pto-end" v-model="ptoForm.end_time" type="time" class="field" />
+            <input id="pto-end" v-model="ptoForm.end_time" type="time" step="900" class="field" />
           </div>
         </div>
         <!-- Planned or unplanned (pto_days.is_unplanned, migration 037) — Site Metrics.
@@ -1691,7 +1691,11 @@ const once = async (save: () => Promise<unknown>) => {
 }
 
 const savePTO = async () => {
-  if (!ptoForm.value.employee_id || !ptoForm.value.pto_date) return
+  if (!ptoForm.value.employee_id) return
+  if (!ptoForm.value.pto_date) {
+    showNotification('Pick a date.', 'error')
+    return
+  }
   if (!ptoForm.value.full_day && (!ptoForm.value.start_time || !ptoForm.value.end_time)) {
     showNotification('Please provide start and end times for partial-day PTO.', 'error')
     return
