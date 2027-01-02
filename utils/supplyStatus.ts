@@ -113,6 +113,29 @@ export function comingLines(
 }
 
 /**
+ * Under the delivery date while an order is placed: what runs out first, so the date can be set in
+ * time. `late` once it's out now or the date picked is after that day; a delivery that lands on the
+ * day itself is in time. null when nobody can tell.
+ */
+export const firstOutText = (
+  lines: { supply_name: string; runs_out_on: string | null }[], date: string, today: string
+): { text: string; late: boolean } | null => {
+  const [first] = lines.filter((l) => l.runs_out_on).sort((a, b) => a.runs_out_on!.localeCompare(b.runs_out_on!))
+  if (!first) return null
+  const on = first.runs_out_on!
+  if (on <= today) return { text: `Out now: ${first.supply_name}`, late: true }
+  return date > on
+    ? { text: `Too late: ${first.supply_name} runs out about ${dayLabel(on)}`, late: true }
+    : { text: `Runs out first: ${first.supply_name}, about ${dayLabel(on)}`, late: false }
+}
+
+/** The first date an order was given, when it has been moved since; null when it hasn't. */
+export const movedFrom = (o: { confirmed_arrival: string | null; date_changes: { new_date: string | null }[] }): string | null => {
+  const first = o.date_changes.find((c) => c.new_date)?.new_date ?? null
+  return o.confirmed_arrival && first !== o.confirmed_arrival ? first : null
+}
+
+/**
  * What a vendor has really been doing: "The last 3 deliveries took 8, 11 and 9 working days", or
  * `short` under the lead time itself: "last 3 took 8, 11 and 9". `recent` is newest first, read oldest first.
  */

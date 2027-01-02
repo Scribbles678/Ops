@@ -125,6 +125,17 @@ their website" instead of "Order by Website · website"; "On time" is gone from 
 counts step aside while a vendor is being counted; a supply's page has five facts instead of nine;
 on hand reads in whole units.
 
+**Order dates, Jan 2, 2027** (Michael approved the mock-ups). He buys two ways: by card, where the
+website gives the delivery date at once, and through SAP Ariba, where he sets the date himself and two
+or three days of approvals pass before the vendor gets the PO. Placing stays **one step** for both, with
+no "submitted" or "approved" to keep up, so as not to make work for the coordinator. Three things came
+of it: **Place the … order** asks for the **Expected delivery (if known)**; under it stands what **runs
+out first** and about when, or "Too late: …" once the date picked is after that day (it never stops the
+order; a delivery on the day itself is in time, `firstOutText`); and On the way says "**moved from**
+Fri, Jan 8" under a date that changed: the **first** date given, however often it moved (`movedFrom`).
+The day it runs out is the outlook's own `runs_out_on`, which counts what is already on the way. For an
+Ariba vendor the lead time to type is the whole wait, approvals included.
+
 **The Count tab, Jan 1, 2027** (Michael picked from mock-ups:
 <https://claude.ai/artifact/FD4bHD69TfWca7e9A5vZ5H>, private to his account). It has to be plain that
 this is the count for the current week, and the page very simple. His words decided three things:
@@ -453,7 +464,7 @@ it replaces ("Changed To order for Stretch wrap 18 in (Uline) from 14 cases (56 
 cases (40 roll) — the count suggested 14 cases (56 roll)") and the line is marked
 **Changed by hand by …**; setting it back to the suggestion clears that. **Take off** moves
 a line under the card ("Taken off: … (put back)"), logged both ways. An estimated total uses
-current prices. **Place the … order** (optional PO #) turns the vendor's lines into an
+current prices. **Place the … order** (optional expected delivery and PO #) turns the vendor's lines into an
 ordinary order dated today (`createOrder`, each line at the supply's current price, logged
 "Placed an order with Uline (PO 77) on … from To order: …") and clears the vendor's To
 order; ETA, receiving and closing then work as above. An order placed by hand with **New

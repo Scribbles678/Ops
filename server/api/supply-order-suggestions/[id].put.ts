@@ -1,5 +1,6 @@
 import { query, transaction } from '../../utils/db'
 import { requireSupplies, getWriteSiteId } from '../../utils/authorize'
+import { teamToday } from '../../utils/teamTime'
 import { listSuggestions, updateSuggestion } from '../../utils/supplySuggestions'
 
 /**
@@ -12,5 +13,5 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id') ?? ''
   const body = await readBody(event)
   await transaction((client) => updateSuggestion(client, siteId, user, id, body))
-  return listSuggestions({ query }, siteId)
+  return listSuggestions({ query }, siteId, await teamToday({ query }, user.team_id!))
 })

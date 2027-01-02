@@ -188,6 +188,8 @@ export interface SupplyToOrder {
   adjusted_at: string | null
   dismissed_by_name: string | null
   dismissed_at: string | null
+  /** The day it runs out if only what's already on the way comes; null when that can't be told. */
+  runs_out_on: string | null
   count_due_date: string | null
   /** The count (with what's on order) is no longer at or below min — a line changed by hand stays, flagged. */
   above_min: boolean

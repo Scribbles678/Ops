@@ -6,7 +6,7 @@
         <UiSegments v-model="view" class="max-sm:contents" :options="VIEWS" label="Orders views" />
         <button v-if="!viewOnly && (view === 'to-order' || view === 'on-the-way')" type="button" class="btn-line" @click="creating = true">New order</button>
       </div>
-      <SuppliesToOrder v-if="view === 'to-order'" :lines="toOrder.lines" :reached="toOrder.reached_min" @changed="toOrder = $event" @placed="onPlaced" @stale="load" />
+      <SuppliesToOrder v-if="view === 'to-order'" :lines="toOrder.lines" :reached="toOrder.reached_min" :today="today" @changed="toOrder = $event" @placed="onPlaced" @stale="load" />
       <SuppliesOrderList v-else-if="view === 'on-the-way'" :orders="onTheWay" :today="today" @open="opened = $event" @receive="receiving = $event" @saved="onSaved" />
       <SuppliesRequestsTab v-else-if="view === 'requests'" ref="requestsTab" />
       <template v-else>

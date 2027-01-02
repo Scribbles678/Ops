@@ -154,9 +154,15 @@ export async function suggestFromCount(
   return sug.qty
 }
 
-/** The To order list: every suggestion for an active supply, by vendor then supply, taken-off ones included (flagged). */
-export async function listSuggestions(db: Queryable, siteId: string) {
-  return (await db.query(
+type Outlook = Awaited<ReturnType<typeof buildOutlook>>
+
+/**
+ * The To order list: every suggestion for an active supply, by vendor then supply, taken-off ones
+ * included (flagged), each with the day it runs out if only what's already on the way comes
+ * (`runs_out_on`, the outlook's; null when that can't be told).
+ */
+export async function listSuggestions(db: Queryable, siteId: string, today: string, outlook?: Outlook) {
+  const lines = (await db.query(
     `SELECT g.id, g.supply_id, s.name AS supply_name, s.uom, s.vendor_id, v.name AS vendor_name, v.is_active AS vendor_active,
             v.order_method, v.website, s.min_qty::float8 AS min_qty, s.max_qty::float8 AS max_qty, s.moq::float8 AS moq,
             s.case_pack::float8 AS case_pack, s.pallet_cases, s.order_unit, s.order_unit_size::float8 AS order_unit_size,
@@ -175,18 +181,27 @@ export async function listSuggestions(db: Queryable, siteId: string) {
      ORDER BY lower(v.name), lower(s.name)`,
     [siteId]
   )).rows
+  if (!lines.length) return []
+  const runsOut = new Map((outlook ?? await buildOutlook(db, siteId, today)).supplies.map((s) => [s.id, s.runs_out_on]))
+  return lines.map((l) => ({ ...l, runs_out_on: runsOut.get(l.supply_id) ?? null }))
 }
 
 /**
  * Supplies that have come down to their min since they were counted, by the estimate, and
  * aren't on To order: what the status list calls Order now that no count has put there.
  */
-export async function reachedMin(db: Queryable, siteId: string, today: string) {
+export async function reachedMin(db: Queryable, siteId: string, today: string, outlook?: Outlook) {
   const onList = new Set((await db.query('SELECT supply_id FROM supply_order_suggestions WHERE site_id = $1', [siteId])).rows.map((r) => r.supply_id as string))
-  const { supplies } = await buildOutlook(db, siteId, today)
+  const { supplies } = outlook ?? await buildOutlook(db, siteId, today)
   return supplies
     .filter((s) => s.on_hand != null && !onList.has(s.id) && Math.round((s.on_hand + s.on_order) * 100) / 100 <= s.min_qty)
     .map((s) => ({ supply_id: s.id, supply_name: s.name, vendor_name: s.vendor_name, uom: s.uom, on_hand: s.on_hand!, on_order: s.on_order, min_qty: s.min_qty }))
+}
+
+/** The whole Orders > To order view: the list, and what has come down to min since it was counted. */
+export async function toOrderView(db: Queryable, siteId: string, today: string) {
+  const outlook = await buildOutlook(db, siteId, today)
+  return { lines: await listSuggestions(db, siteId, today, outlook), reached_min: await reachedMin(db, siteId, today, outlook) }
 }
 
 /**
@@ -274,7 +289,8 @@ export async function updateSuggestion(db: Queryable, siteId: string, user: Auth
 
 /**
  * Place a vendor's To order: its lines (not those taken off) become one ordinary order,
- * dated today, with an optional PO number; then the vendor's suggestions are cleared.
+ * dated today, with an optional PO number and the day it's expected (`confirmed_arrival`);
+ * then the vendor's suggestions are cleared.
  * `expected` is what the page showed ({ suggestion id: quantity }): if anything differs —
  * a box that hadn't saved, someone else's change — nothing is ordered and the message
  * says so. Returns the order's id.
@@ -301,7 +317,7 @@ export async function placeSuggestions(db: Queryable, siteId: string, user: Auth
     }
   }
   const orderId = await createOrder(db, siteId, user, today, {
-    vendor_id: b.vendor_id, ordered_on: today, po_number: po, request_id: b.request_id,
+    vendor_id: b.vendor_id, ordered_on: today, confirmed_arrival: b.confirmed_arrival, po_number: po, request_id: b.request_id,
     lines: lines.map((l) => ({ supply_id: l.supply_id, qty_ordered: l.qty })),
   }, { fromToOrder: true })
   // Lines taken off for this vendor are done with too.

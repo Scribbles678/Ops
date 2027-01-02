@@ -13,7 +13,7 @@ shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, 
 screen at eight widths, then the Supplies jobs a mistake would hurt most in a browser
 (`scripts/check-flows.mjs`; since Dec 28, 2026 also that each number on the Overview opens a tab
 that agrees with it, and that the stock battery's color is what's on site, orders or not; since Jan 2027 that a lead time changed on a supply's page is its vendor's other supplies' too, and that
-the last number of the week's count, found by name, finishes it and shows what to order). It uses its own container, port and build folder and removes them, so it can't touch
+the last number of the week's count, found by name, finishes it and shows what to order, and that an order goes with the delivery date typed and warns when it's after the first supply runs out). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
 a date to Save: the preview, Shuffle, Fix it, targets, required assignments, copying and two leads saving

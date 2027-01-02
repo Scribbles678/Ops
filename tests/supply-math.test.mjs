@@ -277,6 +277,26 @@ test('Coming says what to do in words, not only in color', () => {
   eq(c({ ...next, lasts_days: 0, runs_out_no_delivery: '2026-12-26' }).length, 1, 'already out: Lasts says so')
 })
 
+test('placing an order says what runs out first, and when the date picked is too late', () => {
+  const today = '2027-01-04'
+  const lines = [{ supply_name: 'Tape', runs_out_on: '2027-01-20' }, { supply_name: 'Wrap', runs_out_on: '2027-01-15' }, { supply_name: 'Pens', runs_out_on: null }]
+  const first = { text: 'Runs out first: Wrap, about Fri, Jan 15', late: false }
+  assert.deepEqual(S.firstOutText(lines, '', today), first)
+  assert.deepEqual(S.firstOutText(lines, '2027-01-15', today), first, 'it lands that morning')
+  assert.deepEqual(S.firstOutText(lines, '2027-01-18', today), { text: 'Too late: Wrap runs out about Fri, Jan 15', late: true })
+  assert.deepEqual(S.firstOutText([{ supply_name: 'Wrap', runs_out_on: today }], '', today), { text: 'Out now: Wrap', late: true })
+  eq(S.firstOutText([lines[2]], '2027-01-18', today), null)
+})
+
+test('a moved date shows the first one it was given', () => {
+  const o = (confirmed_arrival, ...dates) => S.movedFrom({ confirmed_arrival, date_changes: dates.map((new_date) => ({ new_date })) })
+  eq(o('2027-01-08', '2027-01-08'), null)
+  eq(o('2027-01-14', '2027-01-08', '2027-01-12', '2027-01-14'), '2027-01-08')
+  eq(o('2027-01-08', '2027-01-08', '2027-01-12', '2027-01-08'), null, 'back where it was')
+  eq(o(null, '2027-01-08', null), null)
+  eq(o(null), null)
+})
+
 test('what a vendor really took reads oldest first, and one delivery reads right', () => {
   const recent = [9, 11, 8]
   eq(S.lastDeliveriesText(recent), 'The last 3 deliveries took 8, 11 and 9 working days')

@@ -72,11 +72,17 @@ test('the count puts what is at or below min on To order, and the status agrees'
 test('an order goes only with the quantities that were on screen, and once', { skip }, async () => {
   const { lines } = await toOrder()
   const seen = Object.fromEntries(lines.map((l) => [l.id, l.qty]))
+  for (const l of lines) eq(l.runs_out_on, (await outlook(l.supply_name)).runs_out_on, 'the window says the day the outlook does')
+  assert.ok(lines[0].runs_out_on > today)
+  const past = await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor, expected: seen, confirmed_arrival: '2020-01-01' })
+  eq(past.status, 400, 'a delivery before the order')
   const wrong = await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor, expected: { ...seen, [lines[0].id]: 5 } })
   eq(wrong.status, 409)
   eq((await toOrder()).lines.length, 2)
-  const placed = ok(await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor, expected: seen, request_id: randomUUID() }))
+  const placed = ok(await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: vendor, expected: seen, confirmed_arrival: lines[0].runs_out_on, request_id: randomUUID() }))
   eq(placed.order.lines.length, 2)
+  eq(placed.order.confirmed_arrival, lines[0].runs_out_on)
+  assert.deepEqual(placed.order.date_changes.map((c) => [c.old_date, c.new_date]), [[null, lines[0].runs_out_on]], 'the first date it was given')
   eq((await toOrder()).lines.length, 0)
   // The reply was lost and the button pressed again: the same order, not an error.
   const { request_id } = await one('SELECT request_id FROM supply_orders WHERE id = $1', [placed.order.id])

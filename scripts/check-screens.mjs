@@ -109,6 +109,7 @@ const SCREENS = [
   ['supplies count, a vendor', 'coordinator', '/supplies?tab=count', vendor(/Midwest Packaging/)],
   ['supplies count, a past one', 'coordinator', '/supplies?tab=count', async (p) => { await press('Past counts')(p); await press(/^Open the count/)(p) }],
   ['supplies to order', 'coordinator', '/supplies?tab=orders&view=to-order'],
+  ['supplies place an order', 'coordinator', '/supplies?tab=orders&view=to-order', press(/^Review and place/)],
   ['supplies on the way', 'coordinator', '/supplies?tab=orders&view=on-the-way'],
   ['supplies an order', 'coordinator', '/supplies?tab=orders&view=on-the-way', (p) => p.locator('table button').first().click()],
   ['supplies receive', 'coordinator', '/supplies?tab=orders&view=on-the-way', press(/^Receive the/)],

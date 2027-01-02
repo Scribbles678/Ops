@@ -5,7 +5,7 @@ import { listOrders } from '../../utils/supplyOrders'
 import { listSuggestions, placeSuggestions } from '../../utils/supplySuggestions'
 
 /**
- * Place a vendor's To order (`vendor_id`, optional `po_number`): it becomes an ordinary
+ * Place a vendor's To order (`vendor_id`, optional `po_number` and `confirmed_arrival`): it becomes an ordinary
  * order dated today. Returns the order and what's left on To order.
  */
 export default defineEventHandler(async (event) => {
@@ -16,6 +16,6 @@ export default defineEventHandler(async (event) => {
   const id = await transaction((client) => placeSuggestions(client, siteId, user, today, body))
   return {
     order: (await listOrders({ query }, siteId, today, { ids: [id] }))[0],
-    suggestions: await listSuggestions({ query }, siteId),
+    suggestions: await listSuggestions({ query }, siteId, today),
   }
 })

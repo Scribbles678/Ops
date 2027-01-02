@@ -1,7 +1,7 @@
 import { query } from '../../utils/db'
 import { requireSuppliesView, getSiteFilter } from '../../utils/authorize'
 import { teamToday } from '../../utils/teamTime'
-import { listSuggestions, reachedMin } from '../../utils/supplySuggestions'
+import { toOrderView } from '../../utils/supplySuggestions'
 
 /**
  * To order (docs/SUPPLIES.md): `lines` — what the weekly count suggests ordering, by
@@ -12,5 +12,5 @@ export default defineEventHandler(async (event) => {
   const user = requireSuppliesView(event)
   const siteId = getSiteFilter(user)
   const today = await teamToday({ query }, user.team_id!)
-  return { lines: await listSuggestions({ query }, siteId), reached_min: await reachedMin({ query }, siteId, today) }
+  return toOrderView({ query }, siteId, today)
 })

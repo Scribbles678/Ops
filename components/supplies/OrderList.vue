@@ -17,6 +17,7 @@
               <span class="max-md:order-1" :class="expected(o).cls">{{ expected(o).text }}</span>
               <!-- Late by the vendor's usual lead time: it never gave a date -->
               <span v-if="o.overdue && !o.confirmed_arrival" class="block text-[13px] text-gray-600 max-md:order-2 max-md:basis-full">usually here by {{ dayLabel(o.eta!) }}</span>
+              <span v-if="movedFrom(o)" class="block text-[13px] text-gray-600 max-md:order-2 max-md:basis-full">moved from {{ dayLabel(movedFrom(o)!) }}</span>
               <span v-if="!viewOnly" class="block max-md:order-4">
                 <input
                   v-if="boxShown(o)"
@@ -67,6 +68,7 @@
 import type { SupplyOrder } from '~/composables/useSupplyData'
 import { dayLabel, daysBetween } from '~/utils/supplyMath'
 import { countText, money } from '~/utils/supplyFormat'
+import { movedFrom } from '~/utils/supplyStatus'
 
 const props = withDefaults(defineProps<{ orders: SupplyOrder[]; today: string; past?: boolean }>(), { past: false })
 const emit = defineEmits<{ open: [order: SupplyOrder]; receive: [order: SupplyOrder]; saved: [order: SupplyOrder] }>()

@@ -70,6 +70,9 @@
         </li>
       </ul>
       <p class="border-t border-gray-200 py-2 text-right text-sm">About <span class="font-semibold">{{ money(placing.total) }}</span></p>
+      <label for="place-date" class="field-label">Expected delivery <span class="font-normal text-gray-600">(if known)</span></label>
+      <input id="place-date" ref="dateBox" v-model="date" type="date" :min="today" class="field max-w-[12rem]" aria-describedby="place-first-out" @keydown.enter.prevent="place" />
+      <p id="place-first-out" aria-live="polite" class="mb-4 mt-1.5 text-[13px]" :class="firstOut?.late ? 'font-medium text-orange-800' : 'text-gray-600'">{{ firstOut?.text }}</p>
       <label for="place-po" class="field-label">PO number <span class="font-normal text-gray-600">(optional)</span></label>
       <input id="place-po" v-model="po" type="text" maxlength="80" class="field" @keydown.enter.prevent="place" />
       <p class="mt-2 text-[13px] text-gray-600">This records the order here. {{ placing.order_method ? `Send it to the vendor by ${placing.order_method}.` : 'Send it to the vendor as you usually do.' }}</p>
@@ -86,9 +89,9 @@
 import type { SupplyOrder, SupplyToOrder, ToOrderList, ReachedMin } from '~/composables/useSupplyData'
 import { orderQtyText, orderUnitName, orderUnitSize } from '~/utils/supplyMath'
 import { countText, errorText, money, newRequestId, websiteHref } from '~/utils/supplyFormat'
-import { onHandText, qtyText } from '~/utils/supplyStatus'
+import { firstOutText, onHandText, qtyText } from '~/utils/supplyStatus'
 
-const props = defineProps<{ lines: SupplyToOrder[]; reached: ReachedMin[] }>()
+const props = defineProps<{ lines: SupplyToOrder[]; reached: ReachedMin[]; today: string }>()
 /** changed: the list is now this. placed: an order was made from it. stale: someone else changed it. */
 const emit = defineEmits<{ changed: [list: ToOrderList]; placed: [order: SupplyOrder, lines: SupplyToOrder[]]; stale: [] }>()
 const toast = useToast()
@@ -166,6 +169,10 @@ const placingVendor = ref('')
 /** The live group, not a copy: refused because someone changed it, the window then shows what it is now. */
 const placing = computed(() => groups.value.find((g) => g.vendor_id === placingVendor.value && g.lines.length) ?? null)
 const po = ref('')
+/** Ariba: the day set there. A website: the day it gives. Empty is fine; Orders > On the way asks later. */
+const date = ref('')
+const dateBox = ref<HTMLInputElement | null>(null)
+const firstOut = computed(() => placing.value && firstOutText(placing.value.lines, date.value, props.today))
 const error = ref('')
 const busy = ref(false)
 let requestId = ''
@@ -181,22 +188,26 @@ const review = async (g: Group) => {
   if (!boxes.settled(now.lines.map((l) => l.id))) { blocked.value = g.vendor_id; return }
   placingVendor.value = now.vendor_id
   po.value = ''
+  date.value = ''
   error.value = ''
   requestId = newRequestId()
 }
 const place = async () => {
   const g = placing.value
   if (!g || busy.value) return
+  // Half a date reads as none: the order would go without the one being typed.
+  if (dateBox.value?.validity.badInput) { error.value = 'Enter the whole delivery date, or clear it.'; return }
+  if (date.value && date.value < props.today) { error.value = "The delivery date can't be before today."; return }
   busy.value = true
   error.value = ''
   try {
     const r = await $fetch<{ order: SupplyOrder; suggestions: SupplyToOrder[] }>('/api/supply-order-suggestions/place', {
       method: 'POST',
-      body: { vendor_id: g.vendor_id, po_number: po.value, request_id: requestId, expected: Object.fromEntries(g.lines.map((l) => [l.id, l.qty])) },
+      body: { vendor_id: g.vendor_id, po_number: po.value, confirmed_arrival: date.value || null, request_id: requestId, expected: Object.fromEntries(g.lines.map((l) => [l.id, l.qty])) },
     })
     placingVendor.value = ''
     emit('placed', r.order, r.suggestions)
-    toast.success(`Order placed with ${g.vendor_name}. Add the expected date when they confirm it.`)
+    toast.success(`Order placed with ${g.vendor_name}.${r.order.confirmed_arrival ? '' : ' Add the expected date when they confirm it.'}`)
   } catch (err: any) {
     error.value = errorText(err, 'The order was not placed.')
     if (err?.statusCode === 409) emit('stale')

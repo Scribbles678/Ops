@@ -116,8 +116,13 @@ const orderingWhatIsOnScreen = async () => {
   await settle(page, 500)
   const dialog = page.locator('[role=dialog]')
   say('order: the window shows the new quantity', /\b50\b/.test(await dialog.innerText()))
+  const year = new Date().getFullYear() + 1
+  say('order: the window says what runs out first', await dialog.getByText(/^(Runs out first|Out now): /).isVisible())
+  await dialog.getByLabel('Expected delivery').fill(`${year}-12-28`)
+  say('order: a delivery date after that says so', await dialog.getByText(/^(Too late|Out now): /).isVisible())
   await dialog.getByRole('button', { name: 'Place order' }).click()
   await settle(page, 500)
+  say('order: it goes with the delivery date typed', sent?.confirmed_arrival === `${year}-12-28`, String(sent?.confirmed_arrival))
   say('order: it carries its own id, so a repeat makes one order', /^[0-9a-f-]{36}$/.test(sent?.request_id ?? ''))
   say('order: a refusal shows in the window', await dialog.getByText('Refused for the check').isVisible())
 }
@@ -245,6 +250,7 @@ const datesTypedByHand = async () => {
   await page.keyboard.press('Enter')
   await settle(page)
   say('orders: then exactly that date is saved, once', saved.length === 1 && saved[0] === `${year}-12-28`, saved.join(', '))
+  say('orders: a moved date says what it was first', await page.getByText(/^moved from \w{3}, /).count() > 0)
   say('orders: and its box closes', await comesTrue(async () => !(await input.count()) && await page.getByText(/^\w{3}, Dec 28/).first().isVisible()))
   await page.getByRole('button', { name: /the expected date of the/ }).first().click()
   await page.keyboard.press('Escape')
