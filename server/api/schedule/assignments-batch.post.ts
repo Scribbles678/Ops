@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     const inserted = await transaction(async (client) => {
       const results: any[] = []
       for (let i = 0; i < assignments.length; i++) {
-        const a = assignments[i]
+        const a = assignments[i]!
         const { employee_id, job_function_id, shift_id, schedule_date, start_time, end_time, assignment_order = 1 } = a
         if (!employee_id || !job_function_id || !shift_id || !schedule_date || !start_time || !end_time) {
           throw createError({

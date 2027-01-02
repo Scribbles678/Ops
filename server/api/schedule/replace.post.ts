@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
       // 3. Insert each assignment (same validation as assignments-batch)
       const results: any[] = []
       for (let i = 0; i < assignments.length; i++) {
-        const a = assignments[i]
+        const a = assignments[i]!
         const { employee_id, job_function_id, shift_id, schedule_date, start_time, end_time, assignment_order = 1 } = a
         if (!employee_id || !job_function_id || !shift_id || !schedule_date || !start_time || !end_time) {
           throw createError({

@@ -138,7 +138,7 @@ export default defineEventHandler(async (event) => {
   if (Math.random() < 0.01) { // 1% chance to run cleanup
     const cutoff = now - (5 * 60 * 1000) // 5 minutes ago
     Object.keys(rateLimitStore).forEach(k => {
-      if (rateLimitStore[k].resetTime < cutoff) {
+      if (rateLimitStore[k]!.resetTime < cutoff) {
         delete rateLimitStore[k]
       }
     })

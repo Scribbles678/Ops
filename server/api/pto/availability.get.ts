@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
   const openWeekend = openWeekendDays(settings['open_weekend_days'])
 
   const days: any[] = []
-  const [fy, fm, fd] = dateFrom.split('-').map(Number)
+  const [fy, fm, fd] = dateFrom.split('-').map(Number) as [number, number, number]
   const cursor = new Date(fy, fm - 1, fd)
 
   while (fmtDate(cursor) <= dateTo) {

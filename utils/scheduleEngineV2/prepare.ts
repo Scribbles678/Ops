@@ -222,7 +222,7 @@ export function prepare(input: PrepareInput): PreparedInput {
         let anyOpen = false
         for (let s = h; s < h + 4 && s < SLOTS_PER_DAY; s++) {
           if (openSlots[s] === 1) { anyOpen = true; continue }
-          clipped += arr[s]
+          clipped += arr[s]!
           arr[s] = 0
         }
         if (clipped > 0 && !anyOpen) staleHours.set(fnId, (staleHours.get(fnId) ?? 0) + clipped)

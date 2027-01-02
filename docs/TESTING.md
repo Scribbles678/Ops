@@ -32,7 +32,7 @@ long each and failed at random.
 boxes, tables, windows, browser pop-ups and hover tooltips that are made by hand, and `npm run check`
 fails when one of those numbers goes up, naming the files. Use the piece
 ([UI-STANDARD.md](./UI-STANDARD.md)); when a hand-made one goes, lower its number. Same for
-`TYPE_ERRORS` in `scripts/check.mjs` (84 since Jan 1, 2027, 168 before): both only go down.
+`TYPE_ERRORS` in `scripts/check.mjs` (66 since Jan 2, 2027, 168 in December): both only go down.
 
 **Documents go in the same commit as the code.** `scripts/check-docs.mjs` knows which document
 covers which part of the app. Git runs it before every commit (`.githooks/commit-msg`), for a

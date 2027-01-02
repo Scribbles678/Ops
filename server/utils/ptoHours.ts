@@ -88,7 +88,7 @@ export function ptoCapForDate(settings: Record<string, string>, dateStr: string)
 
   const [y, m, d] = dateStr.split('-').map(Number)
   if (!y || !m || !d) return legacy
-  const dowName = DOW_KEYS[new Date(y, m - 1, d).getDay()]
+  const dowName = DOW_KEYS[new Date(y, m - 1, d).getDay()]!
 
   try {
     const raw = settings['max_pto_hours_by_dow']
