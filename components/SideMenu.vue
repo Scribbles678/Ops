@@ -18,7 +18,7 @@
 <template>
   <div>
     <template v-if="shown">
-      <header class="flex h-14 items-center gap-1 bg-[#2E4AED] px-1 text-white print:hidden sm:hidden">
+      <header class="flex h-14 items-center gap-1 bg-abbott px-1 text-white print:hidden sm:hidden">
         <button ref="burger" type="button" class="flex h-11 w-11 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Open the menu" :aria-expanded="open" @click="opened = 'pressed'">
           <svg class="h-6 w-6" :class="LINES" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
@@ -30,7 +30,7 @@
       <aside
         ref="menu"
         aria-label="Menu"
-        class="fixed inset-y-0 left-0 z-[45] flex flex-col overflow-hidden bg-[#2E4AED] text-white transition-all motion-reduce:transition-none print:hidden max-sm:w-[272px]"
+        class="fixed inset-y-0 left-0 z-[45] flex flex-col overflow-hidden bg-abbott text-white transition-all motion-reduce:transition-none print:hidden max-sm:w-[272px]"
         :class="[open ? 'sm:w-[248px]' : 'max-sm:invisible max-sm:-translate-x-full sm:w-16', opened && !pinned ? 'shadow-2xl' : '']"
         :style="{ transitionDuration: `${MENU_MS.slide}ms` }"
         @pointerenter="onMouse($event, true)"
@@ -42,7 +42,7 @@
         <div class="flex h-[60px] shrink-0 items-center pl-4 pr-2">
           <!-- Folded, only the logo's first letter shows: the rest is past the edge. -->
           <span class="block h-[26px] shrink-0 overflow-hidden" :class="open ? 'w-[166px]' : 'w-[166px] sm:w-[31px]'"><img src="/abbott_full_logo.png" alt="Abbott" class="h-[26px] w-[165px] max-w-none" /></span>
-          <button v-if="roomy && open" type="button" class="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white" :class="pinned ? 'bg-white text-[#2E4AED]' : 'hover:bg-white/15'" aria-label="Keep the menu open" :aria-pressed="pinned" @click="pin">
+          <button v-if="roomy && open" type="button" class="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white" :class="pinned ? 'bg-white text-abbott' : 'hover:bg-white/15'" aria-label="Keep the menu open" :aria-pressed="pinned" @click="pin">
             <svg class="h-5 w-5" :class="LINES" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7" /></svg>
           </button>
         </div>
@@ -123,7 +123,7 @@ const LINES = 'fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-
 const ICON = 'h-[22px] w-[22px] shrink-0'
 /** One line of the menu. Its icon stays where it is while the menu opens around it. */
 const LINE = 'mx-2 mb-0.5 h-11 w-[calc(100%-16px)] shrink-0 items-center gap-4 overflow-hidden whitespace-nowrap rounded-lg px-[13px] text-left text-[15px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white sm:[@media(pointer:fine)]:h-10 sm:[@media(pointer:fine)]:text-sm'
-const HERE = 'bg-white !font-semibold text-[#2339c4]'
+const HERE = 'bg-white !font-semibold text-abbott-dark'
 const HIDDEN_ON = ['/login', '/display', '/reset-password']
 /** More teams than this and the list gets a box to find one. */
 const SEARCH_FROM = 8

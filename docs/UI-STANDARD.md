@@ -16,7 +16,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 2. **One layout for every width.** Not a desktop table beside a phone card list. Fold it.
 3. **What needs doing comes first.** Late and critical at the top. History, settings and
    explanations are a click away.
-4. **One main button per screen or window** (`btn-main`). Everything else is `btn-line`.
+4. **One main button per screen or window** (`btn-main`, in Abbott blue). Everything else is `btn-line`.
    Red (`btn-danger`) only destroys or writes off. A link reads as a link (`link`).
 5. **Fingers:** 44 px tall on a phone, 36 px from 640 px. Text in boxes is 16 px on a phone
    (iPhones zoom in on less). A tablet is pressed with a finger too, so it keeps 44 px at any
@@ -44,7 +44,7 @@ thing to do is on screen without scrolling; everything else waits behind a click
 | Piece | Use | Where |
 |---|---|---|
 | Page | `min-h-screen bg-gray-50` › `mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8` | `pages/supplies/index.vue` |
-| `SideMenu` | the menu beside every page (`app.vue`), in Abbott blue (`#2E4AED`, white logo): every page the account may open; the site and team, and the one list that changes them; your account. Folded to icons, it opens over the page for a mouse or Tab, by ☰ for a finger, and the pin keeps it open from 1280 px. Its pages and its speed in milliseconds (`MENU_MS`) are in `utils/sideMenu.ts`. There is no Home page, and a page never draws its own menu | every page |
+| `SideMenu` | the menu beside every page (`app.vue`), in Abbott blue (`abbott` in `tailwind.config.js`, white logo): every page the account may open; the site and team, and the one list that changes them; your account. Folded to icons, it opens over the page for a mouse or Tab, by ☰ for a finger, and the pin keeps it open from 1280 px. Its pages and its speed in milliseconds (`MENU_MS`) are in `utils/sideMenu.ts`. There is no Home page, and a page never draws its own menu | every page |
 | `UiPageHeader` | title (with a `badge`: "View only", or its `title` slot for an ⓘ), one line, Back only to the page it belongs to (a supply, to Supplies), actions (a Menu on a phone) | every page |
 | `UiTabs` | a page's sections: five at most, kept in the address (`?tab=`). `short` is a shorter name for a phone, so they all fit | Supplies |
 | `UiSegments` | views inside a tab (`?view=`), or an either/or choice | Orders |

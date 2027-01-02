@@ -1,6 +1,6 @@
 <!-- The sign-in pages' frame: the logo, the app's name, and a white box for the form. -->
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-[#2E4AED] px-4 py-8">
+  <main class="flex min-h-screen items-center justify-center bg-abbott px-4 py-8">
     <div class="w-full max-w-md">
       <div class="mb-6 text-center">
         <img src="/abbott_full_logo.png" alt="Abbott" class="mx-auto mb-4 h-auto max-h-14 object-contain" />

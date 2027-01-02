@@ -11,7 +11,7 @@
     @apply inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-4 text-sm font-medium sm:min-h-[36px];
     @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .btn-main { @apply border-blue-600 bg-blue-600 text-white hover:bg-blue-700; }
+  .btn-main { @apply border-abbott bg-abbott text-white hover:bg-abbott-dark; }
   .btn-line { @apply border-gray-400 bg-white text-gray-900 hover:bg-gray-50; }
   .btn-danger { @apply border-red-700 bg-red-700 text-white hover:bg-red-800; }
   /* A button or link that reads as a link; the padding makes it easy to hit without looking big. */
