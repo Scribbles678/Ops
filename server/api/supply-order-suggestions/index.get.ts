@@ -5,9 +5,9 @@ import { toOrderView } from '../../utils/supplySuggestions'
 
 /**
  * To order (docs/SUPPLIES.md): `lines` — what the weekly count suggests ordering, by
- * vendor; `reached_min` — supplies that have come down to min since they were counted, by
- * the estimate, and aren't on the list yet; `reaches_min_soon` — those that will by the next
- * count; `too_late` — orders already placed that come after a supply runs out.
+ * vendor; `week` — where the count and its orders stand; `runs_out_soon` — supplies that run out
+ * before the next count's order could come; `too_late` — orders already placed that come after a
+ * supply runs out; `first_out` — what runs out first on each open order.
  */
 export default defineEventHandler(async (event) => {
   const user = requireSuppliesView(event)

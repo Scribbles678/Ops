@@ -80,7 +80,7 @@ export async function listOrders(
 ) {
   const ids_ = typeof which === 'object' ? which.ids : null
   const orders = (await db.query(
-    `SELECT o.id, o.vendor_id, v.name AS vendor_name, o.ordered_on::text, o.po_number,
+    `SELECT o.id, o.vendor_id, v.name AS vendor_name, v.contact_name, v.contact_phone, o.ordered_on::text, o.po_number,
             o.confirmed_arrival::text, o.notes, o.received_on::text, o.closed_on::text, o.closed_reason,
             o.closed_by_name, o.created_by_name, o.created_at
      FROM supply_orders o JOIN supply_vendors v ON v.id = o.vendor_id
@@ -95,8 +95,8 @@ export async function listOrders(
   const ids = orders.map((o) => o.id)
   const lines = (await db.query(
     `SELECT l.id, l.order_id, l.supply_id, s.name AS supply_name, s.uom, s.case_pack::float8 AS case_pack, s.pallet_cases,
-            s.order_unit, s.order_unit_size::float8 AS order_unit_size,
-            l.qty_ordered::float8 AS qty_ordered, l.price_paid::float8 AS price_paid,
+            s.order_unit, s.order_unit_size::float8 AS order_unit_size, s.vendor_part_number, s.sap_part_number,
+            l.qty_ordered::float8 AS qty_ordered, l.not_coming_qty::float8 AS not_coming_qty, l.price_paid::float8 AS price_paid,
             COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL), 0)::float8 AS qty_received
      FROM supply_order_lines l JOIN supplies s ON s.id = l.supply_id
      WHERE l.order_id = ANY($1::uuid[]) ORDER BY lower(s.name)`,
@@ -292,9 +292,11 @@ export async function createOrder(
 /**
  * Change an order: its date, PO number, confirmed ETA (each change kept), notes, and a
  * line's quantity or price paid. A received order can still have its prices corrected
- * to the invoice; a closed one is locked.
+ * to the invoice; a closed one is locked. A line sent with `not_coming` loses what hasn't arrived:
+ * it stops counting as on the way, and the order keeps how much that was (migration 054).
+ * Returns the supplies that lost something that way.
  */
-export async function updateOrder(db: Queryable, siteId: string, user: AuthUser, orderId: string, today: string, body: unknown) {
+export async function updateOrder(db: Queryable, siteId: string, user: AuthUser, orderId: string, today: string, body: unknown): Promise<string[]> {
   const o = await lockOrder(db, siteId, orderId)
   if (o.closed_on) throw createError({ statusCode: 409, message: 'This order is closed, so it can no longer be changed.' })
   const b = (body ?? {}) as Body
@@ -303,6 +305,7 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
   const set = (col: string, v: unknown) => { params.push(v); sets.push(`${col} = $${params.length}`) }
   // What changed, for the change log.
   const changed: string[] = []
+  const dropped: string[] = []
 
   if ('ordered_on' in b) {
     const on = dateField(b, 'ordered_on', 'the order date', true)!
@@ -346,7 +349,7 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
       const l = (raw ?? {}) as Body
       if (typeof l.id !== 'string' || !UUID.test(l.id)) throw badRequest('Each line needs its id.')
       const line = (await db.query(
-        `SELECT l.qty_ordered::float8 AS qty_ordered, l.price_paid::float8 AS price_paid, s.name,
+        `SELECT l.supply_id, l.qty_ordered::float8 AS qty_ordered, l.price_paid::float8 AS price_paid, s.name, s.uom,
                 COALESCE((SELECT sum(r.qty) FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL), 0)::float8 AS received
          FROM supply_order_lines l JOIN supplies s ON s.id = l.supply_id
          WHERE l.id = $1 AND l.order_id = $2`,
@@ -355,12 +358,21 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
       if (!line) throw badRequest("That line isn't on this order.")
       const lineSets: string[] = []
       const lp: unknown[] = [l.id]
-      if ('qty_ordered' in l) {
+      if (l.not_coming === true) {
+        if (!o.open) throw badRequest('This order has arrived; nothing is still to come.')
+        const rest = Math.round((line.qty_ordered - line.received) * 100) / 100
+        if (rest <= 0) throw createError({ statusCode: 409, message: `All of ${line.name} has already arrived.` })
+        lp.push(rest)
+        lineSets.push(`qty_ordered = qty_ordered - $${lp.length}`, `not_coming_qty = not_coming_qty + $${lp.length}`)
+        changed.push(`${qtyText(rest)} ${line.uom} of ${line.name} not coming`)
+        dropped.push(line.supply_id)
+      } else if ('qty_ordered' in l) {
         if (!o.open) throw badRequest("This order has arrived; its quantities can't change.")
         const qty = readNumberField(l, 'qty_ordered', `the quantity for ${line.name}`, { above: 0, max: MAX_QTY, decimals: 2, required: true })!
         if (qty < line.received) throw badRequest(`${line.name}: ${line.received} already arrived, so the quantity can't be less.`)
         lp.push(qty)
-        lineSets.push(`qty_ordered = $${lp.length}`)
+        // Coming after all: ordering more again takes it off what wasn't.
+        lineSets.push(`qty_ordered = $${lp.length}`, `not_coming_qty = GREATEST(0, not_coming_qty - GREATEST(0, $${lp.length} - qty_ordered))`)
         if (qty !== line.qty_ordered) changed.push(`${line.name} quantity ${qtyText(line.qty_ordered)} → ${qtyText(qty)}`)
       }
       if ('price_paid' in l) {
@@ -371,12 +383,17 @@ export async function updateOrder(db: Queryable, siteId: string, user: AuthUser,
       }
       if (lineSets.length) await db.query(`UPDATE supply_order_lines SET ${lineSets.join(', ')} WHERE id = $1`, lp)
     }
+    if (dropped.length && !(await db.query(
+      `SELECT 1 FROM supply_order_lines l WHERE l.order_id = $1
+         AND (l.qty_ordered > 0 OR EXISTS (SELECT 1 FROM supply_receipts r WHERE r.line_id = l.id AND r.voided_at IS NULL)) LIMIT 1`, [orderId]
+    )).rows[0]) throw badRequest('That would leave nothing on this order. Cancel the order instead.')
     // Lowering an open line to what has already arrived can complete the order.
     if (o.open && await completeIfReceived(db, orderId)) changed.push('now received in full')
   }
   if (changed.length) {
     await logSupplyActivity(db, { siteId, actor: user, area: 'order', action: 'edit', entityId: orderId, summary: `Edited ${orderName(o)}: ${changed.join('; ')}` })
   }
+  return dropped
 }
 
 /**

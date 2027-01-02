@@ -13,7 +13,7 @@ shift changes and holidays (`tests/staffing-outlook.test.mjs`) through the API, 
 screen at eight widths, then the Supplies jobs a mistake would hurt most in a browser
 (`scripts/check-flows.mjs`; since Jan 2, 2027 also that the display board says so when the network is gone, never shows yesterday as today, and closes a form left open, on a made-up day; its grouping is in `tests/board.test.mjs`; also that Home's background is chosen from the side menu, on any page, and kept on the account, so it's there on another computer, and that old Settings links open the right page and an unsaved rule survives a change of tab; since Dec 28, 2026 also that each number on the Overview opens a tab
 that agrees with it, and that the stock battery's color is what's on site, orders or not; since Jan 2027 that the days from ordering to delivery changed on a supply's page are its vendor's other supplies' too, that
-a min that's too low can be settled from Setup with Use these or Keep mine, that a supply added early is on the order, and that
+a min that's too low can be settled from Setup with Use these or Keep mine, that an order marked placed stays on the page and counts for the managers, that Enter saves neither a delivery nor a new order, that History finds an order by a supply on it, and that
 the last number of the week's count, found by name, finishes it and shows what to order, and that an order goes with the delivery date typed and warns when it's after the first supply runs out). It uses its own container, port and build folder and removes them, so it can't touch
 your database or a running dev server. Run it before every commit; the tiers are for looking
 closer. Its browser jobs (`scripts/check-flows.mjs`) also go through Create Schedule from picking
@@ -452,7 +452,9 @@ Any change to a **write** endpoint, the roles, or account management should also
    dated today at current prices and clears its To order; a New order takes its supplies
    off To order; Site B sees none of it. In the browser: the supply window's packaging
    (MoQ converts with the unit), In packs adds up and saves, the To order cards (box in
-   cases, = roll under it, whole cases only), take off / put back, place with a PO #.
+   cases, = roll under it, whole cases only), take off / put back, Order placed with a PO #.
+   Not coming (054), what runs out before the next count's order, the week's line for
+   managers and a request's changed day are in `tests/supplies.test.mjs`.
    Selling units (042, revised Oct 25): any unit on the UofM list, with its size (a unit
    off the list is a 400, no size is a 400 and a CHECK); renaming "carton" renames it on
    the supplies sold by it, removing it is a 409 while one is; picking or changing to the

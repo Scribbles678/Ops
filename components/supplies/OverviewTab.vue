@@ -1,5 +1,6 @@
 <!--
-  Supplies → Overview (docs/SUPPLIES.md): four numbers that each open the tab where that work
+  Supplies → Overview (docs/SUPPLIES.md): where this week's count and orders stand in one line
+  (Jan 2027: only the coordinator can look in Ariba), four numbers that each open the tab where that work
   is done, then the whole month (Michael, Dec 28 2026). Three lists sat under the month until
   then, each a copy of the top of Stock, On the way or Requests. Deliveries still due and every
   supply's status come from the outlook, the same numbers as those tabs.
@@ -8,6 +9,10 @@
   <section aria-label="Overview" class="space-y-6">
     <UiLoadState :state="state" :message="loadError" @retry="load" />
     <template v-if="state === 'ready' && cal && outlook">
+      <NuxtLink v-if="week" :to="{ query: { tab: 'orders', view: 'to-order' } }" class="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-[15px] hover:bg-gray-50">
+        <span class="min-w-0 font-medium text-gray-900">{{ weekText(week) }}<span v-if="week.overdue && week.ordered < week.vendors" class="ml-2 inline-block"><UiBadge tone="act">{{ week.vendors - week.ordered }} not ordered yet</UiBadge></span></span>
+        <span class="link shrink-0">See the orders</span>
+      </NuxtLink>
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <UiStatTile label="Weekly count" :value="countTile.value" :sub="countTile.sub" :tone="countTile.late ? 'act' : 'none'" :action="() => go('count')" />
         <UiStatTile label="Needs attention" :value="attention.length ? countText(attention.length, 'supply', 'supplies') : 'Nothing'" :sub="attentionSub" :tone="attention.some((s) => s.status === 'critical') ? 'bad' : attention.length ? 'act' : 'none'" :action="() => go('supplies', { view: 'stock', all: '1' })" />
@@ -34,10 +39,11 @@
 </template>
 
 <script setup lang="ts">
-import { useSupplyData, type PurchaseRequest, type SupplyCountSummary } from '~/composables/useSupplyData'
+import { useSupplyData, type OrderWeek, type PurchaseRequest, type SupplyCountSummary } from '~/composables/useSupplyData'
 import { dayLabel, addDaysISO } from '~/utils/supplyMath'
 import { monthEvents, type CalendarMonth } from '~/utils/supplyCalendarEvents'
 import { countText, errorText } from '~/utils/supplyFormat'
+import { weekText } from '~/utils/supplyStatus'
 
 const { outlook, loadOutlook, settingsVersion, requestsVersion } = useSupplyData()
 const toast = useToast()
@@ -47,6 +53,7 @@ interface CountList { today: string; due_date: string; count_id: string | null; 
 const cal = ref<CalendarMonth | null>(null)
 const counts = ref<CountList | null>(null)
 const requests = ref<PurchaseRequest[]>([])
+const week = ref<OrderWeek | null>(null)
 const month = ref('')
 const state = ref<'loading' | 'error' | 'ready'>('loading')
 const loadError = ref('')
@@ -55,12 +62,14 @@ let asked = 0
 const load = async () => {
   const mine = ++asked
   try {
-    const [c, , k, r] = await Promise.all([
+    const [c, , k, r, w] = await Promise.all([
       $fetch<CalendarMonth>('/api/supply-calendar', { params: month.value ? { month: month.value } : {} }),
       loadOutlook(),
       $fetch<CountList>('/api/supply-counts'),
       $fetch<{ open: PurchaseRequest[] }>('/api/supply-requests'),
+      $fetch<OrderWeek>('/api/supply-order-week'),
     ])
+    week.value = w
     requests.value = r.open
     counts.value = k
     if (mine === asked) { cal.value = c; month.value = c.month }

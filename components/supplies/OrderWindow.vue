@@ -1,6 +1,6 @@
 <!--
   Everything about one order: its lines, what arrived (each delivery correctable), how the
-  expected date moved — and what can still be done with it: receive, change, cancel the rest.
+  expected date moved — and what can still be done with it: receive, change, take one supply off, cancel the rest.
 -->
 <template>
   <UiModal :title="mode === 'edit' ? `Change the ${order.vendor_name} order` : `${order.vendor_name} order`" size="lg" :busy="busy" @close="emit('close')">
@@ -10,19 +10,22 @@
         <UiBadge :tone="status.tone">{{ status.text }}</UiBadge>
         <span class="text-gray-700">{{ order.po_number ? `PO ${order.po_number} · ` : '' }}ordered {{ dayLabel(order.ordered_on) }}{{ order.created_by_name ? ` by ${order.created_by_name}` : '' }}</span>
       </div>
+      <p v-if="order.contact_name || order.contact_phone" class="text-gray-700">Contact: {{ order.contact_name }} <component :is="telHref(order.contact_phone) ? 'a' : 'span'" v-if="order.contact_phone" :href="telHref(order.contact_phone)" :class="telHref(order.contact_phone) ? 'whitespace-nowrap font-medium text-blue-700 hover:underline' : ''">{{ order.contact_phone }}</component></p>
       <p v-if="order.closed_on" class="text-gray-700">Canceled by {{ order.closed_by_name || 'someone' }}: {{ order.closed_reason }}</p>
       <ul class="divide-y divide-gray-200 border-y border-gray-200">
         <li v-for="l in order.lines" :key="l.id" class="flex justify-between gap-3 py-2.5">
-          <span class="min-w-0 break-words text-gray-900">{{ l.supply_name }}<span class="block text-[13px] text-gray-600">{{ orderQtyText(l.qty_ordered, l) }}{{ l.price_paid == null ? ', no price' : ` at ${unitPrice(l.price_paid)} per ${l.uom}` }}</span></span>
-          <span class="shrink-0 text-right">{{ l.price_paid == null ? '—' : money(l.qty_ordered * l.price_paid) }}<span class="block text-[13px]" :class="l.qty_received >= l.qty_ordered ? 'text-green-800' : 'text-gray-600'">{{ l.qty_received >= l.qty_ordered ? 'All here' : l.qty_received ? `${orderQtyText(l.qty_received, l)} here` : 'None yet' }}</span></span>
+          <span class="min-w-0 break-words text-gray-900">{{ l.supply_name }}<span v-if="partText(l)" class="block text-[13px] text-gray-600">{{ partText(l) }}</span><span class="block text-[13px] text-gray-600">{{ orderQtyText(l.qty_ordered || l.not_coming_qty, l) }}{{ l.price_paid == null ? ', no price' : ` at ${unitPrice(l.price_paid)} ${perText(l.uom)}` }}</span><span v-if="l.qty_ordered && l.not_coming_qty" class="block text-[13px] text-gray-600">{{ orderQtyText(l.not_coming_qty, l) }} more not coming</span></span>
+          <span class="shrink-0 text-right">{{ l.price_paid == null || !l.qty_ordered ? '—' : money(l.qty_ordered * l.price_paid) }}<span class="block text-[13px]" :class="l.qty_ordered && l.qty_received >= l.qty_ordered ? 'text-green-800' : 'text-gray-600'">{{ !l.qty_ordered ? 'Not coming' : l.qty_received >= l.qty_ordered ? 'All here' : l.qty_received ? `${orderQtyText(l.qty_received, l)} here` : 'None yet' }}</span>
+            <button v-if="canDrop(l)" type="button" class="link text-[13px]" :aria-label="`${l.supply_name} is not coming`" @click="error = ''; dropping = l">Not coming?</button></span>
         </li>
       </ul>
-      <p class="text-right">Total <span class="font-semibold">{{ money(order.total) }}</span><template v-if="order.unpriced_lines"> + {{ countText(order.unpriced_lines, 'line') }} with no price</template></p>
+      <p class="text-right">Total: <span class="font-semibold">{{ totalText(order.total, order.unpriced_lines, order.lines.length) }}</span></p>
       <div v-if="order.deliveries.length">
         <h4 class="font-semibold text-gray-900">Deliveries</h4>
-        <ul class="divide-y divide-gray-200">
-          <li v-for="d in order.deliveries" :key="d.id" class="flex items-center justify-between gap-3 py-1.5">
-            <span class="min-w-0 break-words text-gray-900">{{ dayLabel(d.received_on) }}: {{ orderQtyText(d.qty, lineOf(d.line_id)) }} of {{ lineOf(d.line_id).supply_name }}<span v-if="d.received_by_name" class="block text-[13px] text-gray-600">recorded by {{ d.received_by_name }}</span></span>
+        <ul v-for="g in deliveryDays" :key="g.key" class="mt-1.5">
+          <li class="text-[13px] font-medium text-gray-700">{{ dayLabel(g.on) }}{{ g.by ? `, recorded by ${g.by}` : '' }}</li>
+          <li v-for="d in g.items" :key="d.id" class="flex items-center justify-between gap-3 py-1">
+            <span class="min-w-0 break-words text-gray-900">{{ lineOf(d.line_id).supply_name }}: {{ orderQtyText(d.qty, lineOf(d.line_id)) }}</span>
             <button v-if="!viewOnly" type="button" class="link shrink-0" :aria-label="`Correct the ${dayLabel(d.received_on)} delivery of ${lineOf(d.line_id).supply_name}`" @click="startFix(d)">Correct</button>
           </li>
         </ul>
@@ -38,13 +41,14 @@
     <form v-else-if="mode === 'edit'" id="order-edit" class="space-y-3" @submit.prevent="saveEdit">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div><label for="edit-date" class="field-label">Ordered on</label><input id="edit-date" v-model="form.ordered_on" type="date" :max="today" class="field" /></div>
-        <div><label for="edit-po" class="field-label">PO number</label><input id="edit-po" v-model="form.po_number" type="text" maxlength="80" class="field" /></div>
+        <div v-if="isOpen"><label for="edit-expected" class="field-label">Expected <span class="font-normal text-gray-600">(if known)</span></label><input id="edit-expected" v-model="form.confirmed_arrival" type="date" :min="form.ordered_on" class="field" /></div>
+        <div><label for="edit-po" class="field-label">PO number</label><input id="edit-po" :data-autofocus="addPo || undefined" v-model="form.po_number" type="text" maxlength="80" class="field" /></div>
       </div>
       <ul class="divide-y divide-gray-200 border-y border-gray-200">
         <li v-for="l in form.lines" :key="l.line.id" class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 py-3">
-          <span class="min-w-0 basis-full break-words text-sm text-gray-900 sm:flex-1 sm:basis-40">{{ l.line.supply_name }}<span v-if="l.line.qty_received" class="block text-[13px] text-gray-600">{{ qtyText(l.line.qty_received) }} {{ l.line.uom }} already here</span></span>
+          <span class="min-w-0 basis-full break-words text-sm text-gray-900 sm:flex-1 sm:basis-40">{{ l.line.supply_name }}<span v-if="l.line.qty_received" class="block text-[13px] text-gray-600">{{ uomQtyText(l.line.qty_received, l.line.uom) }} already here</span></span>
           <SuppliesSellingQty v-if="isOpen" v-model="l.qty" :pack="l.line" :label="`Quantity of ${l.line.supply_name}`" />
-          <label class="w-32 text-[13px] text-gray-700"><input v-model="l.price" type="number" min="0" step="any" inputmode="decimal" class="field text-right" :aria-label="`Price per ${l.line.uom} of ${l.line.supply_name}`" /><span>$ per {{ l.line.uom }}</span></label>
+          <label class="w-32 text-[13px] text-gray-700"><input v-model="l.price" type="number" min="0" step="any" inputmode="decimal" class="field text-right" :aria-label="`Price per ${l.line.uom} of ${l.line.supply_name}`" /><span>$ {{ perText(l.line.uom) }}</span></label>
         </li>
       </ul>
       <div><label for="edit-notes" class="field-label">Notes</label><textarea id="edit-notes" v-model="form.notes" rows="2" maxlength="1000" class="field"></textarea></div>
@@ -84,6 +88,16 @@
     </template>
   </UiModal>
 
+  <!-- One supply won't come -->
+  <UiModal v-if="dropping" title="Not coming?" layer="top" :busy="busy" @close="dropping = null">
+    <p class="text-sm text-gray-700">{{ orderQtyText(left(dropping), dropping) }} of {{ dropping.supply_name }} comes off this order, which still says it was asked for. If that leaves it at or below its min, it goes back on To order.</p>
+    <p v-if="error" role="alert" class="form-error mt-3">{{ error }}</p>
+    <template #footer>
+      <button type="button" class="btn-line" :disabled="busy" @click="dropping = null">Keep it</button>
+      <button type="button" class="btn-main" :disabled="busy" @click="saveDrop">{{ busy ? 'Saving…' : 'Not coming' }}</button>
+    </template>
+  </UiModal>
+
   <!-- The rest won't come -->
   <UiModal v-if="canceling" :title="order.status === 'partial' ? 'Cancel what hasn\'t arrived?' : 'Cancel this order?'" layer="top" :busy="busy" @close="canceling = false">
     <form id="cancel-form" class="space-y-3" @submit.prevent="saveCancel">
@@ -100,11 +114,10 @@
 
 <script setup lang="ts">
 import type { SupplyOrder } from '~/composables/useSupplyData'
-import { dayLabel, daysBetween, orderQtyText } from '~/utils/supplyMath'
-import { countText, errorText, money, numOrNull, unitPrice } from '~/utils/supplyFormat'
-import { qtyText } from '~/utils/supplyStatus'
+import { dayLabel, daysBetween, orderQtyText, uomQtyText } from '~/utils/supplyMath'
+import { countText, errorText, money, numOrNull, partText, telHref, totalText, unitPrice } from '~/utils/supplyFormat'
 
-const props = defineProps<{ order: SupplyOrder; today: string }>()
+const props = defineProps<{ order: SupplyOrder; today: string; /** Open on the PO number, to add it. */ addPo?: boolean }>()
 const emit = defineEmits<{ close: []; receive: [order: SupplyOrder]; saved: [order: SupplyOrder]; stale: [] }>()
 const toast = useToast()
 
@@ -114,7 +127,18 @@ const busy = ref(false)
 const error = ref('')
 watch([mode], () => { error.value = '' })
 const isOpen = computed(() => props.order.status === 'open' || props.order.status === 'partial')
+const perText = (uom: string) => (/^each$/i.test(uom) ? 'each' : `per ${uom}`)
 const lineOf = (id: string) => props.order.lines.find((l) => l.id === id)!
+/** What came, a day at a time. */
+const deliveryDays = computed(() => {
+  const out = new Map<string, { key: string; on: string; by: string | null; items: SupplyOrder['deliveries'] }>()
+  for (const d of props.order.deliveries) {
+    const key = `${d.received_on} ${d.received_by_name}`
+    if (!out.has(key)) out.set(key, { key, on: d.received_on, by: d.received_by_name, items: [] })
+    out.get(key)!.items.push(d)
+  }
+  return [...out.values()]
+})
 const status = computed(() => {
   const o = props.order
   if (o.status === 'closed') return { tone: 'none' as const, text: `Canceled ${dayLabel(o.closed_on!)}` }
@@ -145,18 +169,20 @@ const send = async (request: () => Promise<SupplyOrder>, done: string, fallback:
 }
 
 // ---- Change: only what's different is sent, so an old window can't undo someone else's change ----
-const form = reactive({ ordered_on: '', po_number: '', notes: '', lines: [] as { line: SupplyOrder['lines'][number]; qty: number | null; price: number | string }[] })
+const form = reactive({ ordered_on: '', confirmed_arrival: '', po_number: '', notes: '', lines: [] as { line: SupplyOrder['lines'][number]; qty: number | null; price: number | string }[] })
 /** The order as it was when Change was pressed: what's compared, so a refresh meanwhile can't make an old value look like a change. */
 let opened = props.order
 const startEdit = () => {
   const o = opened = props.order
-  Object.assign(form, { ordered_on: o.ordered_on, po_number: o.po_number ?? '', notes: o.notes ?? '', lines: o.lines.map((line) => ({ line, qty: line.qty_ordered, price: line.price_paid ?? '' })) })
+  Object.assign(form, { ordered_on: o.ordered_on, confirmed_arrival: o.confirmed_arrival ?? '', po_number: o.po_number ?? '', notes: o.notes ?? '', lines: o.lines.map((line) => ({ line, qty: line.qty_ordered, price: line.price_paid ?? '' })) })
   mode.value = 'edit'
 }
+if (props.addPo) startEdit()
 const saveEdit = async () => {
   const o = opened
   const body: Record<string, unknown> = {}
   if (form.ordered_on !== o.ordered_on) body.ordered_on = form.ordered_on
+  if (isOpen.value && form.confirmed_arrival !== (o.confirmed_arrival ?? '')) body.confirmed_arrival = form.confirmed_arrival || null
   if (form.po_number !== (o.po_number ?? '')) body.po_number = form.po_number
   if (form.notes !== (o.notes ?? '')) body.notes = form.notes
   const lines = form.lines.flatMap((l) => {
@@ -175,6 +201,18 @@ const startFix = (d: SupplyOrder['deliveries'][number]) => { error.value = ''; f
 const saveFix = async () => {
   const f = fixing.value!
   if (await send(() => $fetch<SupplyOrder>(`/api/supply-orders/${props.order.id}/deliveries/${f.d.id}`, { method: 'PUT', body: { qty: f.qty, received_on: f.on, reason: f.reason } }), 'Delivery corrected.', 'The delivery was not corrected.')) fixing.value = null
+}
+
+// ---- One supply the vendor can't send: it stops counting as on the way, the rest stays ----------
+type Line = SupplyOrder['lines'][number]
+const left = (l: Line) => Math.round((l.qty_ordered - l.qty_received) * 100) / 100
+/** Not the only thing on the order: that is canceling it. */
+const canDrop = (l: Line) => !viewOnly.value && isOpen.value && left(l) > 0
+  && (l.qty_received > 0 || props.order.lines.some((x) => x.id !== l.id && x.qty_ordered > 0))
+const dropping = ref<Line | null>(null)
+const saveDrop = async () => {
+  const l = dropping.value!
+  if (await send(() => $fetch<SupplyOrder>(`/api/supply-orders/${props.order.id}`, { method: 'PUT', body: { lines: [{ id: l.id, not_coming: true }] } }), `${l.supply_name} is off this order.`, 'It was not taken off.')) dropping.value = null
 }
 
 const canceling = ref(false)

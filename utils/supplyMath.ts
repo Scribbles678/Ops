@@ -544,16 +544,21 @@ const minimumUnits = (moq: number | null) => Math.max(1, moq ? Math.ceil(moq - 1
 export const unitPlural = (unit: string, n = 2): string =>
   n === 1 || /^each$/i.test(unit) ? unit : /(s|x|z|ch|sh)$/i.test(unit) ? `${unit}es` : `${unit}s`
 
-/** The selling unit's name ("cases"), or the UofM as it's written when sold by it. */
+/** The selling unit's name ("cases"), or the UofM as it's written when sold by it. Nothing for "each": "20" says it. */
 export const orderUnitName = (p: Pick<Packaging, 'uom' | 'order_unit'>, n = 2): string =>
-  p.order_unit === 'uom' ? p.uom : unitPlural(p.order_unit, n)
+  p.order_unit !== 'uom' ? unitPlural(p.order_unit, n) : isEach(p.uom) ? '' : p.uom
 
 const qtyLabel = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
+const isEach = (uom: string) => /^each$/i.test(uom)
+
+/** "52 roll"; just "52" when it's counted in each. */
+export const uomQtyText = (n: number | string, uom: string): string =>
+  `${typeof n === 'number' ? qtyLabel(n) : n}${isEach(uom) ? '' : ` ${uom}`}`
 
 /** "13 cases (52 roll)"; just "52 roll" when sold by the UofM or not a whole number of cases. */
 export function orderQtyText(qty: number, p: Packaging): string {
   const size = orderUnitSize(p)
-  const inUom = `${qtyLabel(qty)} ${p.uom}`
+  const inUom = uomQtyText(qty, p.uom)
   if (p.order_unit === 'uom' || !size) return inUom
   const units = qty / size
   if (Math.abs(units - Math.round(units)) > 1e-6) return inUom

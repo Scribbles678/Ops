@@ -3,21 +3,22 @@
     <UiLoadState :state="state" :message="loadError" @retry="load" />
     <template v-if="state === 'ready'">
       <div class="mb-4 flex flex-wrap items-center gap-2 sm:justify-between">
-        <UiSegments v-model="view" class="max-sm:contents" :options="VIEWS" label="Orders views" />
-        <button v-if="!viewOnly && (view === 'to-order' || view === 'on-the-way')" type="button" class="btn-line" @click="creating = true">New order</button>
+        <UiSegments v-model="view" :options="VIEWS" label="Orders views" />
+        <!-- On a phone a row of its own, so it doesn't pass for a fifth view -->
+        <button v-if="!viewOnly && (view === 'to-order' || view === 'on-the-way')" type="button" class="btn-line max-sm:w-full" @click="creating = true">New order</button>
       </div>
       <SuppliesTooLate v-if="view === 'to-order' || view === 'on-the-way'" :orders="toOrder.too_late" :today="today" @open="openOrder" />
-      <SuppliesToOrder v-if="view === 'to-order'" :lines="toOrder.lines" :reached="toOrder.reached_min" :soon="toOrder.reaches_min_soon" :today="today" @changed="toOrder = { ...toOrder, ...$event }" @placed="onPlaced" @stale="load" />
-      <SuppliesOrderList v-else-if="view === 'on-the-way'" :orders="onTheWay" :today="today" @open="opened = $event" @receive="receiving = $event" @saved="onSaved" />
+      <SuppliesToOrder v-if="view === 'to-order'" :lines="toOrder.lines" :week="toOrder.week" :soon="toOrder.runs_out_soon" :today="today" @open="showOrder($event)" @changed="toOrder = { ...toOrder, ...$event }" @placed="onPlaced" @stale="load" />
+      <SuppliesOrderList v-else-if="view === 'on-the-way'" :orders="onTheWay" :today="today" :first-out="toOrder.first_out" @open="showOrder" @add-po="showOrder($event, true)" @receive="receiving = $event" @saved="onSaved" />
       <SuppliesRequestsTab v-else-if="view === 'requests'" ref="requestsTab" />
       <template v-else>
         <UiLoadState :state="pastState" :message="pastError" @retry="loadPast" />
-        <SuppliesOrderList v-if="pastState === 'ready'" :orders="past" :today="today" past @open="opened = $event" />
+        <SuppliesOrderList v-if="pastState === 'ready'" :orders="past" :today="today" past @open="showOrder" />
       </template>
     </template>
 
     <SuppliesNewOrderWindow v-if="creating" :today="today" @close="creating = false" @saved="onCreated" />
-    <SuppliesOrderWindow v-if="opened" :order="opened" :today="today" @close="opened = null" @receive="receiving = $event; opened = null" @saved="onSaved" @stale="load" />
+    <SuppliesOrderWindow v-if="opened" :key="opened.id" :order="opened" :today="today" :add-po="addingPo" @close="opened = null" @receive="receiving = $event; opened = null" @saved="onSaved" @stale="load" />
     <SuppliesReceiveWindow v-if="receiving" :order="receiving" :today="today" @close="receiving = null" @saved="onReceived" @stale="load" />
   </section>
 </template>
@@ -35,7 +36,7 @@ const { requestsVersion } = useSupplyData()
 const { viewOnly } = useAuth()
 const toast = useToast()
 
-const toOrder = ref<ToOrderList>({ lines: [], reached_min: [], reaches_min_soon: [], too_late: [] })
+const toOrder = ref<ToOrderList>({ lines: [], week: { count: null, due: '', orders: [], vendors: 0, ordered: 0, overdue: false }, runs_out_soon: [], too_late: [], first_out: {} })
 const open = ref<SupplyOrder[]>([])
 const openRequests = ref<number | null>(null)
 const today = ref('')
@@ -110,7 +111,10 @@ const loadPast = async () => {
 const creating = ref(false)
 const opened = ref<SupplyOrder | null>(null)
 const receiving = ref<SupplyOrder | null>(null)
-const openOrder = (id: string) => { opened.value = open.value.find((o) => o.id === id) ?? null }
+/** Opened from "Add PO": the window starts on that box. */
+const addingPo = ref(false)
+const showOrder = (o: SupplyOrder, po = false) => { addingPo.value = po; opened.value = o }
+const openOrder = (id: string) => { const o = open.value.find((x) => x.id === id); if (o) showOrder(o) }
 const isOpen = (o: SupplyOrder) => o.status === 'open' || o.status === 'partial'
 /** An order as it now is: into the right list, and into its window if that's open. */
 const put = (o: SupplyOrder) => {
@@ -134,11 +138,11 @@ const followWindows = async () => {
 }
 const refreshToOrder = async () => { toOrder.value = await $fetch<ToOrderList>('/api/supply-order-suggestions').catch(() => toOrder.value) }
 const onSaved = (o: SupplyOrder) => { put(o); refreshToOrder() }
-const onPlaced = (o: SupplyOrder, lines: SupplyToOrder[]) => { put(o); toOrder.value = { ...toOrder.value, lines }; refreshToOrder() }
+const onPlaced = (o: SupplyOrder, lines: SupplyToOrder[]) => { put(o); toOrder.value = { ...toOrder.value, lines, week: { ...toOrder.value.week, orders: [o, ...toOrder.value.week.orders] } }; refreshToOrder() }
 const onCreated = (o: SupplyOrder) => {
   creating.value = false
   onSaved(o)
-  toast.success(`Order placed with ${o.vendor_name}.`)
+  toast.success(`The ${o.vendor_name} order is on the way.`)
 }
 const onReceived = (o: SupplyOrder) => {
   receiving.value = null

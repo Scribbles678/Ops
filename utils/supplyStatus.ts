@@ -3,8 +3,9 @@
  * tab and a supply's page all use these. The status itself is decided in
  * utils/supplyMath.ts (assessSupply); this only words it.
  */
-import { BATTERY_BARS, LOW_BARS, batteryBars, dayLabel, daysBetween, runsOutBeforeMin } from './supplyMath'
-import type { Supply, SupplyOutlook, SupplyStatus } from '../composables/useSupplyData'
+import { BATTERY_BARS, LOW_BARS, batteryBars, dayLabel, daysBetween, minimumOrderQty, orderQtyText, runsOutBeforeMin, type Packaging } from './supplyMath'
+import { countText } from './supplyFormat'
+import type { OrderWeek, Supply, SupplyOutlook, SupplyStatus } from '../composables/useSupplyData'
 
 export const qtyText = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 
@@ -127,6 +128,34 @@ export const firstOutText = (
   return date > on
     ? { text: `Too late: ${first.supply_name} runs out about ${dayLabel(on)}`, late: true }
     : { text: `Runs out first: ${first.supply_name}, about ${dayLabel(on)}`, late: false }
+}
+
+/** "Count finished Mon, Dec 28 by Dana. 5 of 7 orders placed.": the one line managers go by, on the Overview and on To order. */
+export const weekText = (w: OrderWeek): string => {
+  const c = w.count
+  if (!c) return 'No weekly count yet.'
+  const orders = !w.vendors ? `Nothing to order${c.current && !c.finished_on ? ' so far' : ''}.`
+    : w.ordered < w.vendors ? `${w.ordered} of ${countText(w.vendors, 'order')} placed.`
+    : w.vendors === 1 ? '1 order placed.' : `All ${w.vendors} orders placed.`
+  if (!c.current) return `This week's count hasn't started. From the last one: ${orders[0]!.toLowerCase()}${orders.slice(1)}`
+  return `${c.finished_on ? `Count finished ${dayLabel(c.finished_on)}${c.finished_by_name ? ` by ${c.finished_by_name}` : ''}.` : `Count not finished, ${c.left} left.`} ${orders}`
+}
+
+/**
+ * What to look at twice in an amount being ordered. Said, never stopped. `have`: on hand and on
+ * order; `about` when that's an estimate. Going over max because the vendor sells no less is not
+ * worth a word.
+ */
+export const orderWarnings = (
+  qty: number | null, have: number | null, p: Packaging & { moq: number | null; max_qty: number }, about = false
+): string[] => {
+  if (!qty) return []
+  const least = minimumOrderQty(p)
+  const after = have == null ? 0 : Math.round(have + qty)
+  return [
+    p.moq && qty < least && `Their minimum order is ${orderQtyText(least, p)}`,
+    after > p.max_qty && qty > least && `Brings it to ${about ? 'about ' : ''}${qtyText(after)}, over the max of ${qtyText(p.max_qty)}`,
+  ].filter((x): x is string => !!x)
 }
 
 /** The first date an order was given, when it has been moved since; null when it hasn't. */

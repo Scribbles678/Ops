@@ -106,13 +106,13 @@ const orderingWhatIsOnScreen = async () => {
     return r.fulfill({ status: 409, contentType: 'application/json', body: '{"message":"Refused for the check"}' })
   })
   await input.fill('50')
-  await card.getByRole('button', { name: 'Review and place' }).click()
+  await card.getByRole('button', { name: 'Order placed' }).click()
   await settle(page)
   say('order: a quantity that didn\'t save stops it', await card.getByText("A quantity hasn't saved").isVisible() && !(await page.locator('[role=dialog]').count()))
   down = false
   await card.getByRole('button', { name: 'Retry' }).click()
   await settle(page)
-  await card.getByRole('button', { name: 'Review and place' }).click()
+  await card.getByRole('button', { name: 'Order placed' }).click()
   await settle(page, 500)
   const dialog = page.locator('[role=dialog]')
   say('order: the window shows the new quantity', /\b50\b/.test(await dialog.innerText()))
@@ -120,7 +120,7 @@ const orderingWhatIsOnScreen = async () => {
   say('order: the window says what runs out first', await dialog.getByText(/^(Runs out first|Out now): /).isVisible())
   await dialog.getByLabel('Expected delivery').fill(`${year}-12-28`)
   say('order: a delivery date after that says so', await dialog.getByText(/^(Too late|Out now): /).isVisible())
-  await dialog.getByRole('button', { name: 'Place order' }).click()
+  await dialog.getByRole('button', { name: 'Order placed' }).click()
   await settle(page, 500)
   say('order: it goes with the delivery date typed', sent?.confirmed_arrival === `${year}-12-28`, String(sent?.confirmed_arrival))
   say('order: it carries its own id, so a repeat makes one order', /^[0-9a-f-]{36}$/.test(sent?.request_id ?? ''))
@@ -212,9 +212,9 @@ const buttonsStayPut = async () => {
   say('count: All vendors right after typing works every time', left.length >= 2 && taken === left.length, `${taken} of ${left.length}`)
   await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
   await page.locator('section[aria-label^="To order from"] input[type=number]').first().fill('30')
-  await press(page, page.getByRole('button', { name: 'Review and place' }).first())
+  await press(page, page.getByRole('button', { name: 'Order placed' }).first())
   await settle(page, 1500)
-  say('orders: Review and place right after typing opens the order', (await page.locator('[role=dialog]').count()) === 1)
+  say('orders: Order placed right after typing opens the order', (await page.locator('[role=dialog]').count()) === 1)
 }
 
 /** The rest counted elsewhere, the last one here, found by name: then the page says what to order. */
@@ -384,7 +384,7 @@ const viewOnlyFromScratch = async () => {
   await page.keyboard.press('Enter')
   await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 }).catch(() => {})
   say('view only: signs in to Home', new URL(page.url()).pathname === '/' && await page.locator('.home-scene').count() === 1, page.url())
-  const saves = /^(Receive\b|New order|Settings|Request a purchase|Add |Start |Edit |Change|Review and place|Take |Mark |Decline|Correct|Cancel |Reactivate|Cases)/
+  const saves = /^(Receive\b|New order|Settings|Request a purchase|Add |Start |Edit |Change|Order placed|Not coming|Cancel it|Take |Mark |Decline|Correct|Cancel |Reactivate|Cases)/
   const found = []
   for (const q of ['', '?tab=count', '?tab=orders&view=to-order', '?tab=orders&view=on-the-way', '?tab=orders&view=requests', '?tab=supplies', '?tab=supplies&view=setup', '?tab=supplies&view=vendors', '?tab=reports']) {
     await page.goto(`${BASE}/supplies${q}`, { waitUntil: 'networkidle' })
@@ -972,19 +972,65 @@ const minsThatAreTooLow = async () => {
   say('supply: the suggestion follows the usage and the wait typed', await seen(page.getByRole('dialog').getByText(/^Suggested: 200 and /)))
 }
 
-/** To order: what reaches its min within days goes on the order that is being placed anyway. */
-const addedEarly = async () => {
-  const { page } = await signIn()
+/** An order from To order to the last box, as the coordinator does it: it stays in sight for everyone, and no Enter saves by accident. */
+const orderPlacedAndFollowed = async () => {
+  const { page, context } = await signIn()
+  const api = (path) => context.request.get(`${BASE}${path}`).then((r) => r.json())
+  const list = await api('/api/supply-order-suggestions')
+  // A vendor the jobs beside this one leave alone.
+  const from = [...new Set(list.lines.filter((l) => !l.dismissed_at && l.vendor_active).map((l) => l.vendor_name))].filter((v) => !/Summit|CleanSource|Great Lakes/.test(v)).at(-1)
+  if (!from) return say('order: a vendor to order from (skipped: none waits in the mock site today)', true)
   await page.goto(`${BASE}/supplies?tab=orders&view=to-order`, { waitUntil: 'networkidle', timeout: 60000 })
-  const show = page.getByRole('button', { name: /^Show what else from/ }).first()
-  if (!(await show.count())) return say('order: something reaches its min soon (skipped: nothing does in the mock site today)', true)
-  const from = /from (.*) reaches/.exec(await show.getAttribute('aria-label'))[1]
   const card = page.locator(`section[aria-label="To order from ${from}"]`)
-  await show.click()
-  const one = card.getByRole('button', { name: /^Add .* of / }).first()
-  const name = / of (.*)$/.exec(await one.getAttribute('aria-label'))[1]
-  await one.click()
-  say('order: added early, it is a line like the others and says so', await seen(card.locator('li', { hasText: name }).getByText('Added early, before it reaches min')))
+  const amount = card.locator('input[type=number]').first()
+  await amount.fill('9000')
+  say('order: far over the max says so, without stopping it', await seen(card.getByText(/^Brings it to .*over the max of/)))
+  await amount.press('Enter')
+  await settle(page)
+  await card.getByRole('button', { name: 'Order placed' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('PO number').fill('FLOW-77')
+  await dialog.getByRole('button', { name: 'Order placed' }).click()
+  const done = page.getByRole('region', { name: 'Ordered this week' }).or(page.getByLabel('Ordered this week'))
+  say('order: placed, the vendor stays in sight with who and when', await seen(done.locator('li', { hasText: from }).filter({ hasText: 'FLOW-77' })) && await seen(done.getByText(/ by .*PO FLOW-77/)))
+  const line = (await api('/api/supply-order-week'))
+  say('order: and counts as placed for the managers', line.orders.some((o) => o.po_number === 'FLOW-77'))
+
+  // Receiving: Enter walks the boxes, only the button saves.
+  await page.goto(`${BASE}/supplies?tab=orders&view=on-the-way`, { waitUntil: 'networkidle', timeout: 60000 })
+  let sent = 0
+  page.on('request', (r) => { if (r.method() === 'POST') sent++ })
+  await page.locator('tr', { hasText: 'FLOW-77' }).getByRole('button', { name: /^Receive the/ }).click()
+  const came = dialog.locator('input[type=number]')
+  await came.first().fill('99999')
+  say('receive: more than ordered asks if it is right', await seen(dialog.getByText(/more than ordered\. Is it right\?/)))
+  for (let i = 0; i < await came.count() + 2; i++) await page.keyboard.press('Enter')
+  await settle(page, 500)
+  say('receive: Enter never saves', sent === 0 && await dialog.isVisible())
+  await dialog.getByRole('button', { name: 'Clear all' }).click()
+  say('receive: Clear all empties the boxes', (await came.evaluateAll((all) => all.every((e) => !e.value))))
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  // A new order by hand.
+  await page.getByRole('button', { name: 'New order' }).click()
+  await dialog.getByLabel('Vendor').selectOption({ label: from })
+  const added = list.lines.find((l) => l.vendor_name === from && !l.dismissed_at)
+  await dialog.getByLabel('Add a supply').selectOption({ label: added.supply_name })
+  say('new order: says what is already on the way', await seen(dialog.getByText(/^Already on the way: /)))
+  await dialog.locator('input[type=number]').first().fill('1')
+  await page.keyboard.press('Enter')
+  await settle(page, 500)
+  say('new order: Enter does not place it', sent === 0 && await dialog.isVisible())
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  // History finds an order by what was on it.
+  const past = (await api('/api/supply-orders?past=1')).orders
+  await page.goto(`${BASE}/supplies?tab=orders&view=history`, { waitUntil: 'networkidle', timeout: 60000 })
+  const wanted = past.find((o) => o.lines.length > 1).lines.at(-1).supply_name
+  await page.getByLabel('Find a vendor, PO or supply').fill(wanted)
+  await settle(page, 300)
+  const rows = await page.locator('tbody tr').allInnerTexts()
+  say('history: finds the orders a supply was on, and names it', rows.length > 0 && rows.every((t) => t.includes(wanted)), `${rows.length} for ${wanted}`)
 }
 
 /** Settings was split (Jan 2027): each part is where its people look, an old link finds it, and nobody sees more than they did. */
@@ -1127,7 +1173,7 @@ const requestFormWeek = async () => {
   await context.close()
 }
 
-const flows = [newSchedulePage, displayBoard, requestFormWeek, settingsSplit, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, minsThatAreTooLow, addedEarly, uploadTheErrorLog, noteStaysWithThePerson]
+const flows = [newSchedulePage, displayBoard, requestFormWeek, settingsSplit, takeAttendance, createASchedule, viewOnlyFromScratch, teamLeadsAskForSupplies, changeSite, countingWithoutWifi, orderingWhatIsOnScreen, tabsAgree, changedDaysLater, datesTypedByHand, newerNumbersStand, slowRefresh, receiveKeepsWhatWasTyped, batteryFollowsTheSetting, leadTimeFromASupply, minsThatAreTooLow, orderPlacedAndFollowed, uploadTheErrorLog, noteStaysWithThePerson]
 // As many together as the free memory takes, like the screens: on a starved computer the waits run out, which looks like a broken page.
 const AT_ONCE = Math.max(2, Math.min(flows.length, Math.floor(freemem() / 400e6)))
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {
