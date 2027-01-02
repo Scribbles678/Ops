@@ -13,6 +13,15 @@ reader use one list, `LOG_COLUMNS` in `utils/errorLog.ts`.
 - One row of headings near the top, one error on each row under it. Any order, any tab, any
   file name. Needed: **Username, Date, Error Type, Operation**. Helpful: **Delivery Number**
   (tells two errors on a day apart), **Comments**, **Name** (recognizes a username the first time).
+- Capitals, extra spaces and punctuation never matter. A heading is found by its letters, and the
+  heading itself wins over one that only starts like it ("Date" over "Date Entered"). A few others
+  do as well: Error Date, Job, Notes, Full Name (`like` in `LOG_COLUMNS`).
+- **Dates** can be real Excel dates or written out (12/28/2026, 28-Dec-26, Dec 28, 2026). Without a
+  year it isn't a date: the year is never guessed.
+- **Username** is the one that has to be right. `CORP\name`, `name@work.com` and a space inside are tidied.
+- **Error Type** is kept as written. **Operation** can have any wording: each new one is asked about once.
+- `public/error-log-template.xlsx`, linked from the ⓘ, is a blank sheet with pick lists and a
+  date check, for whoever keeps the log. Its How to use tab has their rules. Edit it in Excel; no code depends on it.
 - Every other column is ignored and never saved. Name isn't saved either.
 - A new sheet can be started any time: what was uploaded from the old one stays.
 - `.xlsx`, `.csv`, or rows pasted from Excel. A file the company has encrypted can't be read
@@ -28,20 +37,46 @@ reader use one list, `LOG_COLUMNS` in `utils/errorLog.ts`.
 2. `POST /api/performance/uploads/match` says who is on this team and which job each
    Operation is. What a supervisor said before wins, then the Name column, then a job of the
    same name. It asks only when a username fits somebody here who has none yet (last name's
-   first five letters, first initial, a letter, a number: `johnsjx161`). Everyone else is
-   skipped as another team's. Who was matched to whom can be opened and changed.
+   first five letters, first initial, a letter, a number: `johnsjx161`), when it looks like a
+   misspelling of a username that's known (same digits, one letter off), or when two usernames
+   have the same Name. Everyone else is skipped as another team's. An Operation that differs from a job, an
+   earlier answer or another one in the log only in spaces or dashes is that one; otherwise it's asked, with the likely job
+   suggested (`whichJob`), never assumed: Pick, DG Pick and RT-pick are too alike. Who was
+   matched to whom can be opened and changed.
 3. `POST /api/performance/uploads` with `preview: true` counts; without it, saves. The numbers
    on the button are sent along, and if they're no longer true nothing is saved (409).
 
 **The same row is the same error.** A row is known by person, date, type, operation, delivery
-and comment together (`log_key`). So the same file again adds nothing. A saved row no longer in
-the log, on the days the log covers, was corrected or deleted in Excel: the check lists them
-and, ticked, removes them. The tick is off when it's a lot, which usually means part of a log.
+and comment together (`log_key`). So the same file again adds nothing.
+
+**A row edited in Excel is still the same error** (`utils/errorLogMatch.ts`). What's left over on both
+sides is paired, and the saved error is updated by itself, with nothing to tick. So renaming an
+Operation all through the sheet counts nothing twice. Two rows are one error when they have the same:
+
+- person, day and delivery number, whatever else changed;
+- person and day, a delivery number that's blank or rounded on one side, and at most one other word changed;
+- delivery number and everything else, but another day or another person.
+
+If all that's different is a delivery number lost or rounded (a narrow column, pasted), what's saved stays.
+
+**Deleted in Excel:** a saved row that's neither in the log nor edited, on the days the log covers.
+The check lists them and, ticked, removes them. The tick is off when it's a lot, which usually means part of a log.
+
+**Rows that can't be used** (no username, no date, a date still to come) are listed by tab and
+Excel row number, so they can be fixed there; those of other teams' people aren't listed.
+An Operation seen more often as an Error Type was typed in the wrong column: not asked, not remembered.
 
 - Errors typed in by hand are never touched. One logged by hand that is also in the log counts twice.
-- An uploaded error deleted in the app stays deleted (`error_log_ignored`).
+- An uploaded error deleted in the app stays deleted (`error_log_ignored`), edited in Excel since or
+  not, if it has a delivery number.
 - **Undo** takes back the newest upload whole, its answers about people and jobs included.
 - Every upload and undo is one line per person in the change log.
+
+## When to upload
+
+Any time, by any Supervisor of the team, always the whole file. Once a month is plenty, and again
+before a review. Nothing breaks when it's late or done twice: the rate counts only the days
+uploaded. There is no reminder and no deadline, on purpose.
 
 ## The rate
 
@@ -68,7 +103,7 @@ working in. Seeing errors and rates: Team Leads and above, like the rest of the 
 | Table (migration 050) | |
 |---|---|
 | `performance_errors` | the errors; `log_key`, `log_operation`, `delivery_number`, `upload_id` on uploaded ones |
-| `error_uploads` | who, when, the days covered, and what it removed (for Undo) |
+| `error_uploads` | who, when, the days covered, and the errors it removed or updated, as they were (for Undo) |
 | `error_log_people`, `error_log_jobs` | whose username, which job; NULL = not on this team, no job |
 | `error_log_ignored` | deleted here, don't bring back |
 

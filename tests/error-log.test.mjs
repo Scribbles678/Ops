@@ -6,11 +6,12 @@ import { loadTs } from './load-ts.mjs'
 
 const eq = assert.equal, same = assert.deepEqual
 const log = await loadTs('utils/errorLog.ts')
+const { changed, pairEdited } = await loadTs('utils/errorLogMatch.ts')
 const { errorRate } = await loadTs('utils/errorRate.ts')
 const TODAY = '2027-01-01'
 
 /** A real .xlsx, as Excel writes one: zipped XML, text in a shared list. */
-const xlsx = (sheets, { workbook = '<workbook/>', x = '' } = {}) => {
+const xlsx = (sheets, { workbook = '<workbook/>', rels = '', x = '' } = {}) => {
   const shared = []
   const cell = (v, r, c) => {
     const ref = `r="${String.fromCharCode(65 + c)}${r + 1}"`
@@ -20,9 +21,10 @@ const xlsx = (sheets, { workbook = '<workbook/>', x = '' } = {}) => {
     if (v.startsWith('=')) return `<${x}c ${ref} t="str"><${x}f>A1</${x}f><${x}v>${v.slice(1)}</${x}v></${x}c>`
     return `<${x}c ${ref} s="1" t="s"><${x}v>${shared.push(v) - 1}</${x}v></${x}c>`
   }
-  const files = Object.fromEntries(sheets.map((rows, i) => [`xl/worksheets/sheet${i + 1}.xml`, `<?xml version="1.0"?><${x}worksheet><${x}cols><${x}col min="1" max="1"/></${x}cols><${x}sheetData>${rows.map((r, n) => `<${x}row r="${n + 1}">${r.map((v, c) => cell(v, n, c)).join('')}</${x}row>`).join('')}</${x}sheetData></${x}worksheet>`]))
+  const files = Object.fromEntries(sheets.map((rows, i) => [`xl/worksheets/sheet${i + 1}.xml`, `<?xml version="1.0"?><${x}worksheet><${x}cols><${x}col min="1" max="1"/></${x}cols><${x}sheetData>${rows.map((r, n) => r && `<${x}row r="${n + 1}">${r.map((v, c) => cell(v, n, c)).join('')}</${x}row>`).filter(Boolean).join('')}</${x}sheetData></${x}worksheet>`]))
   files['xl/sharedStrings.xml'] = `<sst>${shared.map((s) => `<si><r><t xml:space="preserve">${s.replace(/&/g, '&amp;').slice(0, 3)}</t></r><r><rPr/><t>${s.replace(/&/g, '&amp;').slice(3)}</t></r></si>`).join('')}</sst>`
   files['xl/workbook.xml'] = workbook
+  if (rels) files['xl/_rels/workbook.xml.rels'] = rels
   const parts = [], central = []
   let at = 0
   for (const [name, text] of Object.entries(files)) {
@@ -46,7 +48,7 @@ test('the log out of a real Excel file: only the columns used, on whichever tab'
     rows: [
       { username: 'riverdx22', name: 'Dana Q Rivera', date: '2026-12-28', type: 'Quantity Short', operation: 'High Bay', delivery: '8040000001', comment: 'Not found & gone x1' },
       { username: 'samplx4', name: '', date: '2026-12-29', type: 'Other', operation: '', delivery: '', comment: '' },
-    ], unreadable: 0,
+    ], unread: [],
   })
   eq((await log.readLogFile(xlsx([[HEAD, LINE]], { x: 'x:' }), TODAY)).rows[0].username, 'riverdx22')
   eq((await log.readLogFile(xlsx([[HEAD, LINE.with(2, DEC_28 - 1462)]], { workbook: '<workbook><workbookPr date1904="1"/></workbook>' }), TODAY)).rows[0].date, '2026-12-28')
@@ -71,9 +73,55 @@ test('files that can’t be read say what to do', async () => {
 test('pasted from Excel, or a .csv: dates as typed, quotes, bad rows counted', async () => {
   const pasted = 'Username\tDate\tError Type\tOperation\tComments\r\nAbcx1\t12/28/2026\tOther\tLocus\t"two\nlines, ""quoted"""\r\n\t12/28/2026\tOther\tLocus\t\r\nabcx1\t12/28/2062\tOther\tLocus\t\r\nabcx1\t#######\tOther\tLocus\t\r\n'
   const r = log.readPastedLog(pasted, TODAY)
-  same([r.rows.length, r.unreadable, r.rows[0].comment], [1, 3, 'two lines, "quoted"'])
+  same([r.rows.length, r.rows[0].comment], [1, 'two lines, "quoted"'])
+  same(r.unread, [{ where: 'Row 3', username: '', name: '', why: 'no username' }, { where: 'Row 4', username: 'abcx1', name: '', why: "12/28/2062 hasn't happened yet" }, { where: 'Row 5', username: 'abcx1', name: '', why: '"#######" isn\'t a full date' }])
   eq((await log.readLogFile(new File(['Username,Date,Error Type,Operation\nabcx1,1/2/26,Other,"Locus, B"\n'], 'x.csv'), TODAY)).rows[0].date, '2026-01-02')
   same(['2/30/2026', '46384.5', '2026-12-28 00:00:00', 'soon', ''].map((d) => log.readDate(d)), [null, '2026-12-28', '2026-12-28', null, null])
+})
+
+test('skipped rows are named by tab and by Excel’s own row number, blank rows left out of the file included', async () => {
+  const tabs = { workbook: '<workbook><sheets><sheet name="Nov &amp; older" sheetId="1" r:id="rId7"/><sheet name="Dec" sheetId="2" r:id="rId3"/></sheets></workbook>', rels: '<Relationships><Relationship Id="rId3" Target="worksheets/sheet2.xml"/><Relationship Target="/xl/worksheets/sheet1.xml" Id="rId7"/></Relationships>' }
+  const two = await log.readLogFile(xlsx([[HEAD, LINE, null, null, LINE.with(1, null)], [HEAD, LINE.with(2, 'soon')]], tabs), TODAY)
+  same(two.unread.map((u) => [u.where, u.why]), [['Nov & older, row 5', 'no username'], ['Dec, row 2', '"soon" isn\'t a full date']])
+  eq((await log.readLogFile(xlsx([[HEAD, LINE, null, LINE.with(1, null)]]), TODAY)).unread[0].where, 'Row 4')
+})
+
+test('the heading itself wins over one that only starts like it', async () => {
+  const text = (head, line) => log.readPastedLog(`${head}\n${line}`, TODAY).rows[0]
+  eq(text('Date Entered\tUsername\tDate\tError Type\tOperation', '1/1/2027\ta\t12/28/2026\tx\ty').date, '2026-12-28')
+  const r = text('USER NAME\terror date\tType of Error\tJob Function\tDelivery Date\tDelivery #\tNotes\tFull Name', 'CORP\\Smith JX12\tDec 28, 2026\tx\tLocus\t1/1/2027\t80400\tshort\tJamie Smith')
+  same(r, { username: 'smithjx12', name: 'Jamie Smith', date: '2026-12-28', type: 'x', operation: 'Locus', delivery: '80400', comment: 'short' })
+  eq(text('Username\tDate\tError Type\tOperation', 'smithjx12@work.com\t12/28/2026\tx\ty').username, 'smithjx12')
+})
+
+test('dates however they are written, never guessing a year', () => {
+  for (const d of ['12/28/26', '12-28-2026', '12.28.2026', '2026/12/28', '20261228', '28-Dec-26', '28 December 2026', 'Dec 28, 2026', 'Monday, December 28, 2026', 'Mon 12/28/2026', '12/28/2026 2:30 PM', '12/28/2026, 2:30 PM', '2026-12-28T00:00:00']) eq(log.readDate(d), '2026-12-28', d)
+  for (const d of ['28-Dec', '12/28', '28/12/2026', '12/28/202', '12/282026', 'Foo 28, 2026', '2/30/2026']) eq(log.readDate(d), null, d)
+  assert.throws(() => log.readPastedLog('Username\tDate\tError Type\tOperation\na\t28-Dec\tx\ty', TODAY), /one says "28-Dec"/)
+})
+
+test('a row edited in Excel is the same error; a different one is not', () => {
+  const was = { employeeId: 'dana', date: '2026-12-28', type: 'Quantity Short', operation: 'Locus Picking', delivery: '8048249303', comment: 'x1' }
+  const by = (more, old = {}) => changed({ ...was, ...old }, { ...was, ...more })
+  same([by({ operation: 'Locus' }), by({ type: 'Other', operation: 'Pick', comment: '' }), by({ date: '2026-12-27' }), by({ employeeId: 'lee' })], [1, 3, 10, 10])
+  // Blank or rounded: what's saved is better (0). The other way round, the log has more to say.
+  same([by({ delivery: '' }), by({ delivery: '8050000000' }), by({}, { delivery: '8050000000' }), by({ delivery: 'N/A', operation: 'Locus' })], [0, 0, 1, 2])
+  same([by({ delivery: '8048249304' }), by({ employeeId: 'lee', date: '2026-12-27' }), by({ employeeId: 'lee', comment: '' }), by({ type: 'a', comment: 'b', delivery: '' }), by({ date: '2026-12-27', delivery: 'N/A' }, { delivery: 'N/A' })], [null, null, null, null, null])
+  // Two that day on one delivery: each finds its own.
+  const [a, b] = [{ ...was, type: 'Wrong Item' }, { ...was, comment: 'x2' }]
+  const pairs = pairEdited([a, b], [{ ...b, operation: 'Locus' }, { ...a, operation: 'Locus' }])
+  same(pairs.map((p) => [p.saved === a, p.row.type]).sort(), [[false, 'Quantity Short'], [true, 'Wrong Item']])
+  // The whole log renamed, half of it with no delivery number: quick, and nobody left over.
+  const many = Array.from({ length: 20_000 }, (_, i) => ({ ...was, employeeId: `e${i % 100}`, date: `d${i % 250}`, delivery: i % 2 ? String(8048000000 + i) : 'N/A', comment: `c${i}` }))
+  eq(pairEdited(many, many.map((e) => ({ ...e, operation: 'Locus' }))).length, 20_000)
+})
+
+test('which job: the same but for spaces is known; anything else is asked, with a likely one', () => {
+  const jobs = ['Locus', 'Pick', 'DG', 'DG Pick', 'RT-pick', 'Runner'].map((name) => ({ id: name, name }))
+  const job = (op, said = {}) => { const r = log.whichJob(op, jobs, new Map(Object.entries(said))); return r.known ? r.jobFunctionId : [r.guess] }
+  same(['LOCUS', 'RT Pick', 'dgpick'].map((o) => job(o)), ['Locus', 'RT-pick', 'DG Pick'])
+  same(['Locus Picking', 'DG Picking', 'Picking', 'DG Packing', 'Locsu', 'High Bay', 'RT', 'Running', '?'].map((o) => job(o)), [['Locus'], ['DG Pick'], ['Pick'], ['DG'], ['Locus'], [null], ['RT-pick'], ['Runner'], [null]])
+  same([job('Locus-Picking', { 'locus picking': 'Locus' }), job('Locus Pickng', { 'locus picking': 'Locus' }), job('High bay', { 'high bay': null }), job('Highbay', { 'high bay': null })], ['Locus', ['Locus'], null, null])
 })
 
 test('the days it covers: whole stretches, and a year typed wrong claims only its own day', () => {
@@ -98,6 +146,16 @@ test('who is who: by name, by what was said, and a question only when it fits so
   // Dana already has a username, so another that fits is somebody else's.
   eq(who('riverdx99', '', { riverdx22: 'dana' }), null)
   same(who('riverdx99', 'Dana Rivera', { riverdx22: 'dana' }), ['dana'])
+  // Misspelled, either one: asked, not skipped. Other digits or another initial are somebody else.
+  const dana = { riverdx12: 'dana' }
+  same(['rvierdx12', 'rivrdx12', 'rivverdx12', 'rivurdx12', 'riverdxl2'].map((u) => who(u, '', dana)), Array(5).fill(['dana']))
+  same(['riverdx13', 'riverdx1', 'rivermx12', 'rivexdx99'].map((u) => who(u, '', dana)), [null, null, null, null])
+  eq(who('rvierdx12', 'Paula Johnson', dana), null)
+  same(who('riverdx22', 'Dana Rivra'), ['dana'])
+  eq(log.whoIsWho([{ username: 'rvierdx12', name: '' }], TEAM, new Map([['riverdx12', 'dana']]))[0].like, 'riverdx12')
+  // Two usernames with one Name: a misspelling, or a namesake on another team. Only a person knows.
+  const both = (a, b) => log.whoIsWho([{ username: a, name: 'Dana Rivera' }, { username: b, name: 'Dana Rivera' }], TEAM, new Map()).map((r) => r.status)
+  same([both('riverdx88', 'riverdx12'), both('rvierdx12', 'riverdx12')], [['ask', 'ask'], ['ask', 'team']])
 })
 
 test('the rate, by hand: the team’s is weighted to the same jobs', () => {

@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     await lockUploads(client, teamId)
     const plan = await planUpload(client, teamId, body)
     if (body.preview === true) return describePlan(client, plan)
-    if (body.expect?.added !== plan.added.length || body.expect?.goneCount !== plan.goneIds.length) {
+    if (body.expect?.added !== plan.added.length || body.expect?.corrected !== plan.corrected.length || body.expect?.goneCount !== plan.goneIds.length) {
       throw createError({ statusCode: 409, message: 'Something changed while this was open. Nothing was saved. Check the new numbers and save again.' })
     }
     return saveUpload(client, teamId, user, plan, body.remove === true)
