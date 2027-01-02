@@ -1,17 +1,19 @@
 /**
- * Mock Site Metrics data: one site ("Lakeside DC (mock)") with five teams and two accounts,
- * filled as if supervisors had been recording time off, leaves, hires and leavers since
- * January of last year.
+ * Mock Site Metrics data: one site ("Lakeside DC (mock)") with five teams, a team
+ * lead on each, two supervisors and a Site Manager,
+ * filled as if supervisors had been recording time off, leaves, hires and leavers for
+ * eighteen months to two and a half years (since a January).
  *
  *   npm run seed:metrics                 the dev database (localhost:5433)
  *   npm run seed:metrics -- --clear      take it away again
  *   node scripts/seed-metrics-mock.mjs [--db <url>] [--site "Lakeside DC (mock)"]
  *
  * Refuses any database that isn't on this machine. Nothing outside the mock site is touched:
- * a re-run deletes and rebuilds that site only. Rows are written the way the app writes them
+ * a re-run deletes and rebuilds that site only, and keeps its goals and attrition settings. Rows are written the way the app writes them
  * (a request creates its pto_days row, a call-in stands alone, someone who left has a last
  * day and a reason). It works out no metric itself: that is server/utils/siteMetrics.ts.
  * The people are made up, and there are no schedules: Site Metrics doesn't read them.
+ * scripts/seed-demo.mjs (npm run seed:demo) fills the same site for every other page.
  */
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
@@ -56,7 +58,7 @@ await c.connect()
 const TODAY = (await c.query(`SELECT (now() AT TIME ZONE $1)::date::text AS d`, [ZONE])).rows[0].d
 const YEAR = Number(TODAY.slice(0, 4))
 /** The day the app went live at the mock site: its first record. */
-const LIVE = `${YEAR - 1}-01-02`
+const LIVE = `${add(TODAY, -548).slice(0, 4)}-01-02`
 /** Time off already asked for goes this far ahead. */
 const AHEAD = 60
 
@@ -64,6 +66,11 @@ async function clear() {
   const s = (await c.query('SELECT id FROM sites WHERE name = $1', [SITE])).rows[0]
   await c.query('DELETE FROM user_profiles WHERE email LIKE $1', [`%@${MAIL}`])
   if (!s) return
+  // Supplies hold their site back on purpose, so they go first (scripts/seed-demo.mjs puts them there).
+  for (const t of ['supply_order_suggestions', 'purchase_requests', 'supply_receipts', 'supply_order_date_changes', 'supply_order_lines', 'supply_orders',
+    'supply_count_changes', 'supply_count_lines', 'supply_counts', 'supply_changes', 'supply_log', 'supplies', 'supply_vendors', 'supply_options']) {
+    await c.query(`DELETE FROM ${t} WHERE site_id = $1`, [s.id])
+  }
   await c.query('DELETE FROM teams WHERE site_id = $1', [s.id]) // everything on a team goes with it
   await c.query('DELETE FROM sites WHERE id = $1', [s.id])
 }
@@ -98,7 +105,7 @@ const holidays = (y) => {
   return [[`${y}-01-01`, "New Year's Day"], [memorial, 'Memorial Day'], [dow(july) === 6 ? add(july, -1) : dow(july) === 0 ? add(july, 1) : july, 'Independence Day'],
     [nth(y, 9, 1, 1), 'Labor Day'], [thanks, 'Thanksgiving'], [add(thanks, 1), 'Day after Thanksgiving'], [`${y}-12-24`, 'Christmas Eve'], [`${y}-12-25`, 'Christmas Day']]
 }
-const CLOSED = new Map([YEAR - 1, YEAR, YEAR + 1].flatMap(holidays))
+const CLOSED = new Map(Array.from({ length: YEAR + 2 - Number(LIVE.slice(0, 4)) }, (_, i) => Number(LIVE.slice(0, 4)) + i).flatMap(holidays))
 
 const FIRST = 'Aaliyah,Aaron,Abby,Adrian,Aisha,Alan,Alma,Amir,Andre,Angela,Anita,Antonio,Ben,Bianca,Brandon,Bruno,Carla,Carlos,Cassie,Cedric,Chloe,Clara,Corey,Dana,Darius,Deepa,Derek,Diana,Dmitri,Donna,Eddie,Elena,Eli,Emeka,Erin,Esther,Fatima,Felix,Fiona,Frank,Gabriela,Gary,Gina,Grace,Hamid,Hannah,Hector,Imani,Irene,Isaac,Jade,Jamal,Janet,Javier,Jenna,Joan,Jorge,Julia,Kareem,Kayla,Keith,Kira,Lamar,Laura,Leon,Lila,Luis,Lydia,Malik,Maria,Marvin,Maya,Miguel,Mina,Nadia,Nate,Nina,Noel,Olga,Omar,Oscar,Paige,Pedro,Priya,Rachel,Ramon,Rita,Rosa,Ruben,Ruth,Sam,Sara,Selena,Simon,Sofia,Tariq,Teresa,Tina,Tony,Vera,Victor,Wendy,Yusuf,Zoe'.split(',')
 const LAST = 'Acosta,Adeyemi,Allen,Baker,Banerjee,Barnes,Bell,Boyd,Brooks,Burke,Campos,Carter,Chavez,Chen,Cole,Cruz,Davis,Diaz,Dixon,Doyle,Duarte,Ellis,Espinoza,Farah,Fields,Flores,Ford,Garza,Gibson,Gomez,Greene,Gupta,Hall,Harris,Hernandez,Hill,Holt,Hughes,Hussein,Jackson,James,Kaur,Kelly,Khan,Kim,King,Kumar,Lane,Lee,Lopez,Lowe,Mack,Martin,Medina,Mills,Mitchell,Morales,Myers,Nash,Nelson,Nunez,Oduya,Ortega,Osei,Page,Park,Perez,Perry,Phillips,Pierce,Porter,Price,Quintero,Ramos,Reed,Rhodes,Rivera,Robinson,Rojas,Ross,Russo,Salazar,Sanders,Santos,Scott,Shah,Shaw,Silva,Singh,Soto,Stone,Suarez,Taylor,Thomas,Tucker,Vega,Walker,Ward,Watts,Webb,Wells,White,Wood,Wright,Yang,Young,Zamora'.split(',')
@@ -154,13 +161,13 @@ for (let d = LIVE; d <= TODAY; d = add(d, 1)) {
   }
 }
 // Three people moved to another team at the site, one of them this month; one came back.
-for (const [from, to, d] of [[1, 3, `${YEAR - 1}-08-15`], [1, 0, `${YEAR}-05-08`], [2, 4, add(TODAY, -16)]]) {
+for (const [from, to, d] of [[1, 3, `${YEAR - 1}-08-15`], [1, 0, add(TODAY, -232)], [2, 4, add(TODAY, -16)]]) {
   let on = d; while (dow(on) !== 5) on = add(on, -1)
   const p = TEAMS[from].here.find((x) => !x.contractor && x.start < add(on, -200))
   leaves_team(p, on, 'moved_team')
   hire(TEAMS[to], add(on, 3), false, { name: [p.first, p.last], upi: p.upi })
 }
-const back = separations.find((s) => s.reason === 'resigned' && s.last_day > `${YEAR}-02-01` && s.last_day < add(TODAY, -90))
+const back = separations.find((s) => s.reason === 'resigned' && s.last_day > add(TODAY, -330) && s.last_day < add(TODAY, -90))
 if (back) { back.reactivated_on = monday(add(back.last_day, 45)); back.p.back = back.reactivated_on; back.p.team.here.push(back.p) }
 
 const onBooks = (p, d) => d >= p.start && (!p.gone || d <= p.gone || (p.back && d >= p.back))
@@ -250,8 +257,8 @@ const WINTER = [1.3, 1.25, 1.05, 0.9, 0.85, 0.85, 0.95, 0.95, 0.9, 1, 1.1, 1.25]
 for (const p of people) {
   for (let d = p.start > LIVE ? p.start : LIVE; d <= TODAY; d = add(d, 1)) {
     if (!works(p, d) || taken.has(p.id + d)) continue
-    // This year is a little better than last, except in Order Picking.
-    const trend = d.slice(0, 4) === String(YEAR) && p.team !== TEAMS[1] ? 0.88 : 1
+    // The last twelve months are a little better than before, except in Order Picking.
+    const trend = d > add(TODAY, -365) && p.team !== TEAMS[1] ? 0.88 : 1
     const pull = (WEEKDAY_PULL[dow(d)] * WINTER[Number(d.slice(5, 7)) - 1] * p.often * trend) / WORKDAYS
     const sick = !isContractor(p, d)
     if (chance(p.team.callIns * pull)) { claim(p, d); byHand(p, d, 'call_in', { sick: sick && chance(0.28), note: chance(0.3) ? pick(['Flu', 'Child sick', 'Car trouble', 'Called at 5:40']) : null }) }
@@ -261,14 +268,14 @@ for (const p of people) {
     else if (chance(0.002)) request(p, d, 'pto_full_day', add(d, -3), { status: 'rejected' })
   }
 }
-for (const p of TEAMS.flatMap((t) => t.here.slice(0, 1))) { const d = monday(add(TODAY, 20)); if (claim(p, d)) request(p, d, 'pto_full_day', add(TODAY, -1), { status: 'pending' }) }
 
 // ---- Write it ------------------------------------------------------------------------
 try {
   await c.query('BEGIN')
+  const kept = (await c.query('SELECT attrition_counts, attrition_over, goal_unplanned_pct, goal_attrition_pct FROM sites WHERE name = $1', [SITE])).rows[0]
   await clear()
   if (!argv.includes('--clear')) {
-    const site = { id: randomUUID(), name: SITE, attrition_counts: 'employees', goal_unplanned_pct: 3.5, goal_attrition_pct: 25 }
+    const site = { id: randomUUID(), name: SITE, ...(kept ?? { attrition_counts: 'employees', attrition_over: 'last_12_months', goal_unplanned_pct: 3.5, goal_attrition_pct: 25 }) }
     await insert('sites', [site])
     await insert('teams', TEAMS.map((t) => ({ id: t.id, name: t.name, timezone: ZONE, site_id: site.id, target_headcount: t.target })))
     await insert('team_settings', TEAMS.filter((t) => t.saturday).map((t) => ({ id: randomUUID(), team_id: t.id, setting_key: 'open_weekend_days', setting_value: 'sat' })))
@@ -288,9 +295,17 @@ try {
     await insert('schedule_requests', requests)
     const password_hash = bcrypt.hashSync(PASSWORD, 10)
     await insert('user_profiles', [
-      { username: 'lakeside.manager', email: `manager@${MAIL}`, full_name: 'Marlene Ibsen (mock Site Manager)', is_site_manager: true, is_admin: false },
-      { username: 'lakeside.supervisor', email: `supervisor@${MAIL}`, full_name: 'Desmond Price (mock Supervisor)', is_site_manager: false, is_admin: true },
-    ].map((u) => ({ id: randomUUID(), password_hash, team_id: TEAMS[1].id, is_active: true, is_super_admin: false, is_display_user: false, is_team_lead: false, is_supplies_coordinator: false, ...u })))
+      { key: 'manager', team: 1, full_name: 'Marlene Ibsen', is_site_manager: true },
+      { key: 'supervisor', team: 1, full_name: 'Desmond Price', is_admin: true },
+      { key: 'supervisor2', team: 0, full_name: 'Yolanda Fuentes', is_admin: true },
+      ...['Jordan Lee', 'Morgan Price', 'Keisha Barnes', 'Tomasz Wolski', 'Renata Cruz'].map((full_name, i) => ({ key: i ? `lead${i + 1}` : 'lead', team: [1, 0, 2, 3, 4][i], full_name, is_team_lead: true })),
+    ].map(({ key, team, ...u }) => ({
+      id: randomUUID(), username: `lakeside.${key}`, email: `${key}@${MAIL}`, password_hash, team_id: TEAMS[team].id, is_active: true,
+      is_super_admin: false, is_site_manager: false, is_admin: false, is_display_user: false, is_team_lead: false, is_supplies_coordinator: false, ...u,
+    })))
+    // Each supervisor runs more than one team.
+    await c.query(`INSERT INTO user_teams (user_id, team_id) SELECT u.id, t.id FROM user_profiles u, teams t
+      WHERE (u.email = $1 AND t.id = $2) OR (u.email = $3 AND t.id = ANY($4::uuid[]))`, [`supervisor@${MAIL}`, TEAMS[2].id, `supervisor2@${MAIL}`, [TEAMS[3].id, TEAMS[4].id]])
   }
   await c.query('COMMIT')
 } catch (e) {

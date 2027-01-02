@@ -114,6 +114,7 @@ npm run dev      # local dev server (localhost:3000, falls back to 3001 if taken
 npm run check    # every automatic check in one command (Docker; its own database and build)
 npm run seed:supplies   # a mock Supplies site with 26 weeks of work, in the dev database
 npm run seed:metrics    # a mock five-team site with two years of Site Metrics data, in the dev database
+npm run seed:demo       # that same site with every page full: supplies, schedules, errors, notes (about 45 s)
 npm run build    # production build — does NOT check types (vue-tsc: docs/TESTING.md)
 docker compose up -d   # app + Postgres locally; app self-bootstraps schema + admin
 

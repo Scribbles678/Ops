@@ -13,6 +13,7 @@
     "check": "node scripts/check.mjs",
     "seed:supplies": "node scripts/seed-supplies-mock.mjs",
     "seed:metrics": "node scripts/seed-metrics-mock.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {

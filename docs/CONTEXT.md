@@ -333,6 +333,7 @@ scheduling-app-v2/
 │   │                          #   and replays real DB rows. Read-only. See TESTING.md
 │   ├── seed-builder-mock.mjs  # "Builder Mock": 45 people on a copy of a team's shifts,
 │   │                          #   targets and training. Local only; --clear removes it
+│   ├── seed-demo.mjs          # npm run seed:demo: one mock site with every page full (TESTING.md)
 │   ├── seed-pto-mock.mjs      # Mock PTO/requests for the calendar. Local dev only;
 │   │                          #   every row tagged [mock], --clear removes exactly those
 │   └── ui-smoke.mjs           # Browser smoke test — drives Edge/Chrome, fails on any

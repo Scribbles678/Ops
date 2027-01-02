@@ -168,7 +168,7 @@ and each team.
 **Mock data:** `npm run seed:metrics` makes "Lakeside DC (mock)" in the dev database: five
 teams, about 170 people, two years of time off, leaves, hires and leavers. Sign in as
 `manager@lakeside.mock.example.com` or `supervisor@…`, password `testpass123`. `-- --clear`
-removes it.
+removes it. `npm run seed:demo` fills the same site for every other page too ([TESTING.md](./TESTING.md)).
 
 ---
 

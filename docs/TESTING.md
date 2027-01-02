@@ -323,6 +323,29 @@ what it wrote — every row is tagged `[mock]`). See `PTO-AND-REQUESTS.md`.
 `npm run seed:metrics` makes a five-team site with two years of time off, leaves, hires and
 leavers for Site Metrics, and `npm run check` uses it too. See `SITE-METRICS.md`.
 
+**To click through the whole app with data in it: `npm run seed:demo`** (about 45 seconds;
+`-- --clear` removes it). It fills one site in the dev database, **Lakeside DC (mock)**:
+
+| What | From | How much |
+|---|---|---|
+| Five teams, time off, leaves, hires, leavers | `seed-metrics-mock.mjs` | about 170 people now, one and a half to two and a half years |
+| Supplies | `seed-supplies-mock.mjs --into` | 104 supplies, 9 vendors, 57 weeks of counts and orders, this week's count half done, late and part deliveries, corrections, 24 purchase requests |
+| Jobs, training, schedules, errors, notes, points | `seed-demo.mjs` | a year; stand-ups for half a year |
+| Request rules, blocked dates, shift changes, refused requests | `seed-demo.mjs` | last four months to six weeks ahead |
+
+- A re-run **deletes and rebuilds that site**, so anything typed there by hand goes. Its goals
+  and attrition settings are kept. Nothing outside the site is touched, and any database that
+  isn't on this machine is refused.
+- It is filled up to the day it is run. After a few days the count and the deliveries look
+  late, which is right: run it again.
+- Order Picking and Packing & Shipping upload the error log, so they have an error rate; the
+  other three type errors in by hand.
+- Accounts, all `@lakeside.mock.example.com` with password `testpass123`: `manager`,
+  `supervisor` (Order Picking, Packing & Shipping), `supervisor2` (the other three), `lead` …
+  `lead5` (one a team), `supplies`, `viewer`.
+- Site Metrics and Supplies → Reports open on the current month and year: early in January
+  choose December or last year.
+
 ---
 
 ## Multi-tenancy checks
