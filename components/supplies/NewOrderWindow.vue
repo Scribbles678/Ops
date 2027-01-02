@@ -1,8 +1,8 @@
-<!-- An order placed by hand: a vendor, then its supplies one at a time, so a site with hundreds never scrolls through them all. Each line takes the supply's current price. -->
+<!-- An order placed by hand: a vendor, then its supplies one at a time, so a site with hundreds never scrolls through them all. Each line takes the supply's current price and says what is already on the way. Enter goes to the next box; only the button saves. -->
 <template>
   <UiModal title="New order" size="lg" :busy="busy" @close="emit('close')">
     <UiLoadState :state="state" :message="loadError" @retry="load" />
-    <form v-if="state === 'ready'" id="new-order" class="space-y-3" @submit.prevent="save">
+    <div v-if="state === 'ready'" class="space-y-3" @keydown.enter="toNextBox">
       <div>
         <label for="order-vendor" class="field-label">Vendor</label>
         <select id="order-vendor" v-model="form.vendor_id" class="field" @change="lines = []; adding = ''">
@@ -20,7 +20,7 @@
         </div>
         <ul v-if="lines.length" class="divide-y divide-gray-200 border-y border-gray-200">
           <li v-for="(l, i) in lines" :key="l.supply.id" class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 py-3">
-            <span class="min-w-0 flex-1 basis-40 break-words text-sm text-gray-900">{{ l.supply.name }}<span class="block text-[13px] text-gray-600">min {{ qtyText(l.supply.min_qty) }} · max {{ qtyText(l.supply.max_qty) }}<template v-if="l.supply.moq"> · minimum order {{ qtyText(l.supply.moq) }} {{ orderUnitName(l.supply, l.supply.moq) }}</template></span></span>
+            <span class="min-w-0 flex-1 basis-40 break-words text-sm text-gray-900">{{ l.supply.name }}<span class="block text-[13px] text-gray-600">min {{ qtyText(l.supply.min_qty) }} · max {{ qtyText(l.supply.max_qty) }}<template v-if="l.supply.moq"> · minimum order {{ qtyText(l.supply.moq) }} {{ orderUnitName(l.supply, l.supply.moq) }}</template></span><span v-if="stock(l.supply.id)?.on_order" class="block text-[13px] font-medium text-blue-800">Already on the way: {{ onOrderText(stock(l.supply.id)!, today, true) }}</span><span v-for="w in warnings(l)" :key="w" class="block text-[13px] font-medium text-orange-800">{{ w }}</span></span>
             <SuppliesSellingQty :id="`new-qty-${l.supply.id}`" v-model="l.qty" :pack="l.supply" :label="`Quantity of ${l.supply.name}`" />
             <button type="button" class="link text-sm" :aria-label="`Remove ${l.supply.name}`" @click="lines.splice(i, 1)">Remove</button>
           </li>
@@ -33,10 +33,10 @@
       </div>
       <div><label for="order-notes" class="field-label">Notes <span class="font-normal text-gray-600">(optional)</span></label><textarea id="order-notes" v-model="form.notes" rows="2" maxlength="1000" class="field"></textarea></div>
       <p v-if="error" role="alert" class="form-error">{{ error }}</p>
-    </form>
+    </div>
     <template #footer>
       <button type="button" class="btn-line" :disabled="busy" @click="emit('close')">Cancel</button>
-      <button type="submit" form="new-order" class="btn-main" :disabled="busy || !lines.length">{{ busy ? 'Placing…' : 'Place order' }}</button>
+      <button type="button" class="btn-main" :disabled="busy || !lines.length" @click="save">{{ busy ? 'Saving…' : 'Order placed' }}</button>
     </template>
   </UiModal>
 </template>
@@ -45,11 +45,12 @@
 import { useSupplyData, type Supply, type SupplyOrder } from '~/composables/useSupplyData'
 import { orderUnitName, orderUnitSize } from '~/utils/supplyMath'
 import { errorText, newRequestId } from '~/utils/supplyFormat'
-import { qtyText } from '~/utils/supplyStatus'
+import { toNextBox } from '~/utils/nextBox'
+import { onOrderText, orderWarnings, qtyText } from '~/utils/supplyStatus'
 
 const props = defineProps<{ today: string }>()
 const emit = defineEmits<{ close: []; saved: [order: SupplyOrder] }>()
-const { vendors, supplies, loadVendors, loadSupplies } = useSupplyData()
+const { vendors, supplies, outlook, loadVendors, loadSupplies, loadOutlook } = useSupplyData()
 
 const state = ref<'loading' | 'error' | 'ready'>('loading')
 const loadError = ref('')
@@ -65,6 +66,13 @@ const load = async () => {
   }
 }
 onMounted(load)
+// What's on hand and on the way is advice: an order can be entered without it.
+onMounted(() => loadOutlook().catch(() => {}))
+const stock = (id: string) => outlook.value?.supplies.find((s) => s.id === id)
+const warnings = (l: { supply: Supply; qty: number | null }) => {
+  const s = stock(l.supply.id)
+  return orderWarnings(l.qty, s?.on_hand == null ? null : s.on_hand + s.on_order, l.supply, true)
+}
 
 const form = reactive({ vendor_id: '', ordered_on: props.today, confirmed_arrival: '', po_number: '', notes: '' })
 const lines = ref<{ supply: Supply; qty: number | null }[]>([])
@@ -97,7 +105,7 @@ const save = async () => {
       body: { ...form, confirmed_arrival: form.confirmed_arrival || null, request_id: requestId, lines: lines.value.map((l) => ({ supply_id: l.supply.id, qty_ordered: l.qty })) },
     }))
   } catch (err: any) {
-    error.value = errorText(err, 'The order was not placed.')
+    error.value = errorText(err, 'The order was not saved.')
   } finally {
     busy.value = false
   }

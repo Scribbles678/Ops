@@ -10,13 +10,12 @@
       <input :id="id" v-model="text" type="number" min="0" step="any" inputmode="decimal" :aria-label="label" class="field w-20 shrink-0 text-right tabular-nums" />
       <span class="text-[13px] leading-4 text-gray-700">{{ orderUnitName(pack, Number(text) || 0) }}</span>
     </div>
-    <p v-if="size !== 1" class="mt-0.5 text-[13px] text-gray-600">= {{ modelValue == null ? 0 : qtyText(modelValue) }} {{ pack.uom }}</p>
+    <p v-if="size !== 1" class="mt-0.5 text-[13px] text-gray-600">= {{ uomQtyText(modelValue ?? 0, pack.uom) }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { orderUnitName, orderUnitSize, type Packaging } from '~/utils/supplyMath'
-import { qtyText } from '~/utils/supplyStatus'
+import { orderUnitName, orderUnitSize, uomQtyText, type Packaging } from '~/utils/supplyMath'
 
 const props = defineProps<{ id?: string; label: string; pack: Packaging; modelValue: number | null }>()
 const emit = defineEmits<{ 'update:modelValue': [qty: number | null] }>()

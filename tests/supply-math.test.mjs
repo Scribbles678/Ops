@@ -215,6 +215,14 @@ test('with the suggested min and max a supply counted weekly never reaches its l
   }
 })
 
+test('an amount in words: "each" is left out, other units are said', () => {
+  const p = (more) => ({ uom: 'roll', case_pack: null, pallet_cases: null, order_unit: 'uom', order_unit_size: null, ...more })
+  eq(M.orderQtyText(1045, p({ uom: 'each' })), '1,045')
+  eq(M.orderQtyText(52, p()), '52 roll')
+  eq(M.orderQtyText(52, p({ order_unit: 'case', order_unit_size: 4 })), '13 cases (52 roll)')
+  eq(M.orderQtyText(50, p({ uom: 'Each', order_unit: 'case', order_unit_size: 25 })), '2 cases (50)')
+})
+
 test('ordering early: only what fits under the max', () => {
   const p = { uom: 'roll', case_pack: null, pallet_cases: null, order_unit: 'case', order_unit_size: 4, moq: null }
   eq(M.suggestEarly({ ...p, counted: 130, onOrder: 0, max: 220 }).units, 22)

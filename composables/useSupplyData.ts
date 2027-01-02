@@ -138,6 +138,8 @@ export interface SupplyOrder {
   id: string
   vendor_id: string
   vendor_name: string
+  contact_name: string | null
+  contact_phone: string | null
   ordered_on: string
   po_number: string | null
   confirmed_arrival: string | null
@@ -160,7 +162,12 @@ export interface SupplyOrder {
     supply_id: string
     supply_name: string
     uom: string
+    /** Less what isn't coming after all: 0 when none of it is. */
     qty_ordered: number
+    /** Taken off after it was ordered (migration 054). */
+    not_coming_qty: number
+    vendor_part_number: string | null
+    sap_part_number: string | null
     price_paid: number | null
     qty_received: number
     case_pack: number | null
@@ -184,6 +191,9 @@ export interface SupplyToOrder {
   vendor_active: boolean
   order_method: string | null
   website: string | null
+  account_number: string | null
+  contact_email: string | null
+  vendor_notes: string | null
   min_qty: number
   max_qty: number
   moq: number | null
@@ -216,29 +226,32 @@ export interface SupplyToOrder {
   above_min: boolean
 }
 
-/** A supply that has come down to its min since it was counted, by the estimate, and isn't on To order. */
-export interface ReachedMin {
+/** A supply that runs out before the next count's order could come; `qty` (in the UofM) is what ordering it now would be. */
+export interface RunsOutSoon {
   supply_id: string
   supply_name: string
   vendor_name: string
-  uom: string
-  on_hand: number
-  on_order: number
-  min_qty: number
-}
-/** A supply that reaches its min by the next count, and what ordering it now would be (`qty`, in the UofM). */
-export interface ReachesMinSoon {
-  supply_id: string
-  supply_name: string
-  vendor_id: string
   uom: string
   order_unit: OrderUnit
   order_unit_size: number | null
   on_hand: number
   on_order: number
   min_qty: number
-  reaches_min_on: string
+  runs_out_on: string
   qty: number
+}
+/** Where this week's count and its orders stand (server/utils/supplyWeek.ts). */
+export interface OrderWeek {
+  /** The latest count. `current`: false once the next one is due and hasn't been started. */
+  count: { finished_on: string | null; finished_by_name: string | null; left: number; current: boolean } | null
+  due: string
+  /** Placed since that count began. */
+  orders: SupplyOrder[]
+  /** How many vendors this week's orders go to, and how many of those are done. */
+  vendors: number
+  ordered: number
+  /** What still waits has waited too long. */
+  overdue: boolean
 }
 /** An order already placed that comes after a supply runs out; `date` is when it's due. */
 export interface TooLateOrder {
@@ -253,7 +266,14 @@ export interface TooLateOrder {
   runs_out_on: string
   out_now: boolean
 }
-export interface ToOrderList { lines: SupplyToOrder[]; reached_min: ReachedMin[]; reaches_min_soon: ReachesMinSoon[]; too_late: TooLateOrder[] }
+export interface ToOrderList {
+  lines: SupplyToOrder[]
+  week: OrderWeek
+  runs_out_soon: RunsOutSoon[]
+  too_late: TooLateOrder[]
+  /** By open order: what runs out first if it doesn't come. */
+  first_out: Record<string, { supply_name: string; runs_out_on: string }>
+}
 
 /** One choice in the site's UofM or Category dropdown (supply_options), with how many supplies use it. */
 export interface SupplyOption {

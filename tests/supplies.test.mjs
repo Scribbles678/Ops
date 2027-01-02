@@ -358,33 +358,34 @@ test('Keep mine: saved, logged, and everyone starts with suggestions on', { skip
   eq(all.lead_times[vendor].days, all.supplies.find((s) => s.vendor_id === vendor).lead_time.days)
 })
 
-test('what reaches its min by the next count can go on the order, and an order that comes too late says who to call', { skip }, async () => {
+test('only what runs out before the next count\'s order could come is offered between counts, and an order that comes too late says who to call', { skip }, async () => {
   const mill = ok(await coord('POST', '/api/supply-vendors', { name: 'Early Mill', lead_time_days: 20, contact_name: 'Dana', contact_phone: '555-0100' })).id
   const add = async (name, more) => { supply[name] = ok(await coord('POST', '/api/supplies', { name, vendor_id: mill, uom: 'each', min_qty: 100, daily_usage: 10, ...more })).id }
   await add('Soon', { max_qty: 400 })
   await add('Later', { max_qty: 400 })
   await add('No room', { max_qty: 200, moq: 90 })
+  // At its min, but with months left: it waits for the count.
+  await add('Slow', { max_qty: 400, daily_usage: 0.5 })
   // This week's count is done by now, and a finished one takes no new supplies by itself.
   const { id: countId } = await count()
-  for (const name of ['Soon', 'Later', 'No room']) await db.query('INSERT INTO supply_count_lines (site_id, count_id, supply_id) VALUES ($1, $2, $3)', [site.siteId, countId, supply[name]])
+  for (const name of ['Soon', 'Later', 'No room', 'Slow']) await db.query('INSERT INTO supply_count_lines (site_id, count_id, supply_id) VALUES ($1, $2, $3)', [site.siteId, countId, supply[name]])
+  // The mill takes 20 working days and the next count is at most a week off: 101 and 115 are gone by then, 300 isn't.
   ok(await enter('Soon', { counted_qty: 101 }))
   ok(await enter('Later', { counted_qty: 300 }))
   ok(await enter('No room', { counted_qty: 115 }))
-  // As if today were the count day: the next one is a whole week away, whatever day this runs.
-  const countDay = (day) => db.query('UPDATE sites SET supply_count_weekday = $2 WHERE id = $1', [site.siteId, day])
-  const { supply_count_weekday: was } = await one('SELECT supply_count_weekday FROM sites WHERE id = $1', [site.siteId])
-  await countDay(new Date(`${today}T12:00:00Z`).getUTCDay())
+  ok(await enter('Slow', { counted_qty: 100 }))
+  // As one from the estimate: the count itself put it on the list.
+  await db.query('DELETE FROM supply_order_suggestions WHERE supply_id = $1', [supply.Slow])
   const list = await toOrder()
-  const mine = list.reaches_min_soon.filter((x) => x.vendor_id === mill)
-  assert.deepEqual(mine.map((x) => [x.supply_name, x.qty]), [['Soon', 299]], 'not what has weeks left, nor what would go over its max')
-  assert.ok(mine[0].reaches_min_on > today)
-  const added = ok(await coord('POST', '/api/supply-order-suggestions', { supply_ids: [supply.Soon, supply.Later, supply['No room']] }))
+  const mine = list.runs_out_soon.filter((x) => x.vendor_name === 'Early Mill')
+  assert.deepEqual(mine.map((x) => [x.supply_name, x.qty]), [['Soon', 299], ['No room', 90]], 'the first to run out on top; not what has weeks left, nor what is only at its min')
+  eq(mine[0].runs_out_on, (await outlook('Soon')).runs_out_on)
+  const added = ok(await coord('POST', '/api/supply-order-suggestions', { supply_ids: [supply.Soon, supply.Later] }))
   const l = added.lines.find((x) => x.supply_id === supply.Soon)
   assert.deepEqual([l.qty, l.early, l.above_min], [299, true, false])
-  await countDay(was)
   eq(added.lines.filter((x) => x.vendor_id === mill).length, 1)
-  eq(added.reaches_min_soon.filter((x) => x.vendor_id === mill).length, 0)
-  assert.match(await lastLog(), /299 each of Soon from Early Mill — reaches its min by the next count/)
+  assert.deepEqual(added.runs_out_soon.filter((x) => x.vendor_name === 'Early Mill').map((x) => x.supply_name), ['No room'])
+  assert.match(await lastLog(), /299 of Soon from Early Mill — can't wait for the next count/)
   // Counted again the same day, still above min: it stays, for what fits now.
   ok(await enter('Soon', { counted_qty: 110, recount: true }))
   const again = (await toOrder()).lines.find((x) => x.supply_id === supply.Soon)
@@ -411,7 +412,96 @@ test('what reaches its min by the next count can go on the order, and an order t
   eq((await toOrder()).too_late.find((x) => x.supply_name === 'Later').overdue, true)
   ok(await coord('POST', '/api/supply-orders', { vendor_id: mill, ordered_on: today, confirmed_arrival: today, lines: [{ supply_id: supply.Later, qty_ordered: 5000 }] }))
   eq((await toOrder()).too_late.filter((x) => x.supply_name === 'Later').length, 0)
-  for (const name of ['Soon', 'Later', 'No room']) ok(await coord('PUT', `/api/supplies/${supply[name]}`, { is_active: false }))
+  for (const name of ['Soon', 'Later', 'No room', 'Slow']) ok(await coord('PUT', `/api/supplies/${supply[name]}`, { is_active: false }))
+})
+
+test('the week in one line: who finished the count, and how many orders are placed', { skip }, async () => {
+  const day = (n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  const make = async (name) => {
+    const id = ok(await coord('POST', '/api/supply-vendors', { name, lead_time_days: 5 })).id
+    supply[name] = ok(await coord('POST', '/api/supplies', { name, vendor_id: id, uom: 'each', min_qty: 50, max_qty: 100, daily_usage: 1 })).id
+    await db.query('INSERT INTO supply_count_lines (site_id, count_id, supply_id) VALUES ($1, $2, $3)', [site.siteId, (await count()).id, supply[name]])
+    return id
+  }
+  const week = async () => ok(await coord('GET', '/api/supply-order-week'))
+  const start = await week()
+  const [first, second] = [await make('Week A'), await make('Week B')]
+  ok(await enter('Week A', { counted_qty: 10 }))
+  const half = await week()
+  assert.deepEqual([half.count.current, half.count.left, half.count.finished_on], [true, 1, null], 'one left to count')
+  eq(half.vendors, start.vendors + 1)
+  ok(await enter('Week B', { counted_qty: 10 }))
+  const done = await week()
+  assert.deepEqual([done.count.left, done.count.finished_by_name], [0, 'Check DC coordinator'])
+  const placed = ok(await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: first })).order
+  const one_ = await week()
+  assert.deepEqual([one_.vendors, one_.ordered], [done.vendors, done.ordered + 1])
+  assert.ok(one_.orders.some((o) => o.id === placed.id && o.created_by_name === 'Check DC coordinator'), 'it stays on the list, with who ordered it')
+  assert.deepEqual((await toOrder()).week.orders.map((o) => o.id), one_.orders.map((o) => o.id), 'To order says the same')
+  // Two working days after the count, what waits has waited too long.
+  eq(one_.overdue, false)
+  await db.query('UPDATE supply_counts SET finished_on = $2 WHERE id = $1', [(await count()).id, day(-7)])
+  eq((await week()).overdue, true)
+  await db.query('UPDATE supply_counts SET finished_on = $2 WHERE id = $1', [(await count()).id, today])
+  // Canceled, it isn't placed; and what it was for waits again.
+  ok(await coord('POST', `/api/supply-orders/${placed.id}/close`, { reason: 'check' }))
+  eq((await week()).ordered, done.ordered)
+  eq(ok(await stranger('GET', '/api/supply-order-week')).orders.length, 0, 'another site sees its own')
+  for (const [name, id] of [['Week A', first], ['Week B', second]]) { ok(await coord('PUT', `/api/supplies/${supply[name]}`, { is_active: false })); ok(await coord('PUT', `/api/supply-vendors/${id}`, { is_active: false })) }
+})
+
+test('one supply that will not come is taken off its order, and can be ordered again', { skip }, async () => {
+  const put = (o, line) => coord('PUT', `/api/supply-orders/${o.id}`, { lines: [line] })
+  const mill = ok(await coord('POST', '/api/supply-vendors', { name: 'Short Mill', lead_time_days: 5 })).id
+  for (const name of ['Here', 'Gone']) {
+    supply[name] = ok(await coord('POST', '/api/supplies', { name, vendor_id: mill, uom: 'roll', min_qty: 50, max_qty: 100, daily_usage: 1, price: 2 })).id
+    await db.query('INSERT INTO supply_count_lines (site_id, count_id, supply_id) VALUES ($1, $2, $3)', [site.siteId, (await count()).id, supply[name]])
+    ok(await enter(name, { counted_qty: 10 }))
+  }
+  const { order: o } = ok(await coord('POST', '/api/supply-order-suggestions/place', { vendor_id: mill }))
+  const [gone, here] = ['Gone', 'Here'].map((n) => o.lines.find((l) => l.supply_name === n))
+  eq((await outlook('Gone')).on_order, 90)
+  const part = ok(await coord('POST', `/api/supply-orders/${o.id}/receive`, { received_on: today, lines: [{ line_id: gone.id, qty: 30 }] }))
+  eq(part.status, 'partial')
+  const after = ok(await put(o, { id: gone.id, not_coming: true }))
+  const l = after.lines.find((x) => x.id === gone.id)
+  assert.deepEqual([l.qty_ordered, l.not_coming_qty, l.qty_received], [30, 60, 30], 'the order still says 90 were asked for')
+  eq((await outlook('Gone')).on_order, 0)
+  eq((await toOrder()).lines.find((x) => x.supply_name === 'Gone')?.qty, 60, 'back on To order: 40 here, min 50, max 100')
+  assert.match((await one(`SELECT summary FROM supply_log WHERE site_id = $1 AND summary LIKE '%not coming%' AND summary LIKE 'Edited%' ORDER BY created_at DESC LIMIT 1`, [site.siteId])).summary, /60 roll of Gone not coming/)
+  eq((await put(o, { id: gone.id, not_coming: true })).status, 409, 'nothing left to take off')
+  // Coming after all: what was taken off goes down again.
+  const back = ok(await put(o, { id: gone.id, qty_ordered: 50 })).lines.find((x) => x.id === gone.id)
+  assert.deepEqual([back.qty_ordered, back.not_coming_qty], [50, 40])
+  ok(await put(o, { id: gone.id, not_coming: true }))
+  // The other one is now all there is to wait for; without it the order is done, as part of it came.
+  eq(ok(await put(o, { id: here.id, not_coming: true })).status, 'received')
+  // Nothing came and it's all there is: that is canceling.
+  const only = ok(await coord('POST', '/api/supply-orders', { vendor_id: mill, ordered_on: today, lines: [{ supply_id: supply.Here, qty_ordered: 5 }] }))
+  const no = await put(only, { id: only.lines[0].id, not_coming: true })
+  eq(no.status, 400)
+  assert.match(no.body.message, /Cancel the order/)
+  eq(ok(await coord('GET', '/api/supply-orders')).orders.find((x) => x.id === only.id).lines[0].qty_ordered, 5)
+  for (const name of ['Here', 'Gone']) ok(await coord('PUT', `/api/supplies/${supply[name]}`, { is_active: false }))
+})
+
+test('a request ordered without a date gets one later, and older ones can be looked up', { skip }, async () => {
+  const day = (n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  const ask = async (item) => ok(await boss('POST', '/api/supply-requests', { item, quantity: 1, need_by: day(9), reason: 'check', requested_for: 'Sam' })).id
+  const id = await ask('Date later')
+  eq((await coord('PUT', `/api/supply-requests/${id}`, { expected_on: day(3) })).status, 409, 'not ordered yet')
+  ok(await coord('POST', `/api/supply-requests/${id}/order`, {}))
+  eq(ok(await coord('PUT', `/api/supply-requests/${id}`, { expected_on: day(3) })).expected_on, day(3))
+  assert.match(await lastLog(), /"Date later" is now due .*, was none/)
+  eq((await coord('PUT', `/api/supply-requests/${id}`, { expected_on: day(-3) })).status, 400)
+  eq((await stranger('PUT', `/api/supply-requests/${id}`, { expected_on: day(4) })).status, 404)
+  eq((await lead('PUT', `/api/supply-requests/${id}`, { expected_on: day(4) })).status, 403)
+  ok(await coord('POST', `/api/supply-requests/${id}/decline`, { reason: 'Out of stock' }))
+  assert.match(await lastLog(), /^Canceled "Date later"/)
+  await db.query('UPDATE purchase_requests SET declined_on = $2 WHERE id = $1', [id, day(-40)])
+  const list = ok(await coord('GET', '/api/supply-requests'))
+  assert.deepEqual([list.older, list.closed.some((r) => r.id === id)], [1, false])
+  assert.ok(ok(await coord('GET', '/api/supply-requests?all=1')).closed.some((r) => r.id === id))
 })
 
 test('a lead time typed for the vendor is used until it is cleared, for every supply it sells', { skip }, async () => {

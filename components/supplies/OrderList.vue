@@ -1,7 +1,8 @@
-<!-- Orders in one list: those on the way (late first; Change beside the expected date opens its box right here) or, with `past`, those received or canceled. Opening one shows everything about it. -->
+<!-- Orders in one list: those on the way (late first; Change beside the expected date opens its box right here) or, with `past`, those received or canceled, with one box that finds a vendor, a PO or a supply. Opening one shows everything about it. -->
 <template>
   <div>
-    <p v-if="!orders.length" class="panel px-4 py-10 text-center text-sm text-gray-600">{{ past ? 'No finished orders in the last year.' : 'Nothing is on the way.' }}</p>
+    <input v-if="past && orders.length" v-model="find" type="search" class="field mb-3 sm:max-w-sm" placeholder="Find a vendor, PO or supply" aria-label="Find a vendor, PO or supply" />
+    <p v-if="!found.length" class="panel px-4 py-10 text-center text-sm text-gray-600">{{ query ? `No order with “${find.trim()}” in the last year.` : past ? 'No finished orders in the last year.' : 'Nothing is on the way.' }}</p>
     <div v-else class="panel overflow-hidden">
       <table v-if="!past" class="table-std">
         <thead><tr><th class="w-[27%]">Vendor</th><th class="w-[27%]">Supplies</th><th class="w-[13%]">Received</th><th class="w-[20%]">Expected</th><th v-if="!viewOnly" class="w-[13%]"><span class="sr-only">Record a delivery</span></th></tr></thead>
@@ -9,14 +10,20 @@
           <tr v-for="o in shown" :key="o.id">
             <th scope="row" class="max-md:flex-1">
               <button type="button" class="text-left font-semibold text-blue-700 hover:underline" @click="emit('open', o)">{{ o.vendor_name }}</button>
-              <span class="sub">{{ o.po_number ? `PO ${o.po_number} · ` : '' }}ordered {{ dayLabel(o.ordered_on) }}</span>
+              <span class="sub"><template v-if="o.po_number">PO {{ o.po_number }} · </template><template v-else-if="!viewOnly"><button type="button" class="link" :aria-label="`Add the PO number of the ${o.vendor_name} order`" @click="emit('add-po', o)">Add PO</button> · </template>ordered {{ dayLabel(o.ordered_on) }}</span>
             </th>
-            <td class="max-md:order-2 max-md:basis-full max-md:text-gray-700">{{ whatText(o) }}</td>
+            <td class="max-md:order-2 max-md:basis-full max-md:text-gray-700">
+              {{ whatText(o) }}
+              <template v-if="o.overdue || !o.confirmed_arrival">
+                <span v-if="needed(o)" class="block text-[13px]" :class="needed(o)!.late ? 'font-medium text-orange-800' : 'text-gray-600'">{{ needed(o)!.text }}</span>
+                <span v-if="o.contact_name || o.contact_phone" class="block text-[13px] text-gray-600">Call {{ o.contact_name }} <component :is="telHref(o.contact_phone) ? 'a' : 'span'" v-if="o.contact_phone" :href="telHref(o.contact_phone)" :class="telHref(o.contact_phone) ? 'whitespace-nowrap font-medium text-blue-700 hover:underline' : ''">{{ o.contact_phone }}</component></span>
+              </template>
+            </td>
             <td class="max-md:order-3" data-label="Received:">{{ receivedText(o) }}</td>
             <td class="max-md:contents">
               <span class="max-md:order-1" :class="expected(o).cls">{{ expected(o).text }}</span>
-              <!-- Late by the vendor's usual lead time: it never gave a date -->
-              <span v-if="o.overdue && !o.confirmed_arrival" class="block text-[13px] text-gray-600 max-md:order-2 max-md:basis-full">usually here by {{ dayLabel(o.eta!) }}</span>
+              <!-- Without a date from the vendor it's late by the time it usually takes -->
+              <span v-if="o.overdue" class="block text-[13px] text-gray-600 max-md:order-2 max-md:basis-full">{{ o.confirmed_arrival ? 'was due' : 'usually here by' }} {{ dayLabel(o.eta!) }}</span>
               <span v-if="movedFrom(o)" class="block text-[13px] text-gray-600 max-md:order-2 max-md:basis-full">moved from {{ dayLabel(movedFrom(o)!) }}</span>
               <span v-if="!viewOnly" class="block max-md:order-4">
                 <input
@@ -55,39 +62,53 @@
               <template v-if="o.status === 'received'">Received {{ dayLabel(o.received_on!) }}<span v-if="o.confirmed_arrival" class="sub" :class="o.received_on! > o.confirmed_arrival ? '!text-orange-800' : ''">{{ o.received_on! > o.confirmed_arrival ? `${countText(daysBetween(o.confirmed_arrival, o.received_on!), 'day')} late` : 'On time' }}</span></template>
               <template v-else>Canceled {{ dayLabel(o.closed_on!) }}<span class="sub">{{ o.closed_reason }}</span></template>
             </td>
-            <td class="num fold-side">{{ money(o.total) }}</td>
+            <td class="num fold-side">{{ totalText(o.total, o.unpriced_lines, o.lines.length) }}</td>
           </tr>
         </tbody>
       </table>
     </div>
-    <button v-if="orders.length > limit" type="button" class="btn-line mt-3" @click="limit += PAGE">Show {{ Math.min(PAGE, orders.length - limit) }} more</button>
+    <button v-if="found.length > limit" type="button" class="btn-line mt-3" @click="limit += PAGE">Show {{ Math.min(PAGE, found.length - limit) }} more</button>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { SupplyOrder } from '~/composables/useSupplyData'
+import type { SupplyOrder, ToOrderList } from '~/composables/useSupplyData'
 import { dayLabel, daysBetween } from '~/utils/supplyMath'
-import { countText, money } from '~/utils/supplyFormat'
-import { movedFrom } from '~/utils/supplyStatus'
+import { countText, telHref, totalText } from '~/utils/supplyFormat'
+import { firstOutText, lateText, movedFrom } from '~/utils/supplyStatus'
 
-const props = withDefaults(defineProps<{ orders: SupplyOrder[]; today: string; past?: boolean }>(), { past: false })
-const emit = defineEmits<{ open: [order: SupplyOrder]; receive: [order: SupplyOrder]; saved: [order: SupplyOrder] }>()
+const props = withDefaults(defineProps<{ orders: SupplyOrder[]; today: string; past?: boolean; /** By order: what runs out first if it doesn't come. */ firstOut?: ToOrderList['first_out'] }>(), { past: false, firstOut: () => ({}) })
+const emit = defineEmits<{ open: [order: SupplyOrder]; 'add-po': [order: SupplyOrder]; receive: [order: SupplyOrder]; saved: [order: SupplyOrder] }>()
 
 const { viewOnly } = useAuth()
 const PAGE = 25
 const limit = ref(PAGE)
-const shown = computed(() => props.orders.slice(0, limit.value))
+const find = ref('')
+const query = computed(() => (props.past ? find.value.trim().toLowerCase() : ''))
+const hit = (text: string | null) => !!text?.toLowerCase().includes(query.value)
+const found = computed(() => (!query.value ? props.orders : props.orders.filter((o) => hit(o.vendor_name) || hit(o.po_number) || o.lines.some((l) => hit(l.supply_name)))))
+watch(query, () => { limit.value = PAGE })
+const shown = computed(() => found.value.slice(0, limit.value))
+const needed = (o: SupplyOrder) => {
+  const first = props.firstOut[o.id]
+  return first ? firstOutText([first], o.overdue ? '' : o.eta ?? '', props.today) : null
+}
 
 const whatText = (o: SupplyOrder) => {
-  const first = o.lines.find((l) => l.qty_received < l.qty_ordered) ?? o.lines[0]
+  // Looked for: name that one, not the first on the order.
+  const first = (query.value && o.lines.find((l) => hit(l.supply_name))) || (o.lines.find((l) => l.qty_received < l.qty_ordered) ?? o.lines[0])
   return !first ? '' : o.lines.length === 1 ? first.supply_name : `${first.supply_name} and ${o.lines.length - 1} more`
 }
 const receivedText = (o: SupplyOrder) => {
-  const all = o.lines.filter((l) => l.qty_received >= l.qty_ordered).length
-  return o.status === 'open' ? 'Nothing yet' : `${all} of ${countText(o.lines.length, 'line')} in full`
+  if (o.status === 'open') return 'Nothing yet'
+  const coming = o.lines.filter((l) => l.qty_ordered > 0)
+  const all = coming.filter((l) => l.qty_received >= l.qty_ordered).length
+  const part = coming.filter((l) => l.qty_received > 0 && l.qty_received < l.qty_ordered).length
+  const of = `of ${countText(coming.length, 'supply', 'supplies')}`
+  return `${all} ${of} in full${part ? `, ${part} in part` : ''}`
 }
 const expected = (o: SupplyOrder) => {
-  if (o.overdue) return { text: `${countText(daysBetween(o.eta!, props.today), 'day')} late`, cls: 'font-medium text-red-800' }
+  if (o.overdue) return { text: lateText(o.eta!, props.today), cls: 'font-medium text-red-800' }
   if (!o.confirmed_arrival) return { text: 'No date yet', cls: 'font-medium text-orange-800' }
   return { text: o.confirmed_arrival === props.today ? 'Today' : dayLabel(o.confirmed_arrival), cls: 'text-gray-900' }
 }
