@@ -17,7 +17,7 @@ const PAGE_READS = {
   schedule: ['/api/employees', '/api/job-functions', '/api/shifts', '/api/target-hours', '/api/schedule/2026-09-18', '/api/pto/2026-09-18', '/api/shift-swaps/2026-09-18', '/api/schedule/export'],
   staffing_outlook: ['/api/staffing-outlook'],
   supplies: ['/api/supplies', '/api/supplies/site', '/api/supplies/00000000-0000-4000-8000-000000000000/outlook', '/api/supply-calendar', '/api/supply-counts', '/api/supply-counts/this-week', '/api/supply-counts/00000000-0000-4000-8000-000000000000',
-    '/api/supply-options', '/api/supply-order-suggestions', '/api/supply-orders', '/api/supply-outlook', '/api/supply-reports', '/api/supply-requests', '/api/supply-vendors'],
+    '/api/supply-options', '/api/supply-order-suggestions', '/api/supply-order-week', '/api/supply-orders', '/api/supply-outlook', '/api/supply-reports', '/api/supply-requests', '/api/supply-vendors'],
   site_metrics: ['/api/site-metrics'],
 }
 /** Who they are and which teams they have: any signed-in account's. */

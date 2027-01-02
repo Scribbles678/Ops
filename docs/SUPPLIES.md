@@ -86,8 +86,8 @@ file disagrees with this one, this one is right.
   skip them, and a count due on one is on time until the next working day (`countOnTimeUntil`).
   They are the site's holidays everywhere: the Staffing Outlook and the PTO Calendar show each
   with its name (`server/utils/closedDays.ts`), so name them as people know them.
-- **Between counts**, supplies that come down to min by the estimate are offered on To order
-  (`reachedMin`) and added with a press, marked "About".
+- **Between counts** nothing goes on To order by itself. Only a supply that runs out before the next
+  count's order could come is offered there ([Orders](#orders-jan-2-2027)).
 - **Reports use the usage in force that day** and stop when a supply is switched off,
   so changing it can't rewrite last month. Months before the first count show a dash.
   Orders canceled short and those late now are counted with the vendor's deliveries.
@@ -99,7 +99,7 @@ file disagrees with this one, this one is right.
   here. **Every read of `supply_receipts` must say `voided_at IS NULL`.**
 - **One press, one record.** New orders and deliveries carry the page's `request_id`; the same
   one again changes nothing.
-- **Place order sends what was on screen.** It waits for the quantity boxes, shows exactly what
+- **Order placed saves what was on screen.** It waits for the quantity boxes, shows exactly what
   goes, and the server refuses if anything changed since.
 - **Someone else's delivery isn't recorded twice:** Receive says what it saw as already here.
 - **A counted or ordered supply keeps its unit.** Add a new supply for a new unit.
@@ -130,7 +130,7 @@ on hand reads in whole units.
 website gives the delivery date at once, and through SAP Ariba, where he sets the date himself and two
 or three days of approvals pass before the vendor gets the PO. Placing stays **one step** for both, with
 no "submitted" or "approved" to keep up, so as not to make work for the coordinator. Three things came
-of it: **Place the … order** asks for the **Expected delivery (if known)**; under it stands what **runs
+of it: the **Order placed** window asks for the **Expected delivery (if known)**; under it stands what **runs
 out first** and about when, or "Too late: …" once the date picked is after that day (it never stops the
 order; a delivery on the day itself is in time, `firstOutText`); and On the way says "**moved from**
 Fri, Jan 8" under a date that changed: the **first** date given, however often it moved (`movedFrom`).
@@ -174,20 +174,54 @@ weekly, so a site must be able to keep **its own min and max**, perhaps for othe
 **"Lead time" is "From ordering to delivery" on the screens**, because for Ariba it has to include the
 approvals. The suggestion is only as good as that number, so set it for every vendor first.
 
-**Orders**, two things:
+**Orders**, one thing:
 
 - **Runs out before its delivery**, in red on top, only when there is one (`too_late_order` in
   `supplyOutlook.ts`, `TooLate.vue`): an order already placed is due after the day the supply runs out, or is
   late while the supply runs out before a new order could come. It names the day, the vendor's contact and
   phone, and opens the order. A delivery on the run-out day itself is in time.
-- **"2 more reach min by the next count"** in a vendor's card (`reachesMinSoon`): the order is going out
-  anyway, so what would reach its min within days can go with it, up to its max. Only what fits **under** the max is offered
-  (`suggestEarly`). Once added it's a line like any other, marked "Added early" (`supply_order_suggestions.early`),
-  and a new count keeps it while it still fits.
+
+(Adding what reaches its min within days to an order going out anyway was built the same day and taken out
+again with the Orders page below: what waits for the count waits.)
 
 **Reports count "less than a week left", not "below min".** Min counts what's on order, so a supply ordered
 on time is under it on most days, and the old number said nothing. The chart follows: the last week of use is
 red, the min is a dashed line, and the max isn't drawn, because the shelf never gets there.
+
+## Orders, Jan 2, 2027
+
+Findings and mock-ups: <https://claude.ai/artifact/R6YN37dfNbpLk1EaCd4w9n> (private to Michael's account;
+the drawings are older than what he then decided, below). **His flow:** the coordinator counts weekly, the
+count fills the order page with what to order, the coordinator orders on the vendors' websites or in Ariba,
+then comes back and presses **Order placed**. Only the person who bought something in Ariba can see it there,
+so this page is "largely for tracking and for visibility for supervisors and managers". Nothing is sent from
+here, and no button may sound as if it were.
+
+- **The week in one line** on top of To order and of the Overview: "Count finished Mon, Dec 28 by Dana. 5 of 7
+  orders placed." (`orderWeek` in `server/utils/supplyWeek.ts`, worded by `weekText`). It counts vendors: those
+  with something on To order, and those ordered from since the latest count began, by hand too; a canceled order
+  isn't placed. The list fills in while the count is under way, so the line can say "33 left".
+- **A vendor stays in sight once ordered**, under "Ordered this week": who, when, PO and the day it's due. Until
+  then it vanished when its order was placed, so nobody could tell done from never needed.
+- **"Not ordered yet"** on a vendor two working days after the count (`ORDER_WITHIN_DAYS`; the count's finish
+  or, unfinished, the last day it was on time).
+- **"Can't wait for the next count"** (`runsOutSoon`): a supply whose run-out day, with what's on the way, comes
+  before an order from the next count could arrive (next count day + 1 day to place it + the vendor's days). **Add**
+  puts it on To order from the estimate, marked "Added early" when it is above its min. Nothing else is offered
+  between counts. One whose order comes too late is in the red list instead.
+- **Said, never stopped** (`orderWarnings`): an amount under the vendor's minimum order, one that brings the supply
+  over its max (not when the vendor sells no less), and a delivery of more than was ordered.
+- **Enter never saves** in Receive and New order; it goes to the next box (`utils/nextBox.ts`). It used to record a
+  whole delivery after the first amount.
+- **Not coming** takes one supply off an order on the way (`not_coming` on a line in `updateOrder`, migration 054):
+  what hasn't arrived moves from `qty_ordered` to `not_coming_qty`, so it stops counting as on the way, the order
+  still says what was asked for, and it goes back on To order if that leaves it at min. The last one left with
+  nothing received is refused: that is canceling the order.
+- **On the way**: a late order, or one with no date, says what runs out first and who to call; **Add PO** where
+  there is none. **History** has one box that finds a vendor, a PO or any supply that was on the order.
+- No price reads "No price", never "$0.00" (`totalText`), and "each" is left out of amounts (`uomQtyText`).
+
+---
 
 **The Count tab, Jan 1, 2027** (Michael picked from mock-ups:
 <https://claude.ai/artifact/FD4bHD69TfWca7e9A5vZ5H>, private to his account). It has to be plain that
@@ -445,8 +479,8 @@ keeps its due date. The date arithmetic is `countDueDate` in `utils/supplyMath.t
 **Orders** (Orders tab). One vendor per order: ordered-on date (today or earlier), optional
 PO number and notes, and lines for that vendor's active supplies. **New order** (Oct 25):
 pick the vendor, then add supplies **one at a time** from that vendor's list (a dropdown of
-only its active supplies not yet on the order, with UofM / min / max / MoQ shown, Qty, Add
-— Enter adds) — so a site with hundreds of supplies never scrolls through them all. There
+only its active supplies not yet on the order, with min / max / MoQ and what is already on the
+way shown) — so a site with hundreds of supplies never scrolls through them all. There
 is **no price box**: each line takes the supply's **current price** as the **price paid**
 (`createOrder`; editable later in Edit, even after it arrives, to match the invoice; a
 supply with no price makes an unpriced line, flagged on the order). The **confirmed ETA**
@@ -456,7 +490,7 @@ confirmed Wed Oct 28 · moved to Fri Oct 30"). An open order past its ETA (or, w
 (red, listed first); one with no ETA says "ETA not confirmed" (amber).
 
 **Receiving.** "Receive" records what arrived and the day it came, line by line (prefilled
-with what's still due). A **partial delivery leaves the rest open** ("partly received");
+with what's still due; **All of it** and **Clear all** fill and empty the boxes). A **partial delivery leaves the rest open** ("partly received");
 more than ordered is accepted. When every line has arrived in full the order is received,
 dated by the delivery that completed it. **Close** writes off what hasn't arrived — a
 cancelled order, or a vendor that can't supply the rest — with a required reason; it stays
@@ -524,12 +558,13 @@ to order and website): supply, counted, min / max, on order, **suggested**, and 
 (Team Setup standard; whole cases or pallets only). A change is logged with the suggestion
 it replaces ("Changed To order for Stretch wrap 18 in (Uline) from 14 cases (56 roll) to 10
 cases (40 roll) — the count suggested 14 cases (56 roll)") and the line is marked
-**Changed by hand by …**; setting it back to the suggestion clears that. **Take off** moves
+**Changed by …**; setting it back to the suggestion clears that. **Take off** moves
 a line under the card ("Taken off: … (put back)"), logged both ways. An estimated total uses
-current prices. **Place the … order** (optional expected delivery and PO #) turns the vendor's lines into an
+current prices. The vendor's account number, notes and, when they're ordered from by email, address
+stand on the card, where they're needed while ordering. **Order placed** (optional expected delivery and PO #) turns the vendor's lines into an
 ordinary order dated today (`createOrder`, each line at the supply's current price, logged
 "Placed an order with Uline (PO 77) on … from To order: …") and clears the vendor's To
-order; ETA, receiving and closing then work as above. An order placed by hand with **New
+order; the vendor then stands under **Ordered this week**, and ETA, receiving and closing work as above. An order placed by hand with **New
 order** takes its supplies off To order too ("… on this Grainger order instead"), so nothing
 is ordered twice. Inactive supplies don't show; an inactive vendor can't be placed.
 
@@ -566,10 +601,10 @@ completion it causes list in order. The per-supply history in the edit window
 
 | Piece | Where |
 |---|---|
-| Migrations | `053-supply-count-changes.sql` (`supply_count_changes`), `052-own-min-max.sql` (`supplies.own_min_max`, `supply_order_suggestions.early`), `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
+| Migrations | `054-order-line-not-coming.sql` (`supply_order_lines.not_coming_qty`), `053-supply-count-changes.sql` (`supply_count_changes`), `052-own-min-max.sql` (`supplies.own_min_max`, `supply_order_suggestions.early`), `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
 | Sites API (Super Admin) | `server/api/sites/` — list, create, rename, delete (only with no teams and no supplies data); names checked by `server/utils/siteName.ts` |
 | Team → site | `PUT /api/teams/:id` with `site_id` (a site id, or `null` to take the team out) |
-| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET the list, this week's due date and which count is this week's; GET `this-week` — its lines, or the empty sheet before the first number; GET `:id` a past one; PUT `due/:due/:supplyId` — saves one supply, starting the week's count if it's the first, and returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order, what has reached or soon reaches min, and orders that come too late; POST `supply_ids` — put those on To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |
+| Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET the list, this week's due date and which count is this week's; GET `this-week` — its lines, or the empty sheet before the first number; GET `:id` a past one; PUT `due/:due/:supplyId` — saves one supply, starting the week's count if it's the first, and returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; `?all=1` for every closed one; GET `mine`; PUT `:id` — `expected_on`, once ordered; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order, the week, what can't wait for the next count, orders that come too late and what each open order is needed for first; POST `supply_ids` — put those on To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`); `GET /api/supply-order-week` (the week in one line) → `supplyWeek.ts` |
 | Page | `pages/supplies/index.vue`: the five tabs, Settings and Request a purchase in the header. In `components/supplies/`: `OverviewTab` (`MonthGrid`); `CountTab` (`CountLine`, `PastCounts`); `OrdersTab` (`TooLate`, `ToOrder`, `OrderList`, `OrderWindow`, `NewOrderWindow`, `ReceiveWindow`, `SellingQty`, `RequestsTab`); `StockTab` (Stock, Setup, Vendors); `ReportsTab` (`LogTab`); `SettingsWindow`, `RequestFormWindow`. Shared data and types: `composables/useSupplyData.ts`; wording `utils/supplyFormat.ts` and `utils/supplyStatus.ts`; calendar entries `utils/supplyCalendarEvents.ts`. `pages/supplies/[id].vue`: one supply (`SupplyChart`, `MinMaxWindow`). `pages/purchase-requests.vue`: Team Leads (`IncomingCalendar`) |
 | Arithmetic | `utils/supplyMath.ts` — the site's working days, annual cost, the count's due date, expected / on hand, the 10% rule, lead times, the projection, the status rules, usage the counts show, the level history, date labels, packaging (`orderUnitSize`, `orderQtyText`, `packsTotal`) and what To order suggests (`suggestOrder`, `suggestEarly`), the suggested min and max (`suggestedMinMax`, `minTooLowAdvice`) |
 | Dropdown defaults | `utils/supplyOptions.ts` — the UofM, Category and How to order lists a site starts with, and each list's label and length limit |
@@ -631,6 +666,7 @@ gathers the rows; every screen below reads the same outlook.
 
 **Calendar** (the first tab, and where the coordinator lands; the picked "calendar A with
 B's panels"; now the Overview, `components/supplies/OverviewTab.vue`, `GET /api/supply-calendar?month=`; the tiles changed in December 2026, see the top of this file):
+- On top, the week in one line, opening To order ([Orders](#orders-jan-2-2027)).
 - Four tiles, each opening the tab where that work is done: weekly count (Count), needs attention
   (Stock, those supplies on top; filters left on there are cleared, `?all=1`), deliveries (On the
   way, late first), requests (Requests, with how many are past the day they were needed).
@@ -738,11 +774,12 @@ The lists and the calendar's "waiting" use it too.
   (the coordinator doesn't see it — they don't ask themself); `/purchase-requests` works
   for them too.
 - **The coordinator** (or a supervisor covering) works them on the **Purchase requests**
-  tab (the approved list): open requests by needed-by date ("in 5 days", red when past),
+  view in Orders: **To buy**, then **Ordered**, each by needed-by date ("in 5 days", red when past),
   who asked and when, how long each has waited; **Mark ordered** (the day, and the date
-  it's due if known), **Mark received**, **Decline** (a reason the requester sees — also
-  for one already ordered); and those closed in the last 30 days ("11 days from ask to
-  arrival", or the decline reason).
+  it's due if known, which can be added or changed later), **Mark received**, **Decline** (a
+  reason the requester sees), which for one already ordered is **Cancel it** and reads
+  "Canceled" (stored as declined with an order date); and those closed in the last 30 days ("11
+  days from ask to arrival", or the reason), the older ones behind a button.
 - Open requests show on the calendar on their needed-by date, in the Purchase requests
   panel and tile. Every step is in the change log (area "Requests"). Never deleted.
 - Access: filing is `requireTeamLead` (Team Leads, Supervisors, Super Admins; the

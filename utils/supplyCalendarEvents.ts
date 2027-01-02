@@ -186,7 +186,7 @@ export function monthEvents(c: CalendarMonth, openOrders: OpenOrderOutlook[]): C
       key: `placed-${d}`, date: d, tone: 'done', icon: 'doc', title: countText(orders.length, 'order placed', 'orders placed'), detail: '',
       dialogTitle: orders.length === 1 ? `${orders[0]!.vendor_name} order` : `Ordered ${dayLabel(d)}`,
       facts: orders.length === 1 ? orderFacts(orders[0]!) : [],
-      lines: orders.length === 1 ? orders[0]!.lines.map((l) => `${l.supply_name}: ${orderQtyText(l.qty_ordered, l)}`) : orders.map((o) => `${o.vendor_name}${o.po_number ? ` (PO ${o.po_number})` : ''}: ${countText(o.lines.length, 'supply', 'supplies')}, ${money(o.total)}`),
+      lines: orders.length === 1 ? orders[0]!.lines.map((l) => `${l.supply_name}: ${l.qty_ordered ? orderQtyText(l.qty_ordered, l) : 'not coming'}`) : orders.map((o) => `${o.vendor_name}${o.po_number ? ` (PO ${o.po_number})` : ''}: ${countText(o.lines.length, 'supply', 'supplies')}, ${money(o.total)}`),
       link: TO_ORDERS,
     })
   }

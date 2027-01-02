@@ -52,7 +52,7 @@ export async function supplyDetail(db: Queryable, siteId: string, supplyId: stri
     [supplyId, siteId]
   )).rows
   const orders = (await db.query(
-    `SELECT o.id, o.ordered_on::text, o.po_number, o.created_by_name AS by, l.qty_ordered::float8 AS qty,
+    `SELECT o.id, o.ordered_on::text, o.po_number, o.created_by_name AS by, (l.qty_ordered + l.not_coming_qty)::float8 AS qty,
             (SELECT new_date::text FROM supply_order_date_changes d WHERE d.order_id = o.id AND d.old_date IS NULL
              ORDER BY changed_at LIMIT 1) AS first_eta
      FROM supply_order_lines l JOIN supply_orders o ON o.id = l.order_id

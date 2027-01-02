@@ -28,7 +28,7 @@
                   <td class="max-md:order-3" data-label="Needed by">{{ dayLabel(r.need_by) }}</td>
                   <td class="max-md:order-4" data-label="Asked">{{ dayLabel(r.asked_on) }}</td>
                   <td class="fold-main max-md:order-1">
-                    <UiBadge :tone="STATUS[r.status].tone">{{ STATUS[r.status].label }}</UiBadge>
+                    <UiBadge :tone="STATUS[r.status].tone">{{ statusLabel(r) }}</UiBadge>
                     <span class="text-[13px] max-md:ml-2 md:mt-1 md:block" :class="isLate(r) ? 'font-medium text-red-800' : 'text-gray-600'">{{ whereText(r) }}</span>
                   </td>
                 </tr>
@@ -72,6 +72,8 @@ const STATUS: Record<PurchaseRequest['status'], { label: string; tone: BadgeTone
   received: { label: 'Received', tone: 'good' },
   declined: { label: 'Declined', tone: 'none' },
 }
+/** Turned down after it was ordered: canceled. */
+const statusLabel = (r: PurchaseRequest) => (r.status === 'declined' && r.ordered_on ? 'Canceled' : STATUS[r.status].label)
 /** Ordered, and past the day it was expected. */
 const isLate = (r: PurchaseRequest) => r.status === 'ordered' && !!r.expected_on && r.expected_on < toLocalISO(new Date())
 const whereText = (r: PurchaseRequest) => {

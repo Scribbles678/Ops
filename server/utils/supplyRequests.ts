@@ -8,7 +8,7 @@
  */
 import type { AuthUser } from './authorize'
 import { readNumberField, readTextField, badRequest, MAX_QTY, UUID } from './supplies'
-import { logSupplyActivity, qtyText } from './supplyLog'
+import { logSupplyActivity, dateText, qtyText } from './supplyLog'
 import { isCalendarDate } from '../../utils/localDate'
 import { dayLabel, addDaysISO } from '../../utils/supplyMath'
 import { DEFAULT_TIMEZONE } from './teamTime'
@@ -92,16 +92,23 @@ export async function createRequest(db: Queryable, siteId: string, user: AuthUse
   return id
 }
 
-/** The coordinator's list: open ones by needed-by date, and those closed in the last 30 days. */
-export async function listRequests(db: Queryable, siteId: string, today: string) {
+/** Closed requests are listed this long; the older ones when asked for. */
+const CLOSED_DAYS = 30
+
+/** The coordinator's list: open ones by needed-by date, and those closed in the last 30 days, or with `all` every one. `older`: how many closed before that. */
+export async function listRequests(db: Queryable, siteId: string, today: string, all = false) {
+  const since = addDaysISO(today, -CLOSED_DAYS)
   const rows = (await db.query(
     `SELECT ${COLUMNS} FROM ${FROM}
      WHERE r.site_id = $1
-       AND (r.status IN ('submitted', 'ordered') OR COALESCE(r.received_on, r.declined_on) >= $2::date)
+       AND ($3 OR r.status IN ('submitted', 'ordered') OR COALESCE(r.received_on, r.declined_on) >= $2::date)
      ORDER BY r.need_by, r.created_at`,
-    [siteId, addDaysISO(today, -30)]
+    [siteId, since, all]
   )).rows
   return {
+    older: (await db.query(
+      'SELECT count(*)::int AS n FROM purchase_requests WHERE site_id = $1 AND COALESCE(received_on, declined_on) < $2::date', [siteId, since]
+    )).rows[0].n as number,
     open: rows.filter((r) => r.status === 'submitted' || r.status === 'ordered'),
     closed: rows.filter((r) => r.status === 'received' || r.status === 'declined')
       .sort((a, b) => (b.received_on ?? b.declined_on).localeCompare(a.received_on ?? a.declined_on)),
@@ -123,12 +130,12 @@ export async function getRequest(db: Queryable, siteId: string, id: string) {
 async function lockRequest(db: Queryable, siteId: string, id: string) {
   if (!UUID.test(id)) throw createError({ statusCode: 404, message: 'Request not found' })
   const r = (await db.query(
-    `SELECT r.id, r.item, r.status, r.requested_for, ${ASKED_ON} AS asked_on, r.ordered_on::text
+    `SELECT r.id, r.item, r.status, r.requested_for, ${ASKED_ON} AS asked_on, r.ordered_on::text, r.expected_on::text
      FROM ${FROM} WHERE r.id = $1 AND r.site_id = $2 FOR UPDATE OF r`,
     [id, siteId]
   )).rows[0]
   if (!r) throw createError({ statusCode: 404, message: 'Request not found' })
-  return r as { id: string; item: string; status: string; requested_for: string | null; asked_on: string; ordered_on: string | null }
+  return r as { id: string; item: string; status: string; requested_for: string | null; asked_on: string; ordered_on: string | null; expected_on: string | null }
 }
 
 const handled = (user: AuthUser) => [user.id, actorName(user)]
@@ -154,6 +161,20 @@ export async function markOrdered(db: Queryable, siteId: string, user: AuthUser,
   })
 }
 
+/** When an ordered request is due, given or moved after it was ordered; null = not known any more. */
+export async function changeExpected(db: Queryable, siteId: string, user: AuthUser, id: string, body: unknown) {
+  const r = await lockRequest(db, siteId, id)
+  if (r.status !== 'ordered') throw createError({ statusCode: 409, message: r.status === 'submitted' ? 'Mark it ordered first.' : `This request is already ${r.status}.` })
+  const expected = dateField((body ?? {}) as Body, 'expected_on', 'the date it is due')
+  if (expected && expected < r.ordered_on!) throw badRequest("The due date can't be before the order date.")
+  if (expected === r.expected_on) return
+  await db.query(
+    'UPDATE purchase_requests SET expected_on = $3, handled_by = $4, handled_by_name = $5, updated_at = now() WHERE id = $1 AND site_id = $2',
+    [id, siteId, expected, ...handled(user)]
+  )
+  await logSupplyActivity(db, { siteId, actor: user, area: 'request', action: 'edit', entityId: id, summary: `"${r.item}" is now due ${dateText(expected)}, was ${dateText(r.expected_on)}` })
+}
+
 /** Ordered → Received, on the day it came (today or earlier). */
 export async function markReceived(db: Queryable, siteId: string, user: AuthUser, id: string, today: string, body: unknown) {
   const r = await lockRequest(db, siteId, id)
@@ -171,15 +192,15 @@ export async function markReceived(db: Queryable, siteId: string, user: AuthUser
   await logSupplyActivity(db, { siteId, actor: user, area: 'request', action: 'receive', entityId: id, summary: `Received "${r.item}" on ${dayLabel(on)}${r.requested_for ? ` — for ${r.requested_for}` : ''}` })
 }
 
-/** Submitted or ordered → Declined, with a reason the requester sees. */
+/** Submitted → declined, or ordered → canceled (stored as declined too), with a reason the requester sees. */
 export async function decline(db: Queryable, siteId: string, user: AuthUser, id: string, today: string, body: unknown) {
   const r = await lockRequest(db, siteId, id)
   if (r.status !== 'submitted' && r.status !== 'ordered') throw createError({ statusCode: 409, message: `This request is already ${r.status}.` })
-  const reason = readTextField((body ?? {}) as Body, 'reason', 'why it is declined', 500, true)!
+  const reason = readTextField((body ?? {}) as Body, 'reason', r.status === 'ordered' ? 'why it is canceled' : 'why it is declined', 500, true)!
   await db.query(
     `UPDATE purchase_requests SET status = 'declined', declined_on = $3, decline_reason = $4, handled_by = $5, handled_by_name = $6, updated_at = now()
      WHERE id = $1 AND site_id = $2`,
     [id, siteId, today, reason, ...handled(user)]
   )
-  await logSupplyActivity(db, { siteId, actor: user, area: 'request', action: 'decline', entityId: id, summary: `Declined "${r.item}": "${reason}"` })
+  await logSupplyActivity(db, { siteId, actor: user, area: 'request', action: 'decline', entityId: id, summary: `${r.status === 'ordered' ? 'Canceled' : 'Declined'} "${r.item}": "${reason}"` })
 }
