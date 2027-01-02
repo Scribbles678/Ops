@@ -7,7 +7,7 @@
       <ul class="divide-y divide-gray-200">
         <li v-for="s in data.standUps.toLookAt" :key="s.id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 text-sm text-gray-900">
           <p class="min-w-0">
-            <b>{{ dayLabel(s.date) }}</b> {{ lateText(s.meaning) }}<template v-if="s.meaning.kind === 'late'">, no point given</template>
+            <b>{{ dayLabel(s.date) }}</b> {{ standUpText(s.meaning) }}<template v-if="s.meaning.kind === 'late'">, no point given</template>
             <template v-else>, and nothing recorded for the day <span class="text-gray-600">(so it isn't in the absence rate yet)</span></template>
           </p>
           <button v-if="s.meaning.kind === 'late'" type="button" class="btn-line" :aria-label="`Give a point for ${dayLabel(s.date)}`" @click="emit('point', pointForStandUp(s))">Give a point</button>
@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { LOOK_BACK_DAYS, lateText, pointForStandUp, type OverviewData, type OverviewTab, type PointFor } from '~/utils/employeeOverview'
+import { LOOK_BACK_DAYS, standUpText, pointForStandUp, type OverviewData, type OverviewTab, type PointFor } from '~/utils/employeeOverview'
 import { dayLabel } from '~/utils/supplyMath'
 
 const FIRST_NOTES = 2

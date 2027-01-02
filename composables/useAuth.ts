@@ -32,6 +32,8 @@ export interface AppUser {
   home_team_id?: string | null
   /** View only: the pages it may open on the team it's working in (utils/roles.ts, VIEW_PAGES). */
   view_pages?: string[] | null
+  /** The background they picked for Home (migration 055); null until they do. composables/useHomeLook.ts */
+  home_look?: unknown
 }
 
 /** A team this account may work in (server/utils/teamMembership.ts). */

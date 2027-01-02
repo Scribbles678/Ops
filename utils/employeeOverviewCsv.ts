@@ -1,5 +1,5 @@
 import { LATE_GRACE_MINUTES } from './attendance'
-import { activityStatus, activityTime, activityType, lateText, onTimePct, siteTime, type OverviewData, type StandUpCounts } from './employeeOverview'
+import { activityStatus, activityTime, activityType, standUpText, onTimePct, siteTime, type OverviewData, type StandUpCounts } from './employeeOverview'
 import { ptoTypeLabel } from './ptoDisplay'
 import { separationReasonLabel } from './separations'
 import { countOf } from './siteMetricsDisplay'
@@ -71,7 +71,7 @@ export function overviewRows(d: OverviewData): unknown[][] {
     rows.push([], ['START OF SHIFT', 'On time', 'Late', `Late over ${LATE_GRACE_MINUTES} minutes`, 'Not here', 'On time %'])
     for (const [name, t] of [['This person', s], ['Their team', s.team]] as const) rows.push([name, t.onTime, t.late, t.overGrace, t.notHere, pct(t)])
     rows.push(['Date', 'Shift', 'What', 'Marked not here', 'Marked here', 'Marked by'])
-    for (const e of s.entries) rows.push([e.date, e.shift, lateText(e.meaning), e.notHereAt ? siteTime(e.notHereAt, d.timeZone) : '', e.hereAt ? siteTime(e.hereAt, d.timeZone) : '', e.by ?? ''])
+    for (const e of s.entries) rows.push([e.date, e.shift, standUpText(e.meaning), e.notHereAt ? siteTime(e.notHereAt, d.timeZone) : '', e.hereAt ? siteTime(e.hereAt, d.timeZone) : '', e.by ?? ''])
     if (!s.entries.length) rows.push(['(none)'])
   }
   if (d.attendancePoints) {

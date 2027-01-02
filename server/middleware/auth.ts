@@ -27,7 +27,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  *
  * A View only account (migration 047) is stopped here from every request that isn't a
  * read, before any route runs: one rule for every save there is or will be. Its own
- * session and password (/api/auth/) are the exception.
+ * session, password and Home background (/api/auth/) are the exception.
  */
 export default defineEventHandler(async (event) => {
   // Only the API needs a user; pages and assets don't warrant a database lookup, and

@@ -61,6 +61,16 @@ test(`all ${writes.length} addresses that save refuse it, whatever is ticked`, {
   }
 })
 
+test("their own Home background is the one thing they keep: on their account, nobody else's", { skip }, async () => {
+  const look = { scene: 'road', color: 'blue', paused: true }
+  eq(ok(await viewer('GET', '/api/auth/me')).user.home_look, null)
+  ok(await viewer('PUT', '/api/auth/home-look', look))
+  assert.deepEqual(ok(await (await as(a.viewer))('GET', '/api/auth/me')).user.home_look, look, 'there after signing in again')
+  eq(ok(await boss('GET', '/api/auth/me')).user.home_look, null)
+  for (const bad of [{ ...look, scene: 'beach' }, { ...look, color: '<b>' }, { ...look, paused: 'yes' }, {}]) ok(await viewer('PUT', '/api/auth/home-look', bad), 400)
+  assert.deepEqual(ok(await viewer('GET', '/api/auth/me')).user.home_look, look)
+  eq((await (await as())('PUT', '/api/auth/home-look', look)).status, 401)
+})
 test('the schedule says Off and its hours, never why, and nothing private', { skip }, async () => {
   const made = await aPrivateDay(a.teamId)
   await tick(a.viewer, a.teamId, ['schedule'])

@@ -63,10 +63,10 @@ const homeChoices = async (p) => {
   await press(/^Background$/)(p)
   await p.getByRole('region', { name: 'Background' }).waitFor({ timeout: 5000 })
 }
-/** Home with a background chosen earlier on this device. */
+/** Home with a background chosen earlier. */
 const homeLook = (scene, color) => async (p) => {
-  const { user } = await (await p.request.get(`${BASE}/api/auth/me`)).json()
-  await p.evaluate(([id, look]) => localStorage.setItem(`home-look:${id}`, look), [user.id, JSON.stringify({ scene, color })])
+  // Put in the answer, not on the account: other screens are open as the same person.
+  await p.route('**/api/auth/me', async (route) => { const r = await route.fetch(), json = await r.json(); json.user.home_look = { scene, color, paused: false }; await route.fulfill({ response: r, json }) })
   await p.reload({ waitUntil: 'networkidle' })
   await p.locator('.home-stage').waitFor({ state: 'attached', timeout: 5000 })
 }
