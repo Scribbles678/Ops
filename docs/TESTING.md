@@ -332,6 +332,7 @@ leavers for Site Metrics, and `npm run check` uses it too. See `SITE-METRICS.md`
 | Five teams, time off, leaves, hires, leavers | `seed-metrics-mock.mjs` | about 170 people now, one and a half to two and a half years |
 | Supplies | `seed-supplies-mock.mjs --into` | 104 supplies, 9 vendors, 57 weeks of counts and orders, this week's count half done, late and part deliveries, corrections, 24 purchase requests |
 | Jobs, training, schedules, errors, notes, points | `seed-demo.mjs` | a year; stand-ups for half a year |
+| Staffing Targets: what the last month's schedules usually had | `seed-demo.mjs` | every working hour |
 | Request rules, blocked dates, shift changes, refused requests | `seed-demo.mjs` | last four months to six weeks ahead |
 
 - A re-run **deletes and rebuilds that site**, so anything typed there by hand goes. Its goals

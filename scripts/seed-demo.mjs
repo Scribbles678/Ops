@@ -8,7 +8,7 @@
  * 1. seed-metrics-mock.mjs: five teams, accounts, two years of time off, leaves, hires, leavers.
  * 2. seed-supplies-mock.mjs --into: a year of counts, orders, deliveries and purchase requests.
  * 3. Here: jobs, training, a year of schedules, half a year of stand-ups, errors, notes, points,
- *    request rules, blocked dates, shift changes.
+ *    Staffing Targets, request rules, blocked dates, shift changes.
  *
  * Refuses any database that isn't on this machine, and touches nothing outside that site, which
  * it deletes and rebuilds: anything typed there by hand goes too. Rows are written the way the
@@ -69,6 +69,8 @@ async function insert(table, rows) {
   const cols = Object.keys(rows[0])
   for (let i = 0; i < rows.length; i += 4000) {
     await c.query(`INSERT INTO ${table} (${cols.join(',')}) SELECT ${cols.join(',')} FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb)`, [JSON.stringify(rows.slice(i, i + 4000))])
+    // The checks on each row plan for an empty table on a new database, and would crawl as it fills.
+    if (!i && rows.length > 4000) await c.query(`ANALYZE ${table}`)
   }
 }
 
@@ -312,6 +314,15 @@ try {
   await insert('job_functions', jobRows)
   await insert('employee_training', training)
   await insert('schedule_assignments', schedule)
+  // Staffing Targets: what the last month's schedules usually had on each job at that hour, so Create Schedule can build.
+  await c.query(`INSERT INTO staffing_targets (job_function_id, hour_start, headcount, team_id)
+    SELECT job_function_id, make_time(h, 0, 0), floor(avg(n)), team_id
+    FROM (SELECT a.team_id, a.job_function_id, h, a.schedule_date, count(DISTINCT a.employee_id) AS n
+          FROM schedule_assignments a, generate_series(0, 23) h
+          WHERE a.team_id = ANY($1) AND a.schedule_date > $2::date - 30 AND a.schedule_date < $2::date
+            AND a.start_time <= make_time(h, 30, 0) AND a.end_time > make_time(h, 30, 0)
+          GROUP BY 1, 2, 3, 4) days
+    GROUP BY 1, 2, 4 HAVING floor(avg(n)) >= 1`, [teams.map((t) => t.id), TODAY])
   await insert('attendance_checks', checks)
   await insert('attendance_marks', marks)
   await insert('error_uploads', uploads.map((u) => ({ ...u, removed_rows: [] })))
