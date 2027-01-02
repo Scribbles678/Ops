@@ -21,7 +21,7 @@
           <ul class="divide-y divide-gray-200 border-b border-gray-200">
             <li v-for="e in d.entries" :key="e.id" class="px-4 py-2.5">
               <p class="break-words text-sm text-gray-900">{{ e.summary }}</p>
-              <p class="mt-0.5 text-[13px] text-gray-600">{{ e.actor_name }}, {{ timeOf(e.created_at) }}</p>
+              <p class="mt-0.5 text-[13px] text-gray-600">{{ e.actor_name }}, {{ timeText(e.created_at) }}</p>
             </li>
           </ul>
         </section>
@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { errorText } from '~/utils/supplyFormat'
+import { errorText, timeText } from '~/utils/supplyFormat'
 
 interface Entry { id: string; actor_name: string; area: string; action: string; summary: string; created_at: string }
 
@@ -121,7 +121,6 @@ const dayOf = (iso: string) => {
   const d = new Date(iso)
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() === thisYear ? {} : { year: 'numeric' }) })
 }
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const days = computed(() => {
   const out: { day: string; entries: Entry[] }[] = []
   for (const e of entries.value) {

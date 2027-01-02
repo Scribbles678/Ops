@@ -80,7 +80,8 @@ file disagrees with this one, this one is right.
   were far off in Past counts (`isFarOff`: more than 10% and more than one unit), and who
   counted them. Notes written before stay on the old counts.
 - **On time is the day the supplies were counted.** A corrected number later doesn't
-  make a count late, and whoever finished it first stays on record.
+  make a count late, and whoever finished it first stays on record. It is shown instead: see
+  "Corrected after the due day" under The weekly count.
 - **Closed days** (`supply_closed_days`, Supervisors, in Settings): nothing is used, lead times
   skip them, and a count due on one is on time until the next working day (`countOnTimeUntil`).
   They are the site's holidays everywhere: the Staffing Outlook and the PTO Calendar show each
@@ -415,6 +416,16 @@ completion and un-completion is in the change log. No late reason is asked for a
 keep theirs). **Past counts** opens the list (completed when, by whom, on time or late, how many were far
 off); each opens read-only, with each line's counted-on date.
 
+**Corrected after the due day** (Michael, Jan 2, 2027: nobody should be able to enter made-up numbers to
+be on time and put the real ones in the next day without it showing). Every change to a number once
+given, clearing it included, is kept in `supply_count_changes` (migration 053) with the old number, the
+new one, who, when, and whether it was "counted again". Past counts says "12 corrected after the due
+day" on the count, and opening it lists them first; this week's count says it under the count. Only
+changes made after the last day the count was on time (`countOnTimeUntil`) are shown, and not those
+made the day the supply was itself first counted, so a typo fixed on the spot isn't one (`lateChanges`
+in `server/utils/supplyCounts.ts`). On time stays on time. Everyone who can open the Count tab sees it.
+Changes from before migration 053, and those made by the due day, are only in the change log.
+
 **A count left unfinished** (Jan 2027; until then it kept the next one from starting). On the next count
 day this week's count takes its place (`isCountOver` in `utils/supplyMath.ts`, `countWeek` in
 `server/utils/supplyCounts.ts`, the one place that says which count is this week's). The old one stays as
@@ -555,7 +566,7 @@ completion it causes list in order. The per-supply history in the edit window
 
 | Piece | Where |
 |---|---|
-| Migrations | `052-own-min-max.sql` (`supplies.own_min_max`, `supply_order_suggestions.early`), `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
+| Migrations | `053-supply-count-changes.sql` (`supply_count_changes`), `052-own-min-max.sql` (`supplies.own_min_max`, `supply_order_suggestions.early`), `046-supply-battery.sql` (`sites.supply_weeks_per_bar`), `045-supply-corrections.sql` (above), `039-supply-work-days.sql` (`sites.supply_work_days`), `040-purchase-requests.sql` (`purchase_requests`; the change log learns area `request` and actions `order` / `decline`), `041-vendor-order-method.sql` (`supply_vendors.order_method`, the `order_method` list kind, `sites.supply_option_kinds_seeded`), `042-supply-packaging.sql` (`supplies.pallet_cases`, `supplies.order_unit`, `supplies.order_unit_size`), `043-order-suggestions.sql` (`supply_order_suggestions` — To order), `044-request-for-whom.sql` (`purchase_requests.requested_for`), and before them `029-sites.sql`, `030-supplies-coordinator-role.sql`, `031-supplies.sql` (`supply_vendors`, `supplies`, `supply_changes`), `032-supply-counts-orders.sql` (`supply_counts`, `supply_count_lines`, `supply_orders`, `supply_order_lines`, `supply_receipts`, `supply_order_date_changes`), `033-supply-options.sql` (`supply_options`, `sites.supply_options_seeded`), `034-supply-log-count-day.sql` (`supply_log`, `sites.supply_count_weekday` / `supply_count_day_from`, `supply_count_lines.first_counted_on`) |
 | Sites API (Super Admin) | `server/api/sites/` — list, create, rename, delete (only with no teams and no supplies data); names checked by `server/utils/siteName.ts` |
 | Team → site | `PUT /api/teams/:id` with `site_id` (a site id, or `null` to take the team out) |
 | Supplies API (`requireSupplies`, by site) | `GET /api/supplies/site`; `/api/supply-vendors` (GET, POST, PUT `:id`, DELETE `:id`); `/api/supplies` (GET, POST, PUT `:id`, DELETE `:id`, GET `:id/changes`). Field rules, reads and the history writer: `server/utils/supplies.ts`. `/api/supply-counts` (GET the list, this week's due date and which count is this week's; GET `this-week` — its lines, or the empty sheet before the first number; GET `:id` a past one; PUT `due/:due/:supplyId` — saves one supply, starting the week's count if it's the first, and returns the line and whether the count is now complete) → `server/utils/supplyCounts.ts`; `/api/supply-settings` (GET the count day; PUT it — `requireSupervisor`) → `supplyCounts.ts`; `/api/supply-log` (GET, `requireSupervisor`) → written by `server/utils/supplyLog.ts`; `/api/supply-orders` (GET, POST, PUT `:id`, POST `:id/receive`, POST `:id/close`) → `server/utils/supplyOrders.ts`; `/api/supply-options` (GET both lists with use counts, POST `{kind, name}`, PUT `:id` rename, DELETE `:id`) → `server/utils/supplyOptions.ts`; `GET /api/supply-outlook` (every supply's status, open orders) → `server/utils/supplyOutlook.ts`; `GET /api/supply-calendar?month=` → `supplyCalendar.ts`; `GET /api/supplies/:id/outlook` (a supply's page) → `supplyDetail.ts`; `GET /api/supply-reports?year=` → `supplyReports.ts`; `/api/supply-requests` (GET the site's — `requireSupplies`; POST — `requireTeamLead`; GET `mine`; POST `:id/order`, `:id/receive`, `:id/decline`) → `supplyRequests.ts`; `/api/supply-order-suggestions` (GET To order, what has reached or soon reaches min, and orders that come too late; POST `supply_ids` — put those on To order; PUT `:id` — `qty` or `dismissed`; POST `place` — `vendor_id`, `po_number`) → `supplySuggestions.ts`, which the count save calls (`suggestFromCount`) |

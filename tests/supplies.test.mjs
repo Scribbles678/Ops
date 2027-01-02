@@ -162,6 +162,32 @@ test('correcting an on-time count days later leaves it on time, with who finishe
   assert.match(await lastLog(), /complete — .* on time/)
 })
 
+test('a number changed after the due day is shown on its count: what it was, what it became, who', { skip }, async () => {
+  const last = async () => ok(await coord('GET', '/api/supply-counts')).counts[0]
+  const due = (await last()).due_date
+  const gloves = async () => ok(await boss('GET', `/api/supply-counts/${(await last()).id}`)).lines.find((l) => l.supply_id === supply.Glove).changes
+  await db.query('DELETE FROM supply_count_changes WHERE supply_id <> $1', [supply.Glove])
+  // The test before cleared Glove and typed 40, days after its due day.
+  eq((await last()).corrected, 1)
+  const put = (name, body, who = coord) => who('PUT', `/api/supply-counts/due/${due}/${supply[name]}`, body)
+  const saved = ok(await put('Glove', { counted_qty: 42, recount: true }))
+  assert.deepEqual(saved.changes.slice(1).map((x) => [x.from_qty, x.to_qty, x.recounted, x.changed_on, x.changed_by_name]),
+    [[null, 40, false, today, 'Check DC supervisor'], [40, 42, true, today, 'Check DC coordinator']])
+  eq(saved.changes[0].to_qty, null, 'clearing it first hides nothing')
+  ok(await put('Glove', { counted_qty: 42 }))
+  eq((await gloves()).length, 3, 'the same number again is no change')
+  // Changed on the day it was first counted: a typo fixed on the spot, whether that was late or not.
+  await db.query('UPDATE supply_count_lines SET first_counted_on = $2 WHERE supply_id = $1', [supply.Glove, today])
+  eq((await last()).corrected, 0)
+  await db.query('UPDATE supply_count_lines SET first_counted_on = $2 WHERE supply_id = $1', [supply.Glove, due])
+  // Changed by the due day.
+  await db.query('UPDATE supply_count_changes SET changed_on = $2 WHERE supply_id = $1', [supply.Glove, due])
+  assert.deepEqual(await gloves(), [])
+  ok(await put('Glove', { counted_qty: 40 }))
+  eq((await last()).corrected, 1)
+  eq((await last()).finished_on, due, 'still on time')
+})
+
 test("this week's count opens with last week's unfinished, which stays as it was", { skip }, async () => {
   const list = async () => ok(await coord('GET', '/api/supply-counts'))
   const last = (await list()).counts[0]

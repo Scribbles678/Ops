@@ -9,7 +9,7 @@
           <tbody>
             <tr v-for="c in shown" :key="c.id">
               <th scope="row">{{ dayLabel(c.due_date) }}</th>
-              <td class="max-md:order-1 max-md:basis-full" data-label="Finished"><span v-if="!c.finished_on" class="font-medium text-orange-800">Not finished</span><template v-else>{{ dayLabel(c.finished_on) }} <span :class="isLate(c) ? 'font-medium text-orange-800' : 'text-green-800'">{{ isLate(c) ? 'Late' : 'On time' }}</span></template></td>
+              <td class="max-md:order-1 max-md:basis-full" data-label="Finished"><span v-if="!c.finished_on" class="font-medium text-orange-800">Not finished</span><template v-else>{{ dayLabel(c.finished_on) }} <span :class="isLate(c) ? 'font-medium text-orange-800' : 'text-green-800'">{{ isLate(c) ? 'Late' : 'On time' }}</span></template><span v-if="c.corrected" class="block text-[13px] font-medium text-orange-800">{{ c.corrected }} corrected after the due day</span></td>
               <td class="max-md:order-2" data-label="By">{{ (c.finished_on && c.finished_by_name) || '—' }}</td>
               <td class="num max-md:order-3" data-label="Supplies">{{ c.finished_on ? c.lines : `${c.counted} of ${c.lines}` }}</td>
               <td class="num max-md:order-4" data-label="Far off">{{ c.off }}</td>
@@ -27,6 +27,15 @@
         Finished {{ dayLabel(viewing.finished_on) }}{{ viewing.finished_by_name ? ` by ${viewing.finished_by_name}` : '' }}, <span :class="isLate(viewing) ? 'font-medium text-orange-800' : 'text-green-800'">{{ isLate(viewing) ? 'late' : 'on time' }}</span>.
         <template v-if="viewing.late_reason">Reason given: {{ viewing.late_reason }}</template>
       </p>
+      <div v-if="corrected.length" class="mt-4">
+        <h4 class="text-sm font-semibold text-orange-800">{{ corrected.length }} corrected after the due day</h4>
+        <ul class="divide-y divide-gray-200 text-sm">
+          <li v-for="l in corrected" :key="l.supply_id" class="py-2">
+            <span class="block break-words font-medium text-gray-900">{{ l.supply_name }}</span>
+            <span v-for="x in l.changes" :key="x.id" class="block tabular-nums text-gray-900">{{ changeText(x, l.uom) }}<span class="block text-[13px] text-gray-600">{{ x.changed_by_name }}, {{ dayLabel(x.changed_on) }}, {{ timeText(x.changed_at) }}</span></span>
+          </li>
+        </ul>
+      </div>
       <div v-for="g in groups" :key="g.vendor" class="mt-4">
         <h4 class="text-sm font-semibold text-gray-900">{{ g.vendor }}</h4>
         <ul class="divide-y divide-gray-200 text-sm">
@@ -42,10 +51,10 @@
 </template>
 
 <script setup lang="ts">
-import type { SupplyCount, SupplyCountLine, SupplyCountSummary } from '~/composables/useSupplyData'
+import type { SupplyCount, SupplyCountChange, SupplyCountLine, SupplyCountSummary } from '~/composables/useSupplyData'
 import { dayLabel, isFarOff } from '~/utils/supplyMath'
 import { qtyText } from '~/utils/supplyStatus'
-import { errorText } from '~/utils/supplyFormat'
+import { errorText, timeText } from '~/utils/supplyFormat'
 
 /** listed: show the list. Without it a count linked from the calendar still opens. */
 const props = defineProps<{ counts: SupplyCountSummary[]; listed: boolean }>()
@@ -56,6 +65,13 @@ const isLate = (c: { finished_on: string | null; on_time_until: string }) => !!c
 
 const toast = useToast()
 const viewing = ref<SupplyCount | null>(null)
+/** First of all: a count that was on time with numbers put right later should not have to be looked for. */
+const corrected = computed(() => (viewing.value?.lines ?? []).filter((l) => l.changes.length))
+const changeText = (x: SupplyCountChange, uom: string) => {
+  const from = x.from_qty == null ? 'Was empty' : `Was ${qtyText(x.from_qty)}`
+  if (x.to_qty == null) return `${from}, cleared`
+  return `${from}, ${x.recounted ? 'counted again: ' : 'changed to '}${qtyText(x.to_qty)} ${uom}`
+}
 const groups = computed(() => {
   const all = viewing.value?.lines ?? []
   const never = all.filter((l) => l.counted_qty == null)

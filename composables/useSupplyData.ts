@@ -80,6 +80,22 @@ export interface SupplyCountSummary {
   lines: number
   counted: number
   off: number
+  /** Supplies whose number was changed after `on_time_until`. */
+  corrected: number
+}
+
+/** One change to a counted number, made after the count could still be on time (server/utils/supplyCounts.ts lateChanges). */
+export interface SupplyCountChange {
+  id: string
+  /** null: it had been cleared. */
+  from_qty: number | null
+  /** null: cleared. */
+  to_qty: number | null
+  /** "I counted it again", not a typo. */
+  recounted: boolean
+  changed_on: string
+  changed_at: string
+  changed_by_name: string
 }
 
 export interface SupplyCountLine {
@@ -100,6 +116,7 @@ export interface SupplyCountLine {
   order_unit_size: number | null
   expected_qty: number | null
   counted_qty: number | null
+  changes: SupplyCountChange[]
   note: string | null
   counted_at: string | null
   /** The site's date the line was first counted (the On time / Late badge); a correction doesn't move it. */
@@ -114,7 +131,7 @@ export interface SupplyCountLine {
 }
 
 /** One count with its lines. id is null for this week's while nobody has entered a number. */
-export type SupplyCount = Omit<SupplyCountSummary, 'id' | 'lines' | 'counted' | 'off'> & { id: string | null; lines: SupplyCountLine[] }
+export type SupplyCount = Omit<SupplyCountSummary, 'id' | 'lines' | 'counted' | 'off' | 'corrected'> & { id: string | null; lines: SupplyCountLine[] }
 
 /** An order (server/utils/supplyOrders.ts listOrders). */
 export interface SupplyOrder {

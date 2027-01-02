@@ -211,16 +211,36 @@ export async function listCounts(db: Queryable, siteId: string, limit = 26): Pro
      FROM supply_count_lines l JOIN supplies s ON s.id = l.supply_id WHERE l.count_id = ANY($1::uuid[])`,
     [counts.map((c) => c.id)]
   )).rows
-  return counts.map((c) => {
+  const withDay = counts.map((c) => ({ ...c, on_time_until: countOnTimeUntil(c.due_date, days) }))
+  const changes = await lateChanges(db, siteId, withDay)
+  return withDay.map((c) => {
     const mine = lines.filter((l) => l.count_id === c.id)
     return {
       ...c,
-      on_time_until: countOnTimeUntil(c.due_date, days),
       lines: mine.length,
       counted: mine.filter((l) => l.counted != null).length,
       off: mine.filter((l) => isFarOff(l.expected, l.counted, l.max)).length,
+      corrected: new Set(changes.filter((x) => x.count_id === c.id).map((x) => x.supply_id)).size,
     }
   })
+}
+
+/**
+ * The numbers changed after the last day their count was on time (each count's
+ * `on_time_until`), oldest first: what Past counts shows as corrected. A change on the day the
+ * supply itself was first counted isn't one, so a late supply's typo fixed on the spot stays out.
+ */
+async function lateChanges(db: Queryable, siteId: string, counts: { id: string; on_time_until: string }[]) {
+  return (await db.query(
+    `SELECT x.id, x.count_id, x.supply_id, x.from_qty::float8 AS from_qty, x.to_qty::float8 AS to_qty,
+            x.recounted, x.changed_on::text, x.changed_at, x.changed_by_name
+     FROM supply_count_changes x
+     JOIN supply_count_lines l ON l.count_id = x.count_id AND l.supply_id = x.supply_id
+     JOIN unnest($2::uuid[], $3::date[]) AS c(id, until) ON c.id = x.count_id
+     WHERE x.site_id = $1 AND x.changed_on > GREATEST(c.until, l.first_counted_on)
+     ORDER BY x.changed_at`,
+    [siteId, counts.map((c) => c.id), counts.map((c) => c.on_time_until)]
+  )).rows
 }
 
 /** A delivery has come on top of count line `l`: a changed number may then be a recount (the page asks). */
@@ -241,7 +261,7 @@ export async function getThisWeeksCount(db: Queryable, siteId: string, today: st
   if (count) return getCount(db, siteId, count.id)
   const lines = (await db.query(
     `SELECT NULL AS id, ${LINE_SUPPLY}, NULL AS expected_qty, NULL AS counted_qty, NULL AS note, NULL AS counted_at, NULL AS first_counted_on,
-            NULL AS stock_on, NULL AS counted_by_name, false AS delivered_since, NULL AS to_order_qty
+            NULL AS stock_on, NULL AS counted_by_name, false AS delivered_since, NULL AS to_order_qty, '[]'::json AS changes
      FROM supplies s JOIN supply_vendors v ON v.id = s.vendor_id
      WHERE s.site_id = $1 AND s.is_active
      ORDER BY lower(v.name), lower(s.name)`, [siteId]
@@ -280,7 +300,10 @@ export async function getCount(db: Queryable, siteId: string, countId: string) {
     [countId, siteId]
   )).rows
   const { days } = await countSchedule(db, siteId)
-  return { ...count, on_time_until: countOnTimeUntil(count.due_date, days), lines }
+  const on_time_until = countOnTimeUntil(count.due_date, days)
+  const changes = await lateChanges(db, siteId, [{ id: count.id, on_time_until }])
+  for (const l of lines) l.changes = changes.filter((x) => x.supply_id === l.supply_id)
+  return { ...count, on_time_until, lines }
 }
 
 /** How many supplies are on the count, and how many are still to count: all that stops it being complete. */
@@ -560,7 +583,7 @@ export async function saveCountLine(
   const countId = c.id
   const before = (await db.query(
     `SELECT l.id, l.supply_id, l.counted_qty::float8 AS counted_qty, l.expected_qty::float8 AS expected_qty, l.counted_at,
-            COALESCE(l.stock_on, l.first_counted_on)::text AS stock_on, up.full_name AS counted_by_name,
+            COALESCE(l.stock_on, l.first_counted_on)::text AS stock_on, l.first_counted_on::text, up.full_name AS counted_by_name,
             s.name, s.uom, s.daily_usage::float8 AS daily_usage
      FROM supply_count_lines l JOIN supplies s ON s.id = l.supply_id LEFT JOIN user_profiles up ON up.id = l.counted_by
      WHERE l.supply_id = $1 AND l.count_id = $2 AND l.site_id = $3`,
@@ -577,12 +600,12 @@ export async function saveCountLine(
 
   const params: unknown[] = [before.id, countId, siteId, counted, user.id]
   const sets = ['counted_qty = $4', 'counted_by = $5', 'counted_at = now()']
+  const when = await countedWhen(db, user, today, c.count_date, b.typed_ago)
   let sentLater = ''
   const recounted = counted != null && before.counted_qty != null && b.recount === true
   if (counted == null) {
     sets.push('stock_on = NULL', 'stock_at = NULL')
   } else {
-    const when = await countedWhen(db, user, today, c.count_date, b.typed_ago)
     sentLater = when.sentLater ? ` (typed ${dayLabel(when.on)}, sent when the connection came back)` : ''
     params.push(when.on)
     const on = `$${params.length}::date`
@@ -601,6 +624,15 @@ export async function saveCountLine(
     params
   )).rows[0]
 
+  // Every change to a number once given is kept: Past counts shows those made after the due day.
+  if (counted !== before.counted_qty && before.first_counted_on) {
+    await db.query(
+      `INSERT INTO supply_count_changes (site_id, count_id, supply_id, from_qty, to_qty, recounted, changed_on, changed_at, changed_by, changed_by_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [siteId, countId, supplyId, before.counted_qty, counted, recounted, when.on, when.at.toISOString(), user.id, actorName(user)]
+    )
+  }
+
   const where = `"${before.name}" (count due ${dayLabel(c.due_date)})`
   const logLine = (summary: string) => logSupplyActivity(db, { siteId, actor: user, area: 'count', action: 'edit', entityId: countId, summary })
   if (counted !== before.counted_qty || recounted) {
@@ -614,5 +646,7 @@ export async function saveCountLine(
   const toOrder = counted !== before.counted_qty
     ? { to_order_qty: await suggestFromCount(db, siteId, user, countId, before.supply_id, counted, before.counted_qty == null || recounted) }
     : {}
-  return { ...line, ...toOrder, count: await settleCount(db, siteId, user, today, c) }
+  const { days } = await countSchedule(db, siteId)
+  const changes = (await lateChanges(db, siteId, [{ id: countId, on_time_until: countOnTimeUntil(c.due_date, days) }])).filter((x) => x.supply_id === supplyId)
+  return { ...line, changes, ...toOrder, count: await settleCount(db, siteId, user, today, c) }
 }

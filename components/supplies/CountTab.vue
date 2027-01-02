@@ -107,6 +107,9 @@
         <button v-if="current.finished_on" type="button" class="link min-h-[44px] text-[15px]" @click="correcting = !correcting">{{ correcting ? 'Back to what to order' : viewOnly ? 'See the numbers' : 'Correct a number' }}</button>
         <button v-if="past.length" type="button" class="link min-h-[44px] text-[15px]" :aria-expanded="showPast" @click="showPast = !showPast">{{ showPast ? 'Hide past counts' : 'Past counts' }}</button>
       </div>
+      <p v-if="corrected && !picked && !finding" class="px-1 text-sm text-gray-700">
+        <span class="font-medium text-orange-800">{{ countText(corrected, 'number') }} corrected after the due day.</span> <button type="button" class="link" @click="pastCounts?.open(current.id!)">See which</button>
+      </p>
       <SuppliesPastCounts ref="pastCounts" :counts="past" :listed="showPast && !picked && !finding" />
     </template>
   </section>
@@ -168,6 +171,8 @@ watch(settingsVersion, load)
 defineExpose({ load })
 
 const past = computed(() => (list.value?.counts ?? []).filter((c) => c.id !== current.value?.id))
+/** On this week's count: numbers changed after its due day. */
+const corrected = computed(() => current.value!.lines.filter((l) => l.changes.length).length)
 const isLate = computed(() => (current.value!.finished_on ?? list.value!.today) > current.value!.on_time_until)
 const dueText = computed(() => {
   const due = current.value!.due_date
