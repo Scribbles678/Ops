@@ -96,7 +96,7 @@ export function ptoCapForDate(settings: Record<string, string>, dateStr: string)
       const map = JSON.parse(raw)
       const entry = map?.[dowName]
       // A blank weekday is unset, not 0. Number('') is 0, so a box cleared on the
-      // Settings page (saved as "" until Oct 2026) silently became a 0-hour limit
+      // Request rules form (saved as "" until Oct 2026) silently became a 0-hour limit
       // that auto-rejected every request that weekday.
       const v = entry == null || String(entry).trim() === '' ? NaN : Number(entry)
       if (!isNaN(v)) return v

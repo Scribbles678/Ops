@@ -1,5 +1,5 @@
 <!--
-  What a View only account may open (Settings → Users, Add / Edit; migration 047): a
+  What a View only account may open (Users, Add / Edit; migration 047): a
   site, a team, and a tick per page. A Super Admin can add more teams; a supervisor ticks
   pages for the team they're in, and sees what a Super Admin gave elsewhere. The first team
   is the account's home team. The server checks all of it (readViewAccess).
@@ -80,7 +80,7 @@ const groups = (a: ViewAccess) => {
     {
       title: team?.site_name ? `All of ${team.site_name}` : 'The whole site',
       pages: VIEW_PAGES.filter((p) => p.site),
-      why: team?.site_id ? '' : "Supplies and Site Metrics need this team to be in a site first (Settings → Teams).",
+      why: team?.site_id ? '' : "Supplies and Site Metrics need this team to be in a site first (Users → Teams).",
     },
   ]
 }

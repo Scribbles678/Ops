@@ -1,5 +1,5 @@
 /**
- * The Request Rules a team can set (Settings → Request rules), and what each accepts.
+ * The Request Rules a team can set (Team Setup → Request rules), and what each accepts.
  * ONE definition, used by the form to check a box as it's typed in and by
  * POST /api/team-settings to refuse a bad value — so the two can't disagree.
  *

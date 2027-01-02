@@ -3,7 +3,7 @@ import { requireSupervisor, getWriteTeamId } from '../../utils/authorize'
 import { isRuleKey, ruleProblem, ruleStoredValue, openWeekendDays } from '../../../utils/requestRuleSettings'
 
 /**
- * Save a team's Request Rules (Settings → Request rules).
+ * Save a team's Request Rules (Team Setup → Request rules).
  *
  * Body: { settings: { <rule key>: value, ... } } — the whole form, saved in ONE
  * transaction: all of it or none. The page used to send seven requests in a row and

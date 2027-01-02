@@ -1,8 +1,8 @@
 import bcrypt from 'bcryptjs'
 
 /**
- * Setting a password, in one place: an admin's reset (Settings → Users), the
- * person's own change (Settings → My account) and an emailed reset link all go
+ * Setting a password, in one place: an admin's reset (the Users page), the
+ * person's own change (My account) and an emailed reset link all go
  * through setPassword(), so each one signs the person out everywhere else and
  * cancels any reset link still waiting in their inbox.
  */

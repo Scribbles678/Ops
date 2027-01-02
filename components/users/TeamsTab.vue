@@ -1,4 +1,4 @@
-<!-- Settings › Teams: sites, and the teams in them. Super Admin only. -->
+<!-- Users › Teams: sites, and the teams in them. Super Admin only. -->
 <template>
   <div class="space-y-6">
     <section aria-labelledby="teams-title">
@@ -58,7 +58,7 @@
       </div>
     </section>
 
-    <SettingsSitesSection :sites="sites" :teams="teams" @changed="onSitesChanged" />
+    <UsersSitesSection :sites="sites" :teams="teams" @changed="onSitesChanged" />
 
     <!-- Add -->
     <UiModal v-if="showCreate" title="Add a team" :busy="createBusy" @close="showCreate = false">

@@ -1,6 +1,6 @@
 /**
- * What each role can do, in words: ROLE_TABLE for the comparison on Settings → Users
- * (components/settings/RoleCompare.vue), ROLE_POWERS for the ⓘ on My account (RoleHelp.vue).
+ * What each role can do, in words: ROLE_TABLE for the comparison on the Users page
+ * (components/users/RoleCompare.vue), ROLE_POWERS for the ⓘ on My account (components/account/RoleHelp.vue).
  * Keep it in step with what the server allows: server/utils/authorize.ts, and the tables in
  * docs/ROLES.md. A View only account's own list is built from its ticks, so it can't be wrong.
  */

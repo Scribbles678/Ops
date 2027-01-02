@@ -57,7 +57,7 @@
             </p>
           </div>
 
-          <p v-if="!m.siteTeams.length" class="panel px-4 py-10 text-center text-sm text-gray-600">This site has no teams yet. A Super Admin adds them in Settings → Teams.</p>
+          <p v-if="!m.siteTeams.length" class="panel px-4 py-10 text-center text-sm text-gray-600">This site has no teams yet. A Super Admin adds them in Users → Teams.</p>
           <template v-else>
             <div>
               <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

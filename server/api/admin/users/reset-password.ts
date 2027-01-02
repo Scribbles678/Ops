@@ -5,7 +5,7 @@ import { assertNewPassword, setPassword } from '../../../utils/password'
 import { logAccountChange, describeAccount } from '../../../utils/auditLog'
 
 /**
- * Settings → Users → Reset password: set a new password for someone else.
+ * Users → Reset password: set a new password for someone else.
  *
  * Signs them out on every device (setPassword → password_changed_at), cancels any
  * emailed reset link, and is written to the change log (no password in it).
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
   if (user_id === actor.id) {
     throw createError({
       statusCode: 400,
-      message: 'Change your own password in Settings → My account — it asks for your current one.',
+      message: 'Change your own password in My account — it asks for your current one.',
     })
   }
   await assertAccountManageable(actor, user_id)

@@ -50,7 +50,7 @@ the route, and the Site menu lists only those.
 
 Server: `requireSiteMetrics` (`server/utils/authorize.ts`); `GET /api/site-metrics?site=`
 takes any site (default: the session team's site — a team that isn't in a site gets a 403
-saying a Super Admin sets it in Settings → Teams) and `?team=` one team at it (404 for a
+saying a Super Admin sets it in Users → Teams) and `?team=` one team at it (404 for a
 team elsewhere). "Today" is on the shown site's clock. The answer also lists every site
 (`sites`), the site's teams (`siteTeams`) and the viewer's own site (`homeSiteId`).
 `PUT /api/site-metrics/settings` takes `site_id`.
@@ -225,7 +225,7 @@ target headcount — saved together, all or nothing (`PUT /api/site-metrics/sett
   have no start date.
 - People deactivated before this release have **no last day**, so attrition starts
   counting from deploy day.
-- Teams must be **in a site** (Settings → Teams) for their supervisors to open the page.
+- Teams must be **in a site** (Users → Teams) for their supervisors to open the page.
 - Read-only check of how many people would show as "no start date" and "not counted":
 
 ```sql

@@ -1,9 +1,12 @@
-<!-- Team Setup: the team's people and training, its jobs, its shifts, and the daily hours goal of each job. Team Leads and up. -->
+<!-- Team Setup: the team's people and training, its jobs, its shifts, the daily hours goal of each job, and the rules its time off requests are answered by. Team Leads and up. -->
 <template>
   <div class="min-h-screen bg-gray-50">
     <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <UiPageHeader title="Team Setup" />
       <UiTabs v-model="activeTab" :tabs="TABS" label="Team Setup" />
+
+      <!-- Once opened it stays, hidden: a half-edited rule isn't lost by looking at another tab. -->
+      <TeamRequestRules v-if="rulesOpened" v-show="activeTab === 'request-rules'" />
 
       <!-- v-if (not v-show) on purpose: remounting refetches, so a job added on the next tab shows up here. -->
       <TeamEmployeesTraining v-if="activeTab === 'employees'" />
@@ -63,7 +66,7 @@
       </section>
 
       <!-- Daily hours goal. Active jobs only; each box saves on its own when you leave it. -->
-      <section v-else aria-labelledby="hours-title">
+      <section v-else-if="activeTab === 'target-hours'" aria-labelledby="hours-title">
         <h2 id="hours-title" class="mb-3 flex items-center gap-1 text-base font-semibold text-gray-900">Daily hours goal <UiHelpButton title="Daily hours goal" :how="HOURS_HELP" /></h2>
         <UiLoadState v-if="!targetHoursLoaded" :state="targetHoursLoadError ? 'error' : 'loading'" :message="`Couldn't load the goals: ${targetHoursLoadError}`" @retry="loadTargetHours()" />
         <p v-else-if="!activeJobFunctions.length" class="panel px-4 py-6 text-center text-sm text-gray-600">No jobs yet. Add one under Jobs.</p>
@@ -277,12 +280,15 @@ const TABS = [
   { key: 'job-functions', label: 'Jobs' },
   { key: 'shifts', label: 'Shifts' },
   { key: 'target-hours', label: 'Daily hours goal', short: 'Hours' },
+  { key: 'request-rules', label: 'Request rules', short: 'Rules' },
 ]
 const route = useRoute()
 const router = useRouter()
 const tabFromQuery = () => TABS.find((t) => t.key === route.query.tab)?.key ?? 'employees'
 const activeTab = ref(tabFromQuery())
+const rulesOpened = ref(activeTab.value === 'request-rules')
 watch(activeTab, (tab) => {
+  if (tab === 'request-rules') rulesOpened.value = true
   if (route.query.tab !== tab) router.replace({ query: { ...route.query, tab } })
 })
 watch(() => route.query.tab, () => { activeTab.value = tabFromQuery() })

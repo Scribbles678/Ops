@@ -95,10 +95,10 @@ try {
 
   // ---- the main screens render ----
   for (const [name, path] of [
-    ['settings - my account', '/settings?tab=account'],
-    ['settings - request rules', '/settings?tab=rules'],
-    ['settings - users', '/settings?tab=users'],
-    ['settings - teams', '/settings?tab=teams'],
+    ['my account', '/account'],
+    ['team setup - request rules', '/details?tab=request-rules'],
+    ['users', '/users'],
+    ['users - teams', '/users?tab=teams'],
     ['team setup - employees', '/details?tab=employees'],
     ['team setup - training matrix', '/details?tab=training-matrix'],
     ['team setup - jobs', '/details?tab=job-functions'],

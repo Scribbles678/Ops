@@ -6,7 +6,7 @@ import { assertNewPassword, setPassword } from '../../utils/password'
 import { logAccountChange } from '../../utils/auditLog'
 
 /**
- * Settings → My account → Change password. Needs the current password.
+ * My account → Change password. Needs the current password.
  *
  * Every OTHER session of this account is signed out (setPassword); this browser is
  * given a fresh cookie so it stays signed in. Written to the change log.

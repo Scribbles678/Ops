@@ -542,7 +542,7 @@ once, while the Staffing Outlook waited for their start date.
 **Builds are scoped to one team** (since Aug 2026). The builder fetches inputs through
 the normal team-scoped APIs, and `getTeamFilter` now returns the caller's own team for
 everyone, super admins included. A super admin builds for a different site by switching
-team in Settings.
+team in the side menu.
 
 Before that fix a super admin read **every team's** employees, targets and training at
 once and then wrote the result into their own team. With two sites that either failed
