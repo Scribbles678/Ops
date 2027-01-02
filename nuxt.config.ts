@@ -25,8 +25,9 @@ export default defineNuxtConfig({
         { name: 'apple-mobile-web-app-title', content: APP_NAME },
       ],
       link: [
-        { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
-        { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+        // Browsers keep a tab icon for weeks: a new drawing needs a new number here.
+        { rel: 'icon', href: '/favicon.ico?v=2', sizes: '32x32' },
+        { rel: 'icon', href: '/favicon.svg?v=2', type: 'image/svg+xml' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
       ],
     },
