@@ -859,7 +859,7 @@ const changeSite = async () => {
   say('menu: Log out asks, then signs out', await boss.waitForURL(/login/, { timeout: 15000 }).then(() => true, () => false))
 }
 
-/** Home: each person's own background, kept on their device, moving only when it should. */
+/** Home: each person's own background, kept on their account, moving only when it should. */
 const homeBackground = async () => {
   const { page, context } = await signIn(null, 'supplies@mock.dc.example.com')
   // .small is a preview in the list of choices, which always stands still.
@@ -887,10 +887,25 @@ const homeBackground = async () => {
   say('home: a press elsewhere shuts them too', !(await page.getByRole('radio').count()))
   await page.goto(BASE, { waitUntil: 'networkidle' })
   say('home: then Home has the same scene and that color, paused', await has('blue') && await page.locator('.home-stage').count() === 1 && !(await moving()))
-  await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('home-look:')); localStorage.setItem(k, '{"scene":"gone","color":"gone"}') })
+  // Another computer: nothing of it in that browser, only on the account.
+  const { page: other, context: others } = await signIn(null, 'supplies@mock.dc.example.com')
+  await other.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
+  say('home: the same background on another computer', await other.locator('.home-scene.blue:not(.small)').isVisible() && await other.locator('.home-stage').count() === 1)
+  await others.close()
+  // Somebody else's own is still the first one.
+  const { page: lead, context: leads } = await signIn(null, 'lead@mock.dc.example.com')
+  await lead.goto(BASE, { waitUntil: 'networkidle', timeout: 60000 })
+  say("home: nobody else's changes", await lead.locator('.home-scene.pale:not(.small)').isVisible())
+  await leads.close()
+  const account = async (home_look) => {
+    await page.unroute('**/api/auth/me')
+    await page.route('**/api/auth/me', async (route) => { const r = await route.fetch(), json = await r.json(); json.user.home_look = home_look; await route.fulfill({ response: r, json }) })
+  }
+  await account({ scene: 'gone', color: 'gone' })
   await page.reload({ waitUntil: 'networkidle' })
   say('home: a background not offered any more goes back to the first', await has('pale') && !(await page.locator('.home-stage').count()))
-  await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('home-look:')); localStorage.setItem(k, '{"scene":"ship"}') })
+  await account({ scene: 'ship', color: 'pale', paused: false })
+  await page.evaluate(() => localStorage.clear())
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload({ waitUntil: 'networkidle' })
   say('home: a computer that asks for less motion gets a still one', await page.locator('.home-stage').count() === 1 && !(await moving()))

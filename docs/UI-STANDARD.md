@@ -79,9 +79,9 @@ numbers). Nothing under 12. Space 4, 8, 12, 16, 24.
 **Home** (`pages/index.vue`) is only a background, and each person picks their own: the logo only,
 Build-box-ship, The road, or Heartbeat, in pale blue (the default), white or Abbott blue. No greeting,
 cards or numbers (Michael, Jan 2027). **Background**, under your name at the foot of the side menu, opens the
-choices beside it on whatever page is open (`components/home/HomeBackground.vue`, `composables/useHomeLook.ts`). The choice is kept per account on the device (`home-look:<user id>`
-in localStorage), not on the server, so another computer starts from the default. A moving one is
-paused from those choices, and stands still from the start where the computer asks for less motion. Only
+choices beside it on whatever page is open (`components/home/HomeBackground.vue`, `composables/useHomeLook.ts`). The choice is kept on the account (`user_profiles.home_look`, migration 055;
+`PUT /api/auth/home-look`), so it's the same on every computer. A moving one is paused from those choices. Where the
+computer asks for less motion it stands still, unless Play was pressed on that computer. Only
 `transform` and `opacity` may be animated there, so it costs nothing (the top of `utils/homeScenes.ts`).
 The large logo is `public/abbott_logo.svg`, traced from the PNG: put Abbott's own vector there when there is one.
 

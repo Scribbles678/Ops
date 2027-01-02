@@ -64,7 +64,7 @@ the Staffing Outlook, which isn't in the menu for now, they go straight to it.
 **How "view only" is kept**, three times over:
 
 1. **Saving is refused in one place.** `server/middleware/auth.ts` stops every request that
-   isn't a read before its route runs, except `/api/auth/*` (their own session and password).
+   isn't a read before its route runs, except `/api/auth/*` (their own session, password and Home background).
    A save added next year is covered without anyone thinking of it. `getWriteTeamId` and
    `getWriteSiteId` refuse them too.
 2. **Reading is closed unless opened.** `getTeamFilter` and `getSiteFilter` refuse a View only

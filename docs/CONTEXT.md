@@ -149,7 +149,7 @@ scheduling-app-v2/
 │       └── RequestResultBanner.vue   # Shows auto-approval/rejection result
 ├── composables/
 │   ├── useAuth.ts                 # JWT auth: login, logout, fetchCurrentUser, changePassword
-│   ├── useHomeLook.ts             # Home's background, as chosen on this device by this account
+│   ├── useHomeLook.ts             # Home's background, as this person chose it (kept on the account)
 │   ├── useEmployees.ts            # Employee CRUD + training data management
 │   ├── useJobFunctions.ts         # Job function CRUD + meter grouping helpers
 │   ├── useSchedule.ts             # Shifts, assignments, daily targets, batch ops
@@ -411,7 +411,7 @@ audit_log (→ user_profiles actor, employees; the change log — history outliv
 | **supply_counts** / **supply_count_lines** | A weekly count: site_id, due_date (the site's count day it's for; unique per site), count_date, started / finished by + name and when, finished_on, late_reason (no longer asked, Oct 2026); one open count per site (partial unique index). "Finished" now means **complete** — set by the save that counts the last line / adds the last note, cleared if a correction undoes that. Lines: supply, expected_qty (fixed when the count starts), counted_qty, note, counted_by/at, **first_counted_on** (034; the On time / Late badge). Changeable until a newer count starts. Migration 032 **supply_count_changes** (053): every change to a number once given (from, to, who, when, counted again) |
 | **supply_orders** / **supply_order_lines** / **supply_receipts** | An order to one vendor: ordered_on, po_number, confirmed_arrival, notes, received_on (set when every line has arrived), closed_on + closed_reason (both or neither), created / closed by + name. Lines: supply, qty_ordered, **price_paid**. Receipts: line, supply, qty, received_on, received_by — partial deliveries leave the rest open. Never deleted. Migration 032 |
 | **supply_order_date_changes** | order, old_date → new_date (NULL old = first confirmation), changed_by + name, changed_at — every change to an order's confirmed arrival date. Migration 032 |
-| **user_profiles** | email, username, password_hash, full_name, team_id (the **home** team — see `user_teams`), is_super_admin, is_admin (Supervisor), **is_team_lead** (migration 021), **is_supplies_coordinator** (migration 030), **is_site_manager** (migration 035), **is_viewer** (View only, migration 047), is_display_user (Kiosk), is_active, last_login, **employee_id** (optional FK to employees), **password_changed_at** (migration 026; a session token issued before it is refused). Exactly one role flag per account — see `utils/roles.ts` |
+| **user_profiles** | email, username, password_hash, full_name, team_id (the **home** team — see `user_teams`), is_super_admin, is_admin (Supervisor), **is_team_lead** (migration 021), **is_supplies_coordinator** (migration 030), **is_site_manager** (migration 035), **is_viewer** (View only, migration 047), is_display_user (Kiosk), is_active, last_login, **employee_id** (optional FK to employees), **password_changed_at** (migration 026; a session token issued before it is refused). Exactly one role flag per account — see `utils/roles.ts`; **home_look** (055, the background they picked for Home) |
 | **user_teams** | user_id, team_id — the EXTRA teams a Supervisor or Team Lead may also work in (migration 027); the home team is `user_profiles.team_id`. Read only through `server/utils/teamMembership.ts` |
 | **user_view_access** | user_id, team_id, page — one row per page a View only account may open on a team (migration 047); the pages are `VIEW_PAGES` in `utils/roles.ts`, not a CHECK. Read by `server/middleware/auth.ts` on every call and written only through `setViewAccess` in `server/utils/teamMembership.ts` |
 | **password_reset_tokens** | user_id, token_hash, expires_at, used_at (self-service reset) |
@@ -695,6 +695,7 @@ The kiosk (`display.vue`) says so when it can't refresh, instead of going blank.
 | 051-supervisor-notes | `performance_notes.written_by_supervisor` (NULL on every existing note): a supervisor's note is hidden from Team Leads. Additive; multi-team safe. |
 | 052-own-min-max | `supplies.own_min_max` (false on every supply: the app may suggest a min and max; true = the site keeps its own) and `supply_order_suggestions.early` (added to To order before it reached its min). Changes no number. Additive; multi-team safe. |
 | 053-supply-count-changes | `supply_count_changes`: each time a counted number is changed or cleared, the old and new number, who and when, for "corrected after the due day" in Past counts. Starts empty. Additive; multi-team safe. |
+| 055-home-look | `user_profiles.home_look` (NULL on every account until the person picks): the background they chose for Home, so it's there on every computer. Additive; multi-team safe. |
 
 ---
 
