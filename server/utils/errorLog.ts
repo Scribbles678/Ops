@@ -8,6 +8,7 @@ import { logChange } from './auditLog'
 import { teamToday } from './teamTime'
 import { isCalendarDate } from '../../utils/localDate'
 import { errorRate, type ErrorRate, type RateRow } from '../../utils/errorRate'
+import { pairEdited, type LoggedError } from '../../utils/errorLogMatch'
 
 interface Db { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> }
 
@@ -27,7 +28,8 @@ export interface UploadBody {
   /** Take away saved rows that are no longer in the log. */
   remove: boolean
 }
-interface NewRow { key: string; employeeId: string; date: string; type: string; operation: string; delivery: string; comment: string }
+interface NewRow extends LoggedError { key: string }
+interface SavedRow extends LoggedError { id: string; key: string; /** On a day the log covers. */ covered: boolean }
 
 const answers = (v: unknown, what: string): [string, string | null][] => {
   const list = Object.entries((v && typeof v === 'object' ? v : {}) as Record<string, unknown>)
@@ -64,15 +66,41 @@ export async function planUpload(db: Db, teamId: string, body: UploadBody) {
   const inLog = new Map<string, NewRow[]>()
   for (const r of rows) inLog.set(r.key, [...(inLog.get(r.key) ?? []), r])
   const take = (key: string) => !!inLog.get(key)?.pop()
-  const saved = (await db.query(
-    `SELECT id, log_key, employee_id FROM performance_errors
-     WHERE team_id = $1 AND log_key IS NOT NULL AND error_date <@ $2::datemultirange ORDER BY created_at, id`,
-    [teamId, covers]
+  // Off the covered days, only one whose delivery is in the log: its date may have been put right.
+  const saved: SavedRow[] = (await db.query(
+    `SELECT id, log_key AS key, employee_id AS "employeeId", error_date::text AS date, COALESCE(error_type, '') AS type,
+            COALESCE(log_operation, '') AS operation, COALESCE(delivery_number, '') AS delivery, COALESCE(notes, '') AS comment,
+            error_date <@ $2::datemultirange AS covered
+     FROM performance_errors
+     WHERE team_id = $1 AND log_key IS NOT NULL AND (error_date <@ $2::datemultirange OR delivery_number = ANY($3::text[]))
+     ORDER BY created_at, id`,
+    [teamId, covers, [...new Set(rows.map((r) => r.delivery).filter(Boolean))]]
   )).rows
-  const goneIds: string[] = saved.filter((s) => !take(s.log_key)).map((s) => s.id)
-  for (const i of (await db.query('SELECT log_key FROM error_log_ignored WHERE team_id = $1', [teamId])).rows) take(i.log_key)
-  const added = [...inLog.values()].flat()
-  return { covers, people, jobs, added, goneIds, kept: rows.length - added.length, savedBefore: saved.length }
+  const unmatched = saved.filter((s) => !take(s.key))
+  // Deleted here: what it said is in the change log, for when its row is edited in Excel afterwards.
+  const ignored: LoggedError[] = (await db.query(
+    `SELECT i.log_key AS key, i.employee_id AS "employeeId", b->>'error_date' AS date, COALESCE(b->>'error_type', '') AS type,
+            COALESCE(b->>'log_operation', '') AS operation, COALESCE(b->>'delivery_number', '') AS delivery, COALESCE(b->>'notes', '') AS comment
+     FROM error_log_ignored i LEFT JOIN LATERAL (
+       SELECT before AS b FROM audit_log
+       WHERE employee_id = i.employee_id AND entity_type = 'performance_error' AND action = 'delete' AND before->>'log_key' = i.log_key LIMIT 1
+     ) a ON true WHERE i.team_id = $1`, [teamId]
+  )).rows.filter((i) => !take(i.key) && i.date)
+
+  const edited = pairEdited(unmatched, [...inLog.values()].flat())
+  const settled = new Set<LoggedError>(edited.flatMap((p) => [p.saved, p.row]))
+  let added = [...inLog.values()].flat().filter((r) => !settled.has(r))
+  // Only the very same delivery, one word changed at most: a new error must not vanish without a word.
+  const stillDeleted = new Set<LoggedError>(pairEdited(ignored.filter((i) => i.delivery), added.filter((r) => r.delivery), 1).map((p) => p.row))
+  added = added.filter((r) => !stillDeleted.has(r))
+  // Nothing but a delivery number lost or rounded (0): what's saved is better.
+  const corrected = edited.filter((p) => p.by > 0)
+  return {
+    covers, people, jobs, added, corrected,
+    goneIds: unmatched.filter((s) => s.covered && !settled.has(s)).map((s) => s.id),
+    kept: rows.length - added.length - corrected.length,
+    savedBefore: saved.filter((s) => s.covered).length,
+  }
 }
 type Plan = Awaited<ReturnType<typeof planUpload>>
 
@@ -87,6 +115,7 @@ export async function describePlan(db: Db, plan: Plan) {
   return {
     added: plan.added.length,
     addedPeople: new Set(plan.added.map((r) => r.employeeId)).size,
+    corrected: plan.corrected.length,
     kept: plan.kept,
     goneCount: plan.goneIds.length,
     gone,
@@ -97,7 +126,7 @@ export async function describePlan(db: Db, plan: Plan) {
 const countWords = (n: number) => `${n} error${n === 1 ? '' : 's'}`
 
 /** One change-log entry per person, so it shows on their own record. */
-async function logPeople(db: Db, teamId: string, actor: AuthUser, action: 'add' | 'delete', ids: string[], say: (n: number, who: string) => string) {
+async function logPeople(db: Db, teamId: string, actor: AuthUser, action: 'add' | 'edit' | 'delete', ids: string[], say: (n: number, who: string) => string) {
   const r = await db.query(
     `SELECT e.id, e.first_name || ' ' || e.last_name AS who, count(*)::int AS n
      FROM unnest($1::uuid[]) x JOIN employees e ON e.id = x GROUP BY e.id ORDER BY 2`, [ids])
@@ -116,15 +145,19 @@ const applyJobs = (db: Db, teamId: string) => db.query(
 export const lockUploads = (db: Db, teamId: string) => db.query(`SELECT pg_advisory_xact_lock(hashtext('error-uploads:' || $1))`, [teamId])
 
 export async function saveUpload(db: Db, teamId: string, actor: AuthUser, plan: Plan, remove: boolean) {
-  const goneIds = remove ? plan.goneIds : []
-  const removed = (await db.query('SELECT to_jsonb(pe) AS row FROM performance_errors pe WHERE id = ANY($1::uuid[])', [goneIds])).rows.map((r) => r.row)
+  const gone = new Set(remove ? plan.goneIds : [])
+  // A corrected error is taken out and put in as the log has it now, so Undo brings back the old one.
+  const out = [...gone, ...plan.corrected.map((p) => p.saved.id)]
+  const incoming = [...plan.added, ...plan.corrected.map((p) => p.row)]
+  const takenOut = (await db.query('SELECT to_jsonb(pe) AS row FROM performance_errors pe WHERE id = ANY($1::uuid[])', [out])).rows.map((r) => r.row)
+  const removed = takenOut.filter((r) => gone.has(r.id))
   const { id } = (await db.query(
     `INSERT INTO error_uploads (team_id, covers, added, removed, removed_rows, uploaded_by, uploaded_by_name)
      VALUES ($1, $2::datemultirange, $3, $4, $5, $6, $7) RETURNING id`,
-    [teamId, plan.covers, plan.added.length, removed.length, JSON.stringify(removed), actor.id, actor.full_name || actor.username]
+    [teamId, plan.covers, plan.added.length, removed.length, JSON.stringify(takenOut), actor.id, actor.full_name || actor.username]
   )).rows[0]
-  await db.query('DELETE FROM performance_errors WHERE id = ANY($1::uuid[])', [goneIds])
-  const column = <K extends keyof NewRow>(k: K) => plan.added.map((r) => r[k])
+  await db.query('DELETE FROM performance_errors WHERE id = ANY($1::uuid[])', [out])
+  const column = <K extends keyof NewRow>(k: K) => incoming.map((r) => r[k])
   await db.query(
     `INSERT INTO performance_errors (employee_id, error_date, error_count, error_type, notes, log_operation, delivery_number, log_key, team_id, created_by, upload_id)
      SELECT e, d, 1, NULLIF(t, ''), NULLIF(c, ''), NULLIF(o, ''), NULLIF(n, ''), k, $8, $9, $10
@@ -142,9 +175,13 @@ export async function saveUpload(db: Db, teamId: string, actor: AuthUser, plan: 
     )
   }
   await applyJobs(db, teamId)
-  await logPeople(db, teamId, actor, 'add', column('employeeId'), (n, who) => `Uploaded ${countWords(n)} for ${who} from the error log`)
+  const moved = plan.corrected.filter((p) => p.saved.employeeId !== p.row.employeeId)
+  await logPeople(db, teamId, actor, 'add', plan.added.map((r) => r.employeeId), (n, who) => `Uploaded ${countWords(n)} for ${who} from the error log`)
   await logPeople(db, teamId, actor, 'delete', removed.map((r) => r.employee_id), (n, who) => `Removed ${countWords(n)} from ${who}: no longer in the uploaded error log`)
-  return { id, added: plan.added.length, removed: removed.length }
+  await logPeople(db, teamId, actor, 'edit', plan.corrected.filter((p) => !moved.includes(p)).map((p) => p.row.employeeId), (n, who) => `Updated ${countWords(n)} for ${who}: changed in the error log`)
+  await logPeople(db, teamId, actor, 'delete', moved.map((p) => p.saved.employeeId), (n, who) => `Removed ${countWords(n)} from ${who}: the error log now says somebody else`)
+  await logPeople(db, teamId, actor, 'add', moved.map((p) => p.row.employeeId), (n, who) => `Uploaded ${countWords(n)} for ${who}: the error log said somebody else before`)
+  return { id, added: plan.added.length, corrected: plan.corrected.length, removed: removed.length }
 }
 
 export async function lastUpload(db: Db, teamId: string) {

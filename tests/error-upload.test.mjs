@@ -40,9 +40,9 @@ const rateOf = async (who, from = '2026-11-01', to = '2026-12-31') => ok(await b
 const LOG = [row('2026-12-02', '1'), row('2026-12-03', '2'), row('2026-12-03', '2'), row('2026-12-10', '3', { username: 'parklx1' })]
 
 test('recognizes by name and by the same job name, and asks about the rest', { skip }, async () => {
-  const r = ok(await boss('POST', `${AT}/match`, { people: [{ username: 'RIVERDX2', name: 'Dana Q Rivera' }, { username: 'parklx1', name: '' }, { username: 'awayfx1', name: 'Far Away' }], operations: ['Locus', 'High Bay'] }))
+  const r = ok(await boss('POST', `${AT}/match`, { people: [{ username: 'RIVERDX2', name: 'Dana Q Rivera' }, { username: 'parklx1', name: '' }, { username: 'awayfx1', name: 'Far Away' }], operations: ['Locus', 'High Bay', 'Locus Picking'] }))
   same(r.people.map((p) => [p.username, p.status, p.employeeId, p.guesses]), [['riverdx2', 'team', id.dana, []], ['parklx1', 'ask', null, [id.lee]], ['awayfx1', 'none', null, []]])
-  same(r.jobs, [{ operation: 'locus', known: true, jobFunctionId: id.Locus }, { operation: 'high bay', known: false, jobFunctionId: null }])
+  same(r.jobs, [{ operation: 'locus', known: true, jobFunctionId: id.Locus, guess: null }, { operation: 'high bay', known: false, jobFunctionId: null, guess: null }, { operation: 'locus picking', known: false, jobFunctionId: null, guess: id.Locus }])
 })
 
 test('no rate before a log; then only its days count, for hours and errors', { skip }, async () => {
@@ -71,21 +71,44 @@ test('an error somebody deleted here stays deleted', { skip }, async () => {
   ok(await lead('DELETE', `/api/performance/errors/${e.id}`))
   const p = await preview(body([...LOG, row('2026-12-14', '4')]))
   same([p.added, p.kept, p.goneCount], [0, 5, 0])
+  const edited = await preview(body([...LOG, row('2026-12-14', '4', { comment: 'looked into' })]))
+  same([edited.added, edited.corrected, edited.kept], [0, 0, 5], 'edited in Excel since, and still deleted')
 })
 
-test('corrected in Excel: moves here too, only if said so, and never touches what was typed in by hand', { skip }, async () => {
+test('corrected in Excel: moves here too, by itself, and never touches what was typed in by hand', { skip }, async () => {
   ok(await lead('POST', '/api/performance/errors', { employee_id: id.dana, error_date: '2026-12-05', error_type: 'by hand' }))
   const corrected = body([row('2026-12-02', '1', { username: 'parklx1' }), ...LOG.slice(1)])
   const p = await preview(corrected)
-  same([p.added, p.goneCount, p.gone[0].employee], [1, 1, 'Rivera, Dana'])
-  eq((await boss('POST', AT, { ...corrected, remove: true, expect: { added: 9, goneCount: 1 } })).status, 409, 'not the numbers that were seen')
-  same([(await save(corrected)).removed, (await saved()).map((e) => e.d)], [1, ['2026-12-03', '2026-12-03', '2026-12-05']])
+  same([p.added, p.corrected, p.goneCount], [0, 1, 0])
+  eq((await boss('POST', AT, { ...corrected, remove: true, expect: { added: 9, corrected: 1, goneCount: 0 } })).status, 409, 'not the numbers that were seen')
+  same([(await save(corrected)).corrected, (await saved()).map((e) => e.d)], [1, ['2026-12-03', '2026-12-03', '2026-12-05']])
   eq((await saved('lee')).length, 2)
   const last = ok(await boss('GET', AT)).last
   eq((await boss('DELETE', `${AT}/${(await one('SELECT id FROM error_uploads WHERE team_id = $1 ORDER BY uploaded_at LIMIT 1', [a.teamId])).id}`)).status, 409, 'only the latest')
   same(ok(await boss('DELETE', `${AT}/${last.id}`)), { removed: 1, restored: 1 })
   same((await saved()).map((e) => [e.d, e.n]), [['2026-12-02', '1'], ['2026-12-03', '2'], ['2026-12-03', '2'], ['2026-12-05', null]])
   eq((await saved())[0].job, id.Locus)
+})
+
+test('a word changed through the whole log, and nothing ticked: no error twice; Undo puts the old words back', { skip }, async () => {
+  const before = await saved()
+  const renamed = body(LOG.map((r) => ({ ...r, operation: 'Locus Picking' })), { jobs: { 'locus picking': id.Locus } })
+  const p = await preview(renamed)
+  same([p.added, p.corrected, p.goneCount, p.kept], [0, 4, 0, 0])
+  const r = await save(renamed, false)
+  same([r.added, r.corrected, r.removed], [0, 4, 0])
+  same([await saved(), (await sql("SELECT DISTINCT log_operation FROM performance_errors WHERE team_id = $1 AND log_key IS NOT NULL", [a.teamId])).map((e) => e.log_operation)], [before, ['Locus Picking']])
+  same([(await preview(renamed)).kept, (await rateOf('dana')).errors], [4, 3])
+  ok(await boss('DELETE', `${AT}/${r.id}`))
+  same([await saved(), (await preview(body(LOG))).kept], [before, 4])
+})
+
+test('a wrong year put right moves the error, off a day the log no longer covers; a deleted row goes only if said so', { skip }, async () => {
+  const wrong = body([...LOG, row('2025-12-09', '8')], { covers: [{ from: '2025-12-09', to: '2025-12-09' }, DEC] })
+  await save(wrong)
+  const right = await save(body([...LOG, row('2026-12-09', '8')]), false)
+  same([right.added, right.corrected, (await saved()).filter((e) => e.n === '8').map((e) => e.d)], [0, 1, ['2026-12-09']])
+  same([(await preview(body(LOG))).goneCount, (await save(body(LOG), false)).removed, (await save(body(LOG))).removed], [1, 0, 1])
 })
 
 test('a new file that starts later leaves the old errors alone', { skip }, async () => {
